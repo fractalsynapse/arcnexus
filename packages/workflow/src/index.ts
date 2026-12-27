@@ -71,13 +71,16 @@ export class Workflow {
       input,
       reporting,
       signal,
-      (session, writer) => {
-        const policy = session.capture.project.milestoneTiming;
+      async (session, writer) => {
+        const policy =
+          input.planning || input.architecture
+            ? undefined
+            : session.capture.project.milestoneTiming;
         const submitted = parent ? Date.now() : reporting.submittedAt;
-        const timing =
-          policy && !input.planning && !input.architecture
-            ? new MilestoneTimers(session, policy, submitted, writer)
-            : undefined;
+        const trial = policy ? await session.isolatedTrial?.(writer) : undefined;
+        const timing = policy
+          ? new MilestoneTimers(session, policy, submitted, writer, trial)
+          : undefined;
         const work = () =>
           new TaskRun(
             this.services!,

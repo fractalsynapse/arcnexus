@@ -1,3 +1,4 @@
+import { confirmedContribution } from './confirmed-contribution.js';
 import type { Client } from 'pg';
 import { z } from 'zod';
 import { runtimeImageSchema } from '../../../foundation/src/runtime-image.js';
@@ -42,7 +43,11 @@ const blockedRevision = blockedSupplier.omit({ step: true, reason: true }).exten
 });
 const repeatedFinding = 'Director repeated an unchanged validation finding: ';
 export const taskRuntimeApproval = z.union([
-  planRuntimeApproval.extend({ checkpoint, gate: planRuntimeApproval.shape.execution }),
+  planRuntimeApproval.extend({
+    checkpoint,
+    gate: planRuntimeApproval.shape.execution,
+    contribution: checkpoint.extend({ node: z.string().min(1) }).optional(),
+  }),
   planRuntimeApproval.extend({
     checkpoint,
     cancelledTask: z.strictObject({ run: z.int().positive(), reason: z.string().min(1) }),
@@ -423,7 +428,9 @@ const confirmedWork = `WITH attempts AS (SELECT id,active,parent_id,task_id FROM
    AND terminal.id=(SELECT max(id) FROM facts WHERE run=child.id AND fact ? 'outcome')
    AND terminal.fact#>>'{outcome,kind}'='blocked' AND terminal.fact#>>'{outcome,reason}'='${rejectedGuide}'))
  AND NOT EXISTS(SELECT 1 FROM facts WHERE fact ?| ARRAY['gitPublication','publicationAction','gitLandingConfirmed','protectedStagingVerified']
- OR (id>saved AND fact ?| ARRAY['editIntent','edits','issueIntent']))`;
+)
+ AND CASE WHEN $13::jsonb IS NULL THEN NOT EXISTS (SELECT FROM facts WHERE id>saved AND fact ?| ARRAY['editIntent','edits','issueIntent'])
+ ELSE ${confirmedContribution} END`;
 
 /** Only a fully acknowledged checkpoint with no later uncertain edits can resume. */
 async function requireConfirmedWork(
@@ -432,19 +439,18 @@ async function requireConfirmedWork(
   approved: TaskApproval | z.output<typeof pendingApproval>,
   parent?: number,
 ) {
-  const { checkpoint } = approved;
   const result = await database.query(confirmedWork, [
     remote,
     approved.receipt,
     approved.execution,
-    checkpoint.head,
-    checkpoint.branch,
+    approved.checkpoint.head,
+    approved.checkpoint.branch,
     parent ?? null,
     'proposal' in approved
       ? JSON.stringify({
           id: approved.proposal,
           before: approved.revision,
-          revision: checkpoint.head,
+          revision: approved.checkpoint.head,
         })
       : null,
     'reviewTree' in approved ? approved.reviewTree : null,
@@ -452,6 +458,7 @@ async function requireConfirmedWork(
     'blockedRevision' in approved ? JSON.stringify(approved.blockedRevision) : null,
     'blockedVerification' in approved ? JSON.stringify(approved.blockedVerification) : null,
     'cancelledTask' in approved ? approved.cancelledTask.run : null,
+    'contribution' in approved ? JSON.stringify(approved.contribution) : null,
   ]);
   if (!result.rowCount)
     throw Error('Task requires an inactive, confirmed work checkpoint before publication');

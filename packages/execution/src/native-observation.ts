@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import type { NativeTotals } from './app-server-events.js';
 import { textDigest } from '../../foundation/src/index.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AgentInspection, TaskContext } from '../../architecture/src/index.js';
@@ -114,23 +116,31 @@ export class NativeObservation {
   }
 }
 
+interface Metadata {
+  type?: unknown;
+  usage?: unknown;
+  firstInference?: unknown;
+  threadId?: string;
+  total?: NativeTotals;
+  ordinal?: number;
+  previousModel?: string;
+  model?: string;
+  requested?: string;
+  item?: NativeItem;
+}
+
 /** Retain complete exposed messages and compact tool references on the ordered journal. */
 function eventMetadata(event: unknown) {
-  if (!event || typeof event !== 'object') return undefined;
-  const value = event as {
-    type?: unknown;
-    usage?: unknown;
-    firstInference?: unknown;
-    threadId?: string;
-    ordinal?: number;
-    previousModel?: string;
-    model?: string;
-    requested?: string;
-    item?: NativeItem;
-  };
+  if (!event || typeof event !== 'object') return;
+  const value = event as Metadata;
   return {
     type: value.type,
     usage: value.usage,
+    ...(value.type === 'turn.completed' && { usageBasis: 'turn' }),
+    ...(value.type === 'thread/tokenUsage/updated' && {
+      threadId: value.threadId,
+      total: value.total,
+    }),
     firstInference: value.firstInference,
     ...(value.type === 'thread.model' && {
       threadId: value.threadId,
@@ -195,6 +205,7 @@ function milestoneBinding(task: HostTask, component: string, milestone: string) 
   return {
     key,
     expected,
+    previous: expected ? previousTotals(task, expected) : undefined,
     bind(threadId: string) {
       task.note({
         milestoneThread: { key, component, milestone, threadId, recovered: !!expected },
@@ -211,4 +222,32 @@ function reflectsOwner(task: HostTask, view: AgentInspection, input: TaskContext
     origin?.orderedActivity &&
     task.capture.components[view.component]?.activityFlow?.reflection === view.activity
   );
+}
+
+/** Use only the last acknowledged counters of this thread, including interrupted activations. */
+function previousTotals(task: HostTask, threadId: string) {
+  type Native = {
+    activation: string;
+    event?: { threadId?: string; type: string; total?: NativeTotals };
+  };
+  const history = task.observations<{ nativeEvent?: Native }>();
+  const frame = history.findLast(
+    ({ nativeEvent: n }) =>
+      n?.event?.threadId === threadId &&
+      (n.event.type === 'thread/tokenUsage/updated' || n.event.type === 'thread.model'),
+  )?.nativeEvent;
+  if (!frame) return;
+  if (frame.event?.total) return frame.event.total;
+  // Earlier Hosts retained the cumulative counters only in the original activation artifact.
+  if (!task.evidence.includes(frame.activation)) return;
+  try {
+    const rows = readFileSync(frame.activation, 'utf8').trim().split('\n');
+    for (const line of rows.reverse()) {
+      const { type, native } = JSON.parse(line);
+      if (type === 'thread/tokenUsage/updated' && native.params.threadId === threadId)
+        return native.params.tokenUsage.total as NativeTotals;
+    }
+  } catch {
+    return;
+  }
 }

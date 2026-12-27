@@ -260,3 +260,24 @@ test('CO-25 parallel acceptance tracks the actual dispatched lifetimes and charg
   const final = s.projection.snapshot(455).assignments;
   assert.deepEqual(final?.elapsedMs, { invoice: 330, ledger: 45 });
 });
+
+test('restored journal charges old cumulative restarts and new turn increments exactly once', () => {
+  const scenario = new MeasurementScenario();
+  const turn = (activation: string, ordinal: number, tokenCount: number, delta = false) => {
+    scenario.feed({ nativeStarted: { activation, model: 'luna' } }, 0);
+    const event = (entry: object) =>
+      scenario.feed({ nativeEvent: { activation, event: entry } }, 1);
+    event({ type: 'thread.model', model: 'luna', threadId: 'repeat', ordinal });
+    event({
+      type: 'turn.completed',
+      usage: { input_tokens: tokenCount },
+      ...(delta && { usageBasis: 'turn' }),
+    });
+    scenario.feed({ nativeFinished: { activation, durationMs: 1 } }, 2);
+  };
+  turn('a', 1, 100);
+  turn('b', 2, 70);
+  turn('c', 1, 190);
+  turn('d', 1, 300, true);
+  assert.equal(scenario.projection.snapshot().usage.input_tokens.reported, 490);
+});

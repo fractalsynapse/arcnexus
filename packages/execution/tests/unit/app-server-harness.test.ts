@@ -451,3 +451,33 @@ test('EX-45 the Host rejects a substitute before inference and records a hold', 
   assert.equal(sent?.ephemeral, false);
   assert(!port.calls.some((c) => c.method === 'turn/start'));
 });
+
+test('EX-26 restored thread charges only new provider usage, including cache and reasoning', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'native-counters-'));
+  t.after(() => rmSync(directory, { force: true, recursive: true }));
+  const port = new IsolatedTurns();
+  const harness = new AppServerHarness(port, 'one', directory, {
+    run: async (signal, work) => work(signal),
+  });
+  const log = join(directory, 'events');
+  const previous = { inputTokens: 17, cachedInputTokens: 9, outputTokens: 6 };
+  const continuity = { key: 'f'.repeat(64), expected: 'one', previous, bind: () => {} };
+  const reply = harness.activate({
+    continuity,
+    view: fixtureView,
+    log,
+    signal: t.signal,
+    executable: 'codex',
+    tools: { url: 'http://localhost' },
+  });
+  await new Promise(setImmediate);
+  trace(port);
+  await reply;
+  const turn = readFileSync(log, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+    .find((e) => e.type === 'turn.completed');
+  assert.deepEqual(turn.usage, { input_tokens: 7, cached_input_tokens: 0, output_tokens: 2 });
+  assert.equal(turn.firstInference.inputTokens, 7);
+});

@@ -169,6 +169,10 @@ export type TaskEvent =
   | { assessment: Extract<TaskOutcome, { kind: 'satisfied' | 'planned' }> };
 
 export interface TaskSession {
+  isolatedTrial?(
+    signal: AbortSignal,
+  ): Promise<{ node: string; startedAt: number; evidence: string } | undefined>;
+  resolveCapability?(activation: ActivityCheckpoint, signal: AbortSignal): Promise<boolean>;
   agentLimits?(signal: AbortSignal): AsyncIterable<number>;
   measure?: Journal['measure'];
   readonly signal?: AbortSignal;

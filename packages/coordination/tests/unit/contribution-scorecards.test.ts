@@ -183,3 +183,20 @@ test('CO-25 efficiency counts net changes once per owner across recovery and Hos
   assert.equal(milestones.billing!.milestoneEfficiency, 0.5);
   assert.equal(milestones.report!.milestoneEfficiency, 0);
 });
+
+test('CO-25 diff density measures a single large edit without crediting churn or unknown lines', (t) => {
+  const j = start(t);
+  j.record({ contributionNode: 'sku', edits: [{ path: 'file', before: '1', after: '2' }] });
+  j.record({
+    contributionNode: 'sku',
+    milestoneIntegrated: { node: 'sku', diff: [{ path: 'file', added: 39, deleted: 11 }] },
+  });
+  j.record({ contributionNode: 'billing', edits: [{ path: 'image', before: '1', after: '2' }] });
+  close(j, 'sku', 120000);
+  const { sku, billing } = engineeringReport(j.timeline(), 120000).milestones;
+  assert.equal(sku!.linesChanged, 50);
+  assert.equal(sku!.linesPerFile, 50);
+  assert.equal(sku!.linesPerMinute, 25);
+  assert.equal(sku!.aboveEfficiencyTarget, false);
+  assert.equal(billing!.linesChanged, null);
+});

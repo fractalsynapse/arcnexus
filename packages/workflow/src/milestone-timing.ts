@@ -4,7 +4,16 @@ import type { TaskSession, TaskOutcome } from './services.js';
 import { stopped } from './services.js';
 
 export interface MilestoneTiming {
-  phase: 'submitted' | 'ready' | 'dispatched' | 'reopened' | 'accepted' | 'delivered' | 'expired';
+  evidence?: string;
+  phase:
+    | 'trial'
+    | 'submitted'
+    | 'ready'
+    | 'dispatched'
+    | 'reopened'
+    | 'accepted'
+    | 'delivered'
+    | 'expired';
   node?: string;
   at: number;
   startedAt?: number;
@@ -36,6 +45,7 @@ export class MilestoneTimers {
     private readonly policy: Policy,
     submitted: number,
     parent: AbortSignal,
+    trial?: Awaited<ReturnType<NonNullable<TaskSession['isolatedTrial']>>>,
   ) {
     this.signal = AbortSignal.any([parent, this.controller.signal]);
     const history = session.history?.() ?? [];
@@ -43,6 +53,9 @@ export class MilestoneTimers {
     if (events.length) {
       if (events[0]?.phase !== 'submitted') throw Error('Missing submission timing');
       for (const event of events) this.restore(event);
+      if (trial && !events.some((e) => e.phase === 'trial' && e.evidence === trial.evidence)) {
+        this.beginTrial(trial);
+      }
     } else {
       const invocation = history.find((e) => 'invocation' in e);
       const at = invocation ? Date.parse(invocation.invocation.startedAt) : submitted;
@@ -61,10 +74,47 @@ export class MilestoneTimers {
 
   /** Replay a trusted transition without starting a fresh timer. */
   private restore(event: MilestoneTiming) {
+    const { phase, node } = event;
+    this.restoreStart(event);
+    if (phase === 'reopened' && node) {
+      const original = this.dispatched.get(node);
+      if (!original || this.running.has(node)) throw Error('Invalid milestone rewind: ' + node);
+      this.running.set(node, original);
+    }
+    if ((phase === 'accepted' && !event.final) || phase === 'delivered') this.running.delete(node);
+    if (phase === 'expired') this.expired = event;
+  }
+
+  /** Start a separately authorized isolated attempt without erasing its predecessor. */
+  private beginTrial(
+    trial: NonNullable<Awaited<ReturnType<NonNullable<TaskSession['isolatedTrial']>>>>,
+  ) {
+    const { node, evidence, startedAt } = trial;
+    const clock = this.running.get(node);
+    if (
+      this.expired ||
+      !clock ||
+      this.running.size !== 1 ||
+      !evidence ||
+      !Number.isSafeInteger(startedAt) ||
+      startedAt <= clock.startedAt ||
+      startedAt > Date.now()
+    )
+      throw Error('Invalid isolated trial boundary');
+    this.record({ phase: 'trial', at: startedAt, node, evidence, ...this.start(startedAt) });
+  }
+
+  /** Rebuild admission timestamps for one durably recorded clock. */
+  private restoreStart(event: MilestoneTiming) {
     const { phase, node, at, startedAt, deadline, target } = event;
     if (!Number.isSafeInteger(at)) throw Error('Invalid milestone timestamp');
     if (phase === 'ready' && node) this.ready.set(node, at);
-    if (phase === 'submitted' || phase === 'dispatched') {
+    if (phase === 'trial') {
+      if (!node || !event.evidence || !this.running.has(node) || this.expired)
+        throw Error('Unbound trial');
+      this.dispatched.delete(node);
+    }
+    if (phase === 'submitted' || phase === 'dispatched' || phase === 'trial') {
       if (
         startedAt === undefined ||
         deadline === undefined ||
@@ -81,13 +131,6 @@ export class MilestoneTimers {
       }
       this.running.set(node, { startedAt, deadline, target, node });
     }
-    if (phase === 'reopened' && node) {
-      const original = this.dispatched.get(node);
-      if (!original || this.running.has(node)) throw Error('Invalid milestone rewind: ' + node);
-      this.running.set(node, original);
-    }
-    if ((phase === 'accepted' && !event.final) || phase === 'delivered') this.running.delete(node);
-    if (phase === 'expired') this.expired = event;
   }
 
   /** Retain a transition before activating the resulting state. */

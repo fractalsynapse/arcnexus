@@ -14,7 +14,12 @@ export interface CodexActivation {
   log: string;
   signal: AbortSignal;
   tools: CodexTools;
-  continuity?: { key: string; expected?: string; bind(threadId: string): void };
+  continuity?: {
+    key: string;
+    expected?: string;
+    previous?: import('./app-server-events.js').NativeTotals;
+    bind(threadId: string): void;
+  };
 }
 
 export interface CodexConversation {

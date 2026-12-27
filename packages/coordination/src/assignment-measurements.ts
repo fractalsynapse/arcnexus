@@ -71,7 +71,7 @@ export class AssignmentMeasurements {
   }: NonNullable<Observation['milestoneTiming']>) {
     this.timed = true;
     if (!node) return;
-    if (phase === 'dispatched') {
+    if (phase === 'dispatched' || phase === 'trial') {
       this.started.set(node, startedAt ?? null);
       if (queuedMs !== undefined) this.queues.set(node, queuedMs);
     }

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Show service-bound inputs alongside the owner's exact checks. Resolve a
+  misclassified provisioning request at the same cursor, preserve confirmed
+  contribution work and charge resumed threads only for new tokens. Report
+  committed lines per file and minute alongside files per minute (#861).
+
 - Finish each protected amendment within its own milestone. Verify the exact
   approved contract and registry change after self-review, defer Reflection on
   interruptions and report net files changed per elapsed minute (#861).

@@ -1,6 +1,6 @@
 import { inspectMerge } from './prepared-recovery.js';
 import { incomingDiff } from './staging-repair.js';
-import { git } from './git.js';
+import { committedDiff, git } from './git.js';
 import type { HostTask } from './index.js';
 import { currentContribution, type ContributionWorkspace } from './milestone-workspace.js';
 import { checkpointRecord } from './record-changes.js';
@@ -114,7 +114,7 @@ function handoff(space: ContributionWorkspace, source: string, recipient: string
         .findLast((e) => e.milestoneIntegrated?.branch === branch)?.milestoneIntegrated;
       if (previous && (previous.source !== source || previous.recipient !== recipient))
         throw Error('Changed supplier return');
-      if (!previous) task.note({ milestoneIntegrated: integration });
+      if (!previous) integrated(task, space.path, integration);
       return integration;
     },
   };
@@ -179,7 +179,12 @@ export function recoverIntegration(task: HostTask) {
   if (!intent) return;
   const root = target(task);
   applyMerge(root, task.branch!, intent);
-  task.note({ milestoneIntegrated: intent });
+  integrated(task, root, intent);
+}
+
+function integrated(task: HostTask, root: string, intent: Integration) {
+  const diff = committedDiff(root, intent.parent, intent.head);
+  task.note({ milestoneIntegrated: { ...intent, diff } });
 }
 
 /** Apply only a recorded merge to a clean checkout, including a crash between ref and index. */

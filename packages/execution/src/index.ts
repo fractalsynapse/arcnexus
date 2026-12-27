@@ -1,3 +1,4 @@
+import { isolatedTrial, resolveProvisioning } from './provisioning.js';
 import { BuildOutputs } from './build-outputs.js';
 import { recoverIntegration } from './contribution-commit.js';
 export { prepareContribution } from './contribution-commit.js';
@@ -80,6 +81,8 @@ export class HostTask extends TaskCheckout implements TaskSession {
     return this.config.harness?.agentLimits;
   }
 
+  readonly isolatedTrial = isolatedTrial.bind(null, this);
+  readonly resolveCapability = resolveProvisioning.bind(null, this);
   ask?: TaskSession['ask'];
   capture: Capture;
   readonly evidence: string[] = [];

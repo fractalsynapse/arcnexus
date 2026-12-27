@@ -1,3 +1,4 @@
+import { provisioning } from './provisioning.js';
 import { taskPlan } from './task-records.js';
 import { runnerAvailability } from './runner-availability.js';
 import { isDeepStrictEqual } from 'node:util';
@@ -58,6 +59,7 @@ export function supplierAssignment(
   const requests = context.supplierRequests;
   return {
     ...context,
+    provisioning: provisioning(task, milestone, activity),
     runnerAvailability: runnerAvailability(task, milestone, plan, requests),
     supplierLinks: plan?.milestones
       .filter(({ owner }) => owner !== milestone.owner)

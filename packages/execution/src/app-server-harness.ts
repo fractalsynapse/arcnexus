@@ -88,7 +88,7 @@ export class AppServerHarness implements CodexHarness {
         recordStderr(activation);
         return this.admit(activation.signal, async (signal) => {
           const turn = { ...activation, signal };
-          current ??= await this.startThread(turn);
+          current ??= await this.startThread(turn, events);
           const confirm = this.confirmTurn(turn, current, history);
           return new AppServerTurn(this.server, current.thread.id, turn, events, confirm).run();
         });
@@ -145,7 +145,10 @@ export class AppServerHarness implements CodexHarness {
   }
 
   /** Apply the captured model, explicit remote workspace and only the activity's bound tools. */
-  private async startThread({ view, tools, continuity, log, signal }: CodexActivation) {
+  private async startThread(
+    { view, tools, continuity, log, signal }: CodexActivation,
+    events: AppServerEvents,
+  ) {
     const { options } = view.request;
     const cwd = options.workingDirectory;
     if (!posix.isAbsolute(cwd)) throw new Error('App Server requires an absolute worker path');
@@ -158,6 +161,7 @@ export class AppServerHarness implements CodexHarness {
     );
     if (!this.admission || !continuity)
       return appServerThreadIdentity.parse(await this.server.request('thread/start', binding));
+    if (continuity.expected) events.resume(continuity.previous);
     return this.resume(binding, continuity, signal, log);
   }
 

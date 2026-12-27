@@ -6,7 +6,7 @@ import type { ActivityCheckpoint } from '../../workflow/src/index.js';
 import { digest, editFingerprint, protectedFingerprint, type ObservedEdit } from './edits.js';
 import { Architecture } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
-import { git, gitBlob, gitChangedPaths } from './git.js';
+import { committedDiff, git, gitBlob, gitChangedPaths } from './git.js';
 import { boundContributor } from './contributor-import.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import { architectureCheckpoint } from './architecture-edits.js';
@@ -59,7 +59,11 @@ export function saveCheckpoint(
     task.observations<CheckpointEvent>().findLast(({ checkpoint }) => checkpoint)?.checkpoint
       ?.head ?? '';
   const saved = { head, parent, previous, activity, record };
-  task.note({ checkpoint: saved, ...receipt });
+  task.note({
+    checkpoint: saved,
+    ...(!!receipt?.approvedBatch && { diff: committedDiff(worktree, parent, head) }),
+    ...receipt,
+  });
   git(worktree, 'update-ref', `refs/heads/${branch}`, head, parent);
   return saved;
 }

@@ -79,3 +79,16 @@ Measure elapsed time including all non-agent work and Reflection. Never renew a
 deadline during repair, resumption or graph revision. Stop the attempt at the
 first hard deadline or unrecoverable blocker. Retain the separate #809 final
 delivery requirement.
+
+## Milestone efficiency target
+
+On 2026-12-27 Adrian requested “greater than 0.5 as a target” for milestone
+files modified per minute. Compare strictly above 0.5. This is an advisory
+scorecard measurement only. Report lines added and deleted per file and per
+minute alongside it. Never use file count or diff size as acceptance evidence.
+
+Adrian authorized a separate isolated attempt on 2026-12-27 to “resume
+Experiment D at milestone 4 with all agents on Sol, concurrency one and a
+fresh 30-minute hard limit per milestone.” Retain the preceding stopped
+attempt and charge the new trial from the operator's launch before setup.
+Ordinary recovery, repairs and worker replacement retain their deadlines.

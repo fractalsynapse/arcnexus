@@ -54,6 +54,7 @@ const up = ['up', '-d', '--wait', '--remove-orphans', '--no-build', '--pull', 'n
 
 /** Reconcile an isolated Compose project for the existing provider's exact worker lease. */
 export class TestStackRuntime {
+  private admitted?: StackObservation['predecessor'];
   private readonly directory: string;
   private readonly manifest: string;
   private readonly provenance: string;
@@ -134,7 +135,8 @@ export class TestStackRuntime {
     if (!this.checkout) return;
     mkdirSync(this.directory, { mode: 0o700, recursive: true });
     const prepared = prepareCompose(this.checkout, this.approval);
-    await this.predecessor(prepared, signal);
+    const previous = await this.predecessor(prepared, signal);
+    this.admitted = publicBinding(previous);
     await this.networks.reserve(prepared.networks, signal);
   }
 
@@ -153,8 +155,11 @@ export class TestStackRuntime {
     }
     if (input.action === 'observe') return this.observeServices(input, signal);
     if (input.action === 'down') return this.stop(signal);
-    if (input.action === 'status' || input.action === 'logs')
-      return this.inspect(input.action, signal);
+    if (input.action === 'status') {
+      const status = await this.inspect(input.action, signal);
+      return this.admitted ? { ...status, predecessor: this.admitted } : status;
+    }
+    if (input.action === 'logs') return this.inspect(input.action, signal);
     if (!('source' in input)) throw new Error('Compose operation requires a checked worktree');
     return this.reconcile(input, signal, progress);
   }
@@ -178,7 +183,7 @@ export class TestStackRuntime {
       });
     if ('status' in networks) return networks;
     const { images, output } = await this.resolveImages(prepared, signal);
-    const evidence = { source: digest, images };
+    const evidence = { source: digest, images, predecessor: publicBinding(predecessor) };
     this.recordConfiguration(prepared, evidence, networks.bindings, predecessor);
     const start = await this.compose(up, signal);
     if (start.status !== 0)
@@ -480,3 +485,8 @@ function execArguments(command: Command, cwd: string, marker: string) {
 }
 
 type StackIdentity = Required<Pick<StackObservation, 'source' | 'images'>>;
+
+/** Retain approved provenance without revealing archive or Launcher storage paths. */
+function publicBinding(value?: VerifiedPredecessor) {
+  if (value) return { service: value.service, ...value.provenance };
+}

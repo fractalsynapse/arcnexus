@@ -44,6 +44,7 @@ type Transition = {
 };
 
 interface Activation {
+  thread?: { id: string; ordinal: number };
   conversation?: string;
   transition?: Transition;
   run: number;
@@ -69,6 +70,8 @@ interface NativeRecord {
       model?: string;
       previousModel?: string;
       ordinal?: number;
+      threadId?: string;
+      usageBasis?: string;
       firstInference?: { inputTokens?: unknown; cachedInputTokens?: unknown };
       usage?: Partial<Record<UsageField, unknown>>;
     };
@@ -87,6 +90,7 @@ export class RunMeasurements {
   private readonly graph = new ExecutionGraph();
   private readonly transitions = new Map<string, Transition>();
   private readonly profiles = new Map<string, Profile>();
+  private readonly counters = new Map<string, Partial<Record<UsageField, number>>>();
   private readonly active = new Map<string, Activation>();
   private sequence?: bigint;
   private startedAt: number | null = null;
@@ -230,6 +234,7 @@ export class RunMeasurements {
       active.profile.model !== event.model
     )
       return;
+    if (event.threadId) active.thread = { id: event.threadId, ordinal: event.ordinal };
     const model = event.model,
       previousModel = event.previousModel ?? null,
       conversation = active.conversation ?? null;
@@ -250,12 +255,34 @@ export class RunMeasurements {
     active.transition = entry;
   }
 
+  /** Old App Server conversations began at ordinal one with a cumulative report on resume.
+   * Later ordinals already carried deltas. Current Hosts mark turn increments explicitly. */
+  private increment(active: Activation, event: NonNullable<NativeRecord['nativeEvent']>['event']) {
+    const usage = event?.usage,
+      thread = active.thread;
+    if (!usage || !thread || event.usageBasis === 'turn') return usage;
+    const totals = this.counters.get(thread.id) ?? {};
+    const result = { ...usage };
+    for (const field of usageFields) {
+      const n = usage[field];
+      if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) continue;
+      const previous = totals[field] ?? 0;
+      if (thread.ordinal === 1) {
+        result[field] = n >= previous ? n - previous : undefined;
+        totals[field] = n;
+      } else totals[field] = previous + n;
+    }
+    this.counters.set(thread.id, totals);
+    return result;
+  }
+
   /** Account for each reported category independently; cached and reasoning subsets are never added twice. */
   private usage(event: NonNullable<NativeRecord['nativeEvent']>) {
     const active = this.active.get(event.activation);
     if (!active) return;
     active.usageObserved = true;
-    const { firstInference, usage } = event.event ?? {};
+    const { firstInference } = event.event ?? {};
+    const usage = this.increment(active, event.event!);
     for (const entry of [active.profile, active.transition]) {
       if (!entry) continue;
       countCache(

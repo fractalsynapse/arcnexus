@@ -60,7 +60,8 @@ async function resumeActivity(
     caller.steps[index]?.activity === step &&
     positions.get(milestone) === index &&
     plan.milestones.some((m) => m.id === outcome.milestone && m.owner === outcome.owner) &&
-    (await prepareVerification(context, cursor, outcome.milestone))
+    ((await context.session.resolveCapability?.(checkpoint, context.signal)) ||
+      (await prepareVerification(context, cursor, outcome.milestone)))
   )
     return;
   return apply(checkpoint);

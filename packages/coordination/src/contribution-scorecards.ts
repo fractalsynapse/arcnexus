@@ -23,7 +23,13 @@ interface Change {
   before?: string | null;
   after?: string | null;
 }
+interface Diff {
+  path: string;
+  added?: number;
+  deleted?: number;
+}
 interface Observation {
+  diff?: Diff[];
   contributionNode?: string;
   plan?: { milestones?: Node[] };
   milestoneTiming?: Timing;
@@ -53,7 +59,13 @@ interface Observation {
   feedback?: { kind: string; requester?: string };
   reflection?: { delegations?: unknown[] };
   clarification?: { answer?: string };
-  milestoneIntegrated?: { node: string; source: string; head: string; parent: string };
+  milestoneIntegrated?: {
+    diff?: Diff[];
+    node: string;
+    source: string;
+    head: string;
+    parent: string;
+  };
 }
 interface Window {
   start: number;
@@ -127,6 +139,38 @@ function modifiedPaths(rows: Observation[]) {
     .map(({ path }) => path);
 }
 
+/** Unknown or binary changes cannot be credited as zero lines. Count only this owner's paths. */
+function efficiency(rows: Observation[], files: string[], elapsed: number | null) {
+  const changes = new Map<string, Diff>();
+  for (const row of rows) {
+    const diff =
+      row.milestoneIntegrated?.diff ??
+      (row.approvedBatch && row.checkpoint?.head ? row.diff : undefined);
+    for (const edit of diff ?? [])
+      changes.set(edit.path, changes.has(edit.path) ? { path: edit.path } : edit);
+  }
+  const sum = (key: 'added' | 'deleted') =>
+    files.reduce<number | null>((total, path) => {
+      const lines = changes.get(path)?.[key];
+      return total === null || lines === undefined ? null : total + lines;
+    }, 0);
+  const added = sum('added'),
+    deleted = sum('deleted');
+  const lines = added === null || deleted === null ? null : added + deleted;
+  const rate = (size: number | null) =>
+    elapsed && size !== null ? (size * 60000) / elapsed : null;
+  const milestoneEfficiency = rate(files.length);
+  return {
+    milestoneEfficiency,
+    aboveEfficiencyTarget: milestoneEfficiency === null ? null : milestoneEfficiency > 0.5,
+    linesAdded: added,
+    linesDeleted: deleted,
+    linesChanged: lines,
+    linesPerFile: files.length && lines !== null ? lines / files.length : null,
+    linesPerMinute: rate(lines),
+  };
+}
+
 /** Track only stable milestone identities. Never infer a writer from event adjacency. */
 class Contribution {
   readonly frames: JournalEvent[] = [];
@@ -151,7 +195,9 @@ class Contribution {
 
   /** Charge final review and delivery through the last authoritative timestamp. */
   window(now: number) {
-    const start = this.clocks.find((c) => c.phase === 'dispatched')?.startedAt;
+    const start = this.clocks.findLast(
+      (c) => c.phase === 'dispatched' || c.phase === 'trial',
+    )?.startedAt;
     const end = this.ended ?? now;
     if (start !== undefined && end >= start) return { start, end };
   }
@@ -159,7 +205,7 @@ class Contribution {
   /** Preserve original observations by sequence, including corrections and failed attempts. */
   report(node: Node, now: number) {
     const window = this.window(now);
-    const dispatch = this.clocks.find((c) => c.phase === 'dispatched');
+    const dispatch = this.clocks.findLast((c) => c.phase === 'dispatched' || c.phase === 'trial');
     const rows = this.frames.map((f) => f.observation as Observation);
     const elapsedMs = window ? window.end - window.start : null;
     const files = modifiedPaths(rows);
@@ -167,11 +213,12 @@ class Contribution {
       owner: node.owner,
       criteria: node.criteria?.map((c) => c.id),
       checkpoint: this.closure?.checkpoint,
-      queuedMs: dispatch?.queuedMs ?? null,
+      queuedMs: this.clocks.find((c) => c.phase === 'dispatched')?.queuedMs ?? null,
+      attempts: this.clocks.filter((c) => c.phase === 'dispatched' || c.phase === 'trial'),
       elapsedMs,
       files,
       filesModified: files.length,
-      milestoneEfficiency: elapsedMs ? (files.length * 60000) / elapsedMs : null,
+      ...efficiency(rows, files, elapsedMs),
       startedAt: window?.start,
       endedAt: window?.end,
       target: dispatch?.target,

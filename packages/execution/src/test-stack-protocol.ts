@@ -60,10 +60,19 @@ export const stackEnvelope = z.union([
 ]);
 export type StackRequest = z.infer<typeof stackRequest>;
 
+export const predecessorBinding = z.strictObject({
+  service: stackServiceName,
+  revision: z.string().regex(/^[a-f0-9]{40}$/),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  lockSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  entry: z.string().startsWith('/'),
+});
+
 export const stackObservation = z.strictObject({
   status: z.int().nullable(),
   output: z.string(),
   diagnostic: z.string().optional(),
+  predecessor: predecessorBinding.optional(),
   serviceCwd: z.string().startsWith('/').optional(),
   providerFailure: z.literal('test-stack').optional(),
   source: z.string().optional(),
