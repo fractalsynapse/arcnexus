@@ -401,8 +401,7 @@ test('ARC-13 protected drafting grants only the owner’s existing document comm
 
 test('ARC-25 formal sequence checks follow the terminal review without granting it model tools', (t) => {
   const repo = new OwnershipProject(t);
-  const initial = prepare(repo, { commands: ['npm test'], paired: true });
-  const owner = architecture.captureAuthority(repo.root, initial).components.beta!;
+  const owner = pairedAuthority(repo).components.beta!;
   const verification = {
     after: 'documentation',
     commands: ['npm test -- {owner}'],
@@ -428,6 +427,7 @@ test('ARC-25 formal sequence checks follow the terminal review without granting 
   const change = (v: object) => () => bind({ verification: { ...verification, ...v } });
   assert.throws(change({ after: 'maintenance' }), /terminal/);
   assert.throws(change({ commands: ['inaccessible'] }), /inaccessible/);
+  assert.throws(change({ regression: 'required' }), /Testing/);
 });
 
 function pairedAuthority(repo: OwnershipProject) {

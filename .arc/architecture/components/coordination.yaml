@@ -31,7 +31,8 @@ activityFlow:
   include: [documentation, refactoring, correction, migration, amendment]
   verification:
     after: review
-    optionalDuring: [implementation]
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
     commands:
       - command: npm run format:check -- {owner}
         git: inventory
@@ -90,7 +91,7 @@ activities:
       authoritative journal reconstructs answers, checkpoints and child progress.
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, testing]
     data:
       resources:
         - execution_evidence
@@ -113,11 +114,6 @@ activities:
     shell:
       include: [source, changes, archiving, testing, stack, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - command: npm test -- {owner}
-          service: tests
-        - command: npm test -- {owner} --tag postgresql --require-complete true
-          fixture: postgresql
       restartService: tests
     data:
       resources:
@@ -159,7 +155,7 @@ activities:
       durability or loss of sibling records.
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, testing]
     data:
       resources:
         - execution_evidence

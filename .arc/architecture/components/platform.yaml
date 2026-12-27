@@ -21,7 +21,8 @@ activityFlow:
   include: [documentation, refactoring, correction, infrastructure]
   verification:
     after: review
-    optionalDuring: [implementation]
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
     commands:
       - command: npm run format:check -- {owner}
         git: inventory
@@ -74,7 +75,7 @@ activities:
       distinction between capacity and workflow admission.
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, hosted]
     data:
       resources:
         - execution_evidence
@@ -93,9 +94,6 @@ activities:
     shell:
       include: [source, changes, editing, hosted, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - command: npm run test:hosted-delivery -- --path apps/api/tests/acceptance/platform-startup.test.ts
-          fixture: postgresql
     data:
       resources:
         - execution_evidence
@@ -126,7 +124,7 @@ activities:
       composition from actual execution admission and completed delivery.
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, hosted]
     data:
       resources:
         - execution_evidence

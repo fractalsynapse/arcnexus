@@ -73,9 +73,12 @@ export const operationApplicability = [
 ] as const;
 export const componentOwnership = definition.extend({ owns: lines });
 
+const regression = z.literal('required').optional();
+
 export const contributionFamilies = z.record(
   id,
   z.strictObject({
+    regression,
     contractOnly: z.literal(true).optional(),
     purpose: text.trim().min(1),
     sequence: z.array(id).nonempty(),
@@ -88,6 +91,7 @@ export const componentActivityFlow = z.strictObject({
     .strictObject({
       after: id,
       commands: checks.nonempty(),
+      regression,
       optionalDuring: z.array(id).optional(),
     })
     .optional(),
@@ -341,9 +345,20 @@ function validateSequenceChecks(
     context.addIssue({ code: 'custom', path: ['activityFlow', 'verification'], message });
   if (sequences.some((s) => s.at(-1) !== gate.after))
     issue('All contributions require terminal self-review ' + gate.after);
+  for (const definition of [
+    { sequence: flow.sequence, regression: gate.regression },
+    ...Object.values(flow.sequences ?? {}),
+  ]) {
+    if (
+      definition.regression &&
+      (!definition.sequence.includes('testing') ||
+        definition.sequence.indexOf('testing') >= definition.sequence.indexOf('implementation'))
+    )
+      issue('Behavioral development requires Testing before Implementation');
+  }
   const members = new Set(sequences.flat());
   for (const name of gate.optionalDuring ?? [])
-    if (!members.has(name) || name === gate.after) issue('Invalid optional check activity ' + name);
+    if (!members.has(name)) issue('Invalid optional check activity ' + name);
   for (const name of members)
     if (activities[name]?.verification.length)
       issue('Move mandatory checks from ' + name + ' to sequence verification');

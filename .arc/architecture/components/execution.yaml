@@ -24,7 +24,8 @@ activityFlow:
   include: [documentation, refactoring, correction, infrastructure, amendment]
   verification:
     after: review
-    optionalDuring: [implementation]
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
     commands:
       - command: npm run format:check -- {owner}
         git: inventory
@@ -76,7 +77,7 @@ activities:
       and restart position. State which effects need reconciliation.
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -95,8 +96,6 @@ activities:
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - { command: "npm test -- {owner}", supervised: true }
     data:
       resources:
         - execution_evidence
@@ -137,7 +136,7 @@ activities:
       descendants outlive cancellation.
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

@@ -10,6 +10,8 @@ import type { HostTask } from './index.js';
 import { candidateContext, runCheck } from './run-check.js';
 import { predictionRoutes, testingFile } from './testing-red.js';
 
+import { currentContribution } from './milestone-workspace.js';
+
 interface Prediction {
   milestone: string;
   owner: string;
@@ -26,6 +28,16 @@ function recorded(task: HostTask, milestone: string, owner: string) {
     );
 }
 
+/** Prevent an absent prediction from being mistaken for a successful historical replay. */
+export function missingPrediction(task: HostTask, node: Milestone, activity: string) {
+  const { id, owner, contribution } = node;
+  const flow = task.capture.components[owner]?.activityFlow;
+  const gate = flow?.verification;
+  if (!gate || !['testing', 'implementation', gate.after].includes(activity)) return false;
+  const policy = contribution ? flow.sequences?.[contribution] : gate;
+  return policy?.regression === 'required' && !recorded(task, id, owner).length;
+}
+
 interface Started {
   component: string;
   milestone?: string;
@@ -34,6 +46,8 @@ interface Started {
 }
 
 function originalCheckpoint(task: HostTask, milestone: string, owner: string) {
+  const scoped = currentContribution(task)?.binding;
+  if (scoped && scoped.id === milestone && scoped.owner === owner) return scoped.base;
   const start = task
     .observations<{ nativeStarted?: Started }>()
     .find(

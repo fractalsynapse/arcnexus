@@ -44,7 +44,7 @@ import {
 } from './steward-response.js';
 import { taskPlan } from './task-records.js';
 import { retainedSupplierRepair, supplierAssignment } from './supplier-context.js';
-import { stewardProgress } from './steward-progress.js';
+import { predictionRepair, stewardProgress } from './steward-progress.js';
 import { retainedTesting } from './testing-rewind.js';
 import { establishedTestingRed } from './testing-red.js';
 import { retainedEvidence } from './context-evidence.js';
@@ -137,6 +137,8 @@ async function completeSteward(
   signal: AbortSignal,
   before: number,
 ): Promise<ActivityOutcome> {
+  const missing = predictionRepair(task, milestone, scope.activity);
+  if (missing) return missing;
   const failed = await completionChecks(task, milestone, scope, result.checks, correction, signal);
   const evidence = task.evidence.slice(before);
   return failed
@@ -160,6 +162,8 @@ export async function recheckStewardActivity(
   const before = task.evidence.length;
   const scope = { owner: milestone.owner, activity };
   const correction = task.pendingCheck(scope);
+  const missing = predictionRepair(task, milestone, activity);
+  if (missing) return missing;
   const failed = await verifyAssignmentActivity(
     task,
     milestone,

@@ -168,3 +168,31 @@ test(
     await assert.rejects(review(t, f), /Unsafe or changed regression input/);
   },
 );
+
+test(
+  'VI-9 a behavioral contribution without its predicted assertion returns to Testing before any final check',
+  native,
+  async (t) => {
+    const f = new CheckCacheFixture(t, "require('./tests/inventory.cjs')", [], true);
+    const gate = f.task.capture.components.owner!.activityFlow!.verification!;
+    const owner = f.task.capture.components.owner!;
+    f.task.capture = {
+      ...f.task.capture,
+      components: {
+        ...f.task.capture.components,
+        owner: {
+          ...owner,
+          activityFlow: {
+            ...owner.activityFlow!,
+            verification: { ...gate, regression: 'required' },
+          },
+        },
+      },
+    };
+    update(f, assertion);
+    const outcome = await review(t, f);
+    assert.ok(outcome.kind === 'repair' && outcome.activity === 'testing', JSON.stringify(outcome));
+    assert.match(outcome.reason, /arc-expect/);
+    assert(!f.task.observations<{ check?: unknown }>().some((e) => e.check));
+  },
+);

@@ -22,7 +22,8 @@ activityFlow:
   include: [documentation, refactoring, correction, migration, infrastructure]
   verification:
     after: review
-    optionalDuring: [implementation]
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
     commands:
       - command: npm run format:check -- {owner}
         git: inventory
@@ -75,7 +76,7 @@ activities:
       Distinguish an application operation from migration authorship.
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -94,9 +95,6 @@ activities:
     shell:
       include: [source, changes, editing, quality, stack, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - command: npm test -- {owner}
-          service: tests
       restartService: postgres
     data:
       resources:
@@ -130,7 +128,7 @@ activities:
       migration definitions outside their owning domain or a rehearsal presented as cutover.
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

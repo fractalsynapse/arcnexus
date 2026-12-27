@@ -1,7 +1,9 @@
-import { verificationShell, type StewardScope } from './steward-check.js';
+import { missingPrediction } from './sequence-replay.js';
+import type { HostTask } from './index.js';
+import { stewardInput, verificationShell, type StewardScope } from './steward-check.js';
 import type { Capture } from '../../architecture/src/index.js';
 import type { Milestone } from '../../direction/src/index.js';
-import type { TaskEvent } from '../../workflow/src/index.js';
+import type { ActivityOutcome, TaskEvent } from '../../workflow/src/index.js';
 
 /** Project the canonical cursor so earlier repair findings cannot masquerade as unfinished work. */
 export function stewardProgress(
@@ -161,8 +163,28 @@ function componentStrategy(
   const after = flow.verification.after;
   return {
     purpose: family?.purpose,
+    ...((family ?? flow.verification).regression && {
+      regression:
+        'During Testing use arc-expect to record a predicted public assertion for replay after self-review.',
+    }),
     plan: 'Before using tools, identify the public path, implementation approach, dependencies and evidence needed. Include this strategy and your progress in the opening summary. Rewind locally for corrections. Escalate only an invalid strategy or missing authority.',
     after,
     required: capture.inspectVerification(scope.owner, after).grants.shell.verification,
+  };
+}
+
+export function predictionRepair(
+  task: HostTask,
+  milestone: Milestone,
+  activity: string,
+): Extract<ActivityOutcome, { kind: 'repair' }> | undefined {
+  if (!missingPrediction(task, milestone, activity)) return;
+  return {
+    kind: 'repair' as const,
+    activity: 'testing',
+    input: stewardInput(task.observations()),
+    reason:
+      'Record a specific predicted public failure for this behavioral change with arc-expect before implementation.',
+    evidence: [],
   };
 }

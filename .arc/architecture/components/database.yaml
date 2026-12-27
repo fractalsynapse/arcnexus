@@ -27,7 +27,8 @@ activityFlow:
   include: [documentation, refactoring, correction, migration, infrastructure, amendment]
   verification:
     after: review
-    optionalDuring: [implementation]
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
     commands:
       - command: npm run format:check -- {owner}
         git: inventory
@@ -89,7 +90,7 @@ activities:
       Link operator procedures and domain rules to their respective owners.
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, testing]
     data:
       resources:
         - execution_evidence
@@ -126,9 +127,6 @@ activities:
     shell:
       include: [source, changes, editing, testing, stack, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - command: npm test -- {owner}
-          service: tests
       restartService: postgres
     data:
       resources:
@@ -169,7 +167,7 @@ activities:
       or failed checks, incompatible history or a duplicate schema path.
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, testing]
     data:
       resources:
         - execution_evidence

@@ -39,7 +39,8 @@ activityFlow:
   include: [documentation, refactoring, correction, amendment]
   verification:
     after: review
-    optionalDuring: [implementation]
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
     commands:
       - command: npm run format:check -- {owner}
         git: inventory
@@ -195,7 +196,7 @@ activities:
       Record the accepted intent before engineering. Trace the affected contract, capture input, public consumer and observable outcome, including refusal, recovery and adoption where affected. Update the canonical owner document or cite the existing wording that suffices. Distinguish proposed from approved behavior. Keep procedure in the applicable activity and shared requirements in their canonical role or standard. Identify any protected amendment for exact review.
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -214,8 +215,6 @@ activities:
     shell:
       include: [source, changes, archiving, escalation, quality]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
@@ -254,7 +253,7 @@ activities:
       Reuse applicable evidence. Return defects to the earliest affected owner activity with the failing observation. Separate deterministic, confined and live evidence. State untested effects. Self-review grants no approval and cannot replace independent review.
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

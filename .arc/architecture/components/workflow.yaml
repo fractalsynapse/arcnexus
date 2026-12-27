@@ -28,7 +28,8 @@ activityFlow:
   include: [documentation, refactoring, correction, migration, amendment]
   verification:
     after: review
-    optionalDuring: [implementation]
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
     commands:
       - command: npm run format:check -- {owner}
         git: inventory
@@ -80,7 +81,7 @@ activities:
       independent rejection. Distinguish staging recovery from a Release-admitted incident.
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -99,8 +100,6 @@ activities:
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - { command: "npm test -- {owner}", supervised: true }
     data:
       resources:
         - execution_evidence
@@ -141,7 +140,7 @@ activities:
       state. Check that guide-only paths cannot dispatch ordinary engineering.
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

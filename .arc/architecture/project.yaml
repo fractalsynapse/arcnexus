@@ -44,6 +44,7 @@ contributionFamilies:
     purpose: Preserve observable behavior. Characterize it in Testing, change structure, then compare the result with that characterization.
     sequence: [testing, implementation, review]
   migration:
+    regression: required
     purpose: Evolve this domain's schema with documented intent. Preserve history and exercise the immutable predecessor, ledger and upgraded reader with real PostgreSQL.
     sequence: [testing, implementation, review]
   documentation:
@@ -54,9 +55,11 @@ contributionFamilies:
     purpose: Verify only the approved contract patch and its registry entry. No other writes. Retain all owner checks and separate review.
     sequence: [implementation, review]
   infrastructure:
+    regression: required
     purpose: Establish a service or build capability. Define its environment and readiness, prove isolation and failure handling, then implement it.
     sequence: [documentation, testing, implementation, review]
   correction:
+    regression: required
     purpose: Correct a specific demonstrated gap with unchanged documented intent. Reproduce the defect and repair it within the accepted scope.
     sequence: [testing, implementation, review]
 checks:

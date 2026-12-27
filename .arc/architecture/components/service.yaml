@@ -17,7 +17,8 @@ activityFlow:
   include: [documentation, refactoring, correction, infrastructure, amendment]
   verification:
     after: review
-    optionalDuring: [implementation]
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
     commands:
       - command: npm run format:check -- {owner}
         git: inventory
@@ -64,7 +65,7 @@ activities:
     conversation: engineering
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, testing]
     data:
       resources:
         - execution_evidence
@@ -80,8 +81,6 @@ activities:
     shell:
       include: [source, changes, editing, testing, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
@@ -108,7 +107,7 @@ activities:
     conversation: engineering
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, testing]
     data:
       resources:
         - execution_evidence
