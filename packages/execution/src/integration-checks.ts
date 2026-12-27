@@ -19,7 +19,7 @@ export async function recheckIntegration(
   const tree = git(task.worktree!, 'rev-parse', commit + '^{tree}');
   return active.run(space, () =>
     withOverlay(task, commit, tree, async (context) => {
-      for (const target of [scope, ...affectedConsumers(task.capture, node, scope)]) {
+      for (const target of [scope, ...affectedConsumers(task, node, scope)]) {
         const { owner, activity } = target;
         const { shell } = task.capture.inspectVerification(owner, activity).grants;
         for (const command of shell.verification) {

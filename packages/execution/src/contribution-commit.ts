@@ -7,6 +7,7 @@ import { checkpointRecord } from './record-changes.js';
 
 export interface Integration {
   kind: 'integrated';
+  recipient?: string;
   node: string;
   owner: string;
   branch: string;
@@ -86,11 +87,45 @@ function propose(space: ContributionWorkspace, source: string, parent: string, t
   return { integration, checkpoint: record && { head, parent, previous, record } };
 }
 
+/** Hold a verified contribution on its private ref for the named requester.
+ * Only the requester may submit their combined result for task publication. */
+function handoff(space: ContributionWorkspace, source: string, recipient: string) {
+  const { task, binding, branch } = space;
+  const integration: Integration = {
+    kind: 'integrated',
+    recipient,
+    node: binding.id,
+    owner: binding.owner,
+    branch,
+    base: binding.base,
+    source,
+    head: source,
+    parent: binding.base,
+    tree: git(space.path, 'rev-parse', source + '^{tree}'),
+  };
+  return {
+    kind: 'prospective' as const,
+    head: source,
+    changed: false,
+    apply: () => {
+      if (space.verifiedHead() !== source) throw Error('Changed supplier contribution');
+      const previous = task
+        .observations<History>()
+        .findLast((e) => e.milestoneIntegrated?.branch === branch)?.milestoneIntegrated;
+      if (previous && (previous.source !== source || previous.recipient !== recipient))
+        throw Error('Changed supplier return');
+      if (!previous) task.note({ milestoneIntegrated: integration });
+      return integration;
+    },
+  };
+}
+
 /** Inspect only trusted checkpoint identities, including a previously acknowledged integration. */
 export function prepareContribution(space: ContributionWorkspace, source: string) {
   const { task, binding } = space;
   const root = target(task);
   if (space.verifiedHead() !== source) throw Error('Verified contribution changed');
+  if (binding.checkpointFrom) return handoff(space, source, binding.checkpointFrom);
   const prior = task
     .observations<History>()
     .findLast(
@@ -110,7 +145,7 @@ export function prepareContribution(space: ContributionWorkspace, source: string
   return {
     kind: 'prospective' as const,
     head: integration.head,
-    changed: parent !== binding.base,
+    changed: parent !== binding.base || needsJointCheck(space, result.tree),
     apply: () => apply(space, integration, checkpoint),
   };
 }
@@ -135,7 +170,11 @@ function apply(
 /** Reconcile the journal, task ref and clean index after an interrupted compare-and-swap. */
 export function recoverIntegration(task: HostTask) {
   const events = task.observations<History>();
-  const last = events.findLast((event) => event.integrationIntent || event.milestoneIntegrated);
+  const last = events.findLast(
+    (event) =>
+      event.integrationIntent ||
+      (event.milestoneIntegrated && !event.milestoneIntegrated.recipient),
+  );
   const intent = last?.integrationIntent;
   if (!intent) return;
   const root = target(task);
@@ -185,6 +224,32 @@ function acceptDelivery(
   space.task.note({ dependencyApplied: merge.head, contributionBranch: space.branch });
 }
 
+/** Preserve both owners' acceptance when further edits change the returned tree. */
+function needsJointCheck(space: ContributionWorkspace, tree: string) {
+  return space.task
+    .observations<History>()
+    .some(
+      ({ milestoneIntegrated: proof }) =>
+        proof?.recipient === space.binding.id && proof.tree !== tree,
+    );
+}
+
+function confirmDelivery(
+  space: ContributionWorkspace,
+  proof: Integration | undefined,
+  delivery: string,
+) {
+  if (!proof || proof.head !== delivery) return false;
+  const root = target(space.task);
+  if (proof.recipient !== space.binding.id)
+    return git(root, 'merge-base', delivery, 'HEAD') === delivery;
+  return (
+    proof.source === delivery &&
+    git(root, 'rev-parse', 'refs/heads/' + proof.branch) === delivery &&
+    git(root, 'merge-base', proof.base, space.verifiedHead()) === proof.base
+  );
+}
+
 /** Refresh only graph prerequisites closed after this requester was dispatched. */
 export function receiveDeliveries(space: ContributionWorkspace, parents: readonly string[]) {
   const { task } = space;
@@ -199,7 +264,7 @@ export function receiveDeliveries(space: ContributionWorkspace, parents: readonl
     if (!delivery) continue;
     const proof = history.findLast((e) => e.milestoneIntegrated?.node === id)?.milestoneIntegrated;
     const root = target(task);
-    if (proof?.head !== delivery || git(root, 'merge-base', delivery, 'HEAD') !== delivery)
+    if (!confirmDelivery(space, proof, delivery))
       throw Error('Unconfirmed supplier integration: ' + id);
     const parent = space.verifiedHead();
     if (git(root, 'merge-base', parent, delivery) === delivery) continue;

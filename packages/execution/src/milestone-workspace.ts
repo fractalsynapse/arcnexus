@@ -1,3 +1,4 @@
+import { linkedProducer, type RequestEvent } from './paused-requester.js';
 import { receiveDeliveries } from './contribution-commit.js';
 import { currentAssignment } from './correction-turns.js';
 import { active } from './contribution-context.js';
@@ -11,11 +12,12 @@ import type { HostTask } from './index.js';
 
 type Node = Pick<Milestone, 'id' | 'owner'>;
 interface Binding extends Node {
+  checkpointFrom?: string;
   branch: string;
   base: string;
   run: number;
 }
-interface Entry {
+interface Entry extends RequestEvent {
   milestoneIntegrated?: import('./contribution-commit.js').Integration;
   retiringContribution?: string;
   retiredContribution?: string;
@@ -24,8 +26,6 @@ interface Entry {
   contributionBranch?: string;
   contributionCheckpoint?: { head: string; parent: string };
   contributionConfirmed?: string;
-  checkpoint?: unknown;
-  confirmed?: unknown;
   editIntent?: unknown;
 }
 
@@ -66,9 +66,13 @@ export function workspaceRecord(task: HostTask, event: object) {
 export function workspaceEvents<T>(task: HostTask, history: T[]) {
   const scope = currentContribution(task);
   if (!scope) return history;
+  return branchEvents(history, scope.branch);
+}
+
+function branchEvents<T>(history: T[], branch: string) {
   return history.map((event) => {
     const record = event as Entry;
-    if (record.contributionBranch === scope.branch) {
+    if (record.contributionBranch === branch) {
       if (record.contributionCheckpoint)
         return { ...record, checkpoint: record.contributionCheckpoint } as T;
       if (record.contributionConfirmed)
@@ -81,8 +85,49 @@ export function workspaceEvents<T>(task: HostTask, history: T[]) {
   });
 }
 
+type Assignment = Node & Pick<Milestone, 'dependsOn' | 'checkpointFrom'>;
+
+/** Read only the confirmed requesting branch, ignoring unrelated parallel activations. */
+function dispatchBase(task: HostTask, node: Assignment, history: Entry[]) {
+  if (!node.checkpointFrom) return git(task.worktree!, 'rev-parse', 'HEAD');
+  const requester = history.find(
+    (e) => e.contributionWorkspace?.id === node.checkpointFrom,
+  )?.contributionWorkspace;
+  if (!requester || requester.owner === node.owner)
+    throw Error('Missing independent paused requester');
+  const space = new ContributionWorkspace(task, requester);
+  if (leases.has(space.path)) throw Error('Active requester cannot supply a checkpoint');
+  const relevant = history.filter(
+    (e) => !e.contributionBranch || e.contributionBranch === requester.branch,
+  );
+  const head = linkedProducer(node, branchEvents(relevant, requester.branch));
+  if (space.verifiedHead() !== head) throw Error('Changed requester checkpoint');
+  return head;
+}
+
+function resolveBinding(task: HostTask, node: Assignment, history: Entry[], previous?: Binding) {
+  const suffix = textDigest(JSON.stringify([task.taskID, node.id]));
+  const branch = task.issue + '-milestone-' + suffix;
+  if (
+    previous &&
+    (previous.branch !== branch ||
+      previous.owner !== node.owner ||
+      previous.checkpointFrom !== node.checkpointFrom)
+  )
+    throw Error('Milestone owner or task binding changed');
+  const binding = previous ?? {
+    id: node.id,
+    owner: node.owner,
+    base: dispatchBase(task, node, history),
+    ...(node.checkpointFrom && { checkpointFrom: node.checkpointFrom }),
+    branch,
+    run: task.journal.run,
+  };
+  return binding;
+}
+
 /** Resolve and fence the original Git checkout before restoring any activity. */
-export function openContribution(task: HostTask, node: Node & Pick<Milestone, 'dependsOn'>) {
+export function openContribution(task: HostTask, node: Assignment) {
   if (!task.branch || !task.worktree || !task.issue || currentContribution(task))
     throw Error('An independent contribution requires its central task worktree');
   task.journal.assertWriter();
@@ -90,17 +135,8 @@ export function openContribution(task: HostTask, node: Node & Pick<Milestone, 'd
   const previous = history.findLast(
     (event) => event.contributionWorkspace?.id === node.id,
   )?.contributionWorkspace;
-  const suffix = textDigest(JSON.stringify([task.taskID, node.id]));
-  const branch = task.issue + '-milestone-' + suffix;
-  if (previous && (previous.branch !== branch || previous.owner !== node.owner))
-    throw Error('Milestone owner or task binding changed');
-  const binding = previous ?? {
-    id: node.id,
-    owner: node.owner,
-    base: git(task.worktree, 'rev-parse', 'HEAD'),
-    branch,
-    run: task.journal.run,
-  };
+  const binding = resolveBinding(task, node, history, previous);
+  const { branch } = binding;
   const root = task.capture.source.root;
   const head = git(root, 'for-each-ref', '--format=%(objectname)', 'refs/heads/' + branch);
   if (!previous) {

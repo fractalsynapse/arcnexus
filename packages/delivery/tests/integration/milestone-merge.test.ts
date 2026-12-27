@@ -1,9 +1,12 @@
+import ts from 'typescript';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { AdoptionFixture } from '../../../execution/tests/fixtures/architecture-adoption.js';
 import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
 import {
+  reconcileCheckpoint,
   editFingerprint,
   openContribution,
   saveCheckpoint,
@@ -15,8 +18,9 @@ export const suite = { owner: 'delivery', level: 'integration', tags: ['regressi
 
 async function edit(space: ContributionWorkspace, path: string, content: string) {
   return space.run(async () => {
-    const expected = editFingerprint(space.path, space.task.capture, 'work', path);
-    space.task.edits('work', 'implementation', [{ path, expected, content }]);
+    const owner = space.binding.owner;
+    const expected = editFingerprint(space.path, space.task.capture, owner, path);
+    space.task.edits(owner, 'implementation', [{ path, expected, content }]);
     return saveCheckpoint(space.task)!.head;
   });
 }
@@ -291,4 +295,83 @@ test('DE-16 refuse an unconfirmed dependency and preserve requester files when a
   const resolved = openContribution(task, node);
   assert.equal(resolved.deliveryConflict, undefined);
   assert.equal(readFileSync(join(resolved.path, 'baseline.txt'), 'utf8'), combined);
+});
+
+const eventsFile = 'src/events.ts';
+const codecFile = 'client/codec.ts';
+const schema =
+  "import type {Codec} from '../client/codec.js'; export interface Event { value:string }; export type Handler=Codec;";
+const codec = "import type {Event} from '../src/events.js'; export type Codec=(e:Event)=>string;";
+
+function compile(root: string, without?: string) {
+  const options = { strict: true, noEmit: true, types: [], skipLibCheck: true };
+  const host = ts.createCompilerHost(options);
+  const exists = host.fileExists;
+  host.fileExists = (path) => (!without || !path.endsWith(without) ? exists(path) : false);
+  const files = [eventsFile, codecFile]
+    .filter((path) => path !== without)
+    .map((path) => join(root, path));
+  const program = ts.createProgram(files, options, host);
+  return ts.getPreEmitDiagnostics(program).map((d) => d.code);
+}
+
+async function paused(t: import('node:test').TestContext) {
+  const { task, workspace } = new AdoptionFixture(t, 'sequence');
+  const node = { id: 'events', owner: 'service' };
+  const supplier = { id: 'adapter', owner: 'client', checkpointFrom: node.id };
+  const source = openContribution(task, node);
+  const request = {
+    kind: 'supplier',
+    owner: supplier.owner,
+    requester: node.id,
+    milestone: supplier.id,
+  };
+  const producer = await edit(source, eventsFile, schema);
+  await source.run(async () => {
+    await reconcileCheckpoint(task, t.signal);
+    task.note({ activation: { milestone: node.id, owner: node.owner, outcome: request } });
+  });
+  task.note({ feedback: request });
+  task.note({ supplier: { milestone: supplier.id, request } });
+  return { task, workspace, node, supplier, producer, source };
+}
+
+test('DE-16 separately owned circular build inputs return to the requester before joint task integration', async (t) => {
+  const { task, workspace, node, supplier, producer } = await paused(t);
+  const work = openContribution(task, supplier);
+  assert.equal(work.verifiedHead(), producer);
+  assert.equal(readFileSync(join(work.path, eventsFile), 'utf8'), schema);
+  await work.run(async () =>
+    assert.throws(() => task.edits('service', 'implementation', []), /Foreign/),
+  );
+  const head = await edit(work, codecFile, codec);
+  assert.deepEqual(compile(work.path, eventsFile), [2307]);
+  assert.deepEqual(compile(work.path, codecFile), [2307]);
+  assert.deepEqual(compile(work.path), []);
+  const pass = async () => {};
+  const result = await integrateContribution(work, head, pass, t.signal);
+  assert(result.kind === 'integrated');
+  assert.equal(existsSync(join(workspace, codecFile)), false);
+  assert.equal(existsSync(join(workspace, eventsFile)), false);
+  task.note({ milestoneClosed: { id: supplier.id, checkpoint: result.head } });
+  const resume = () => openContribution(task, { ...node, dependsOn: [supplier.id] });
+  loseDependencyReturn(t, task, resume, 'journal');
+  const resumed = resume();
+  assert.equal(readFileSync(join(resumed.path, codecFile), 'utf8'), codec);
+  assert.equal(
+    (await integrateContribution(resumed, resumed.verifiedHead(), pass, t.signal)).kind,
+    'integrated',
+  );
+  assert.equal(readFileSync(join(workspace, codecFile), 'utf8'), codec);
+  assert.deepEqual(compile(workspace), []);
+});
+
+test('DE-16 refuse an unrelated paused requester or a changed private checkpoint', async (t) => {
+  const { task, supplier, source } = await paused(t);
+  assert.throws(
+    () => openContribution(task, { ...supplier, checkpointFrom: 'unrelated' }),
+    /requester/,
+  );
+  writeFileSync(join(source.path, 'src/service.txt'), 'unrecorded');
+  assert.throws(() => openContribution(task, supplier), /changed/i);
 });

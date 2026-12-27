@@ -1,3 +1,4 @@
+import { handoffReady } from './milestone-graph.js';
 import type { Plan } from '../../direction/src/index.js';
 import type { TaskSession, TaskOutcome } from './services.js';
 import { stopped } from './services.js';
@@ -98,9 +99,12 @@ export class MilestoneTimers {
   /** Queue time begins once delivery prerequisites are accepted, independently of AI capacity. */
   queue(plan: Plan, done: ReadonlySet<string>) {
     const at = Date.now();
-    for (const { id, dependsOn } of plan.milestones)
+    for (const node of plan.milestones) {
+      const { id, dependsOn } = node;
+      if (!handoffReady(node, plan.milestones, done)) continue;
       if (!done.has(id) && !this.ready.has(id) && !dependsOn?.some((parent) => !done.has(parent)))
         this.record({ phase: 'ready', node: id, at });
+    }
   }
 
   /** Preserve suspended requester clocks when a new supplier is dispatched. */

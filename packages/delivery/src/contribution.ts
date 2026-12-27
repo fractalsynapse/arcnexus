@@ -40,7 +40,7 @@ export async function integrateContribution(
     const integrated = await serialized(space.task, async () => {
       signal.throwIfAborted();
       const result = candidate.kind === 'prospective' ? candidate.apply() : candidate;
-      if (result) await confirm?.();
+      if (result && !result.recipient) await confirm?.();
       return result;
     });
     if (integrated) return integrated;

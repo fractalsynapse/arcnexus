@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Build linked owner contributions from the paused requester’s confirmed
+  checkpoint. Keep the combined source private until the requester verifies
+  it and integrates the result into the task branch (#861).
+
 - Keep compiled output read-only between matching local checks. Use
   `npm run test:built -- <owner>` to run selected suites after a build.
   Enforce behavioral predictions before implementation and require a

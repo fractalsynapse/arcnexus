@@ -347,3 +347,20 @@ function timedSupplier(t: import('node:test').TestContext, history: TaskEvent[] 
     task.calls.push('required/implementation');
   return fixture;
 }
+
+test('WFL-16 a linked build supplier waits for the explicit requester handoff even with free slots', () => {
+  const flow = new Workflow();
+  const first = milestone('customer', 'owner', ['implementation']),
+    supplier = {
+      ...milestone('resource', 'supplier', ['implementation']),
+      checkpointFrom: first.id,
+    };
+  assert.deepEqual(flow.readyMilestones(capture, [first, supplier], [], []), [first]);
+  assert.deepEqual(flow.readyMilestones(capture, [first, supplier], [], [first.id]), []);
+  const waiting = { ...first, dependsOn: [supplier.id] };
+  assert.deepEqual(flow.readyMilestones(capture, [waiting, supplier], [], []), [supplier]);
+  const consumer = { ...first, id: 'independent-consumer', dependsOn: [supplier.id] };
+  const graph = [waiting, supplier, consumer];
+  assert.deepEqual(flow.readyMilestones(capture, graph, [supplier.id], []), [waiting]);
+  assert.deepEqual(flow.readyMilestones(capture, graph, [supplier.id, first.id], []), [consumer]);
+});

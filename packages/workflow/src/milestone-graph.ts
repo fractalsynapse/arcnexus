@@ -124,7 +124,10 @@ export function readyMilestones(
     if (!reserve(index.get(id)!)) throw Error('Conflicting active milestone resources: ' + id);
   return nodes.filter(
     (node) =>
-      !engaged.has(node.id) && !node.dependsOn?.some((id) => !done.has(id)) && reserve(node),
+      handoffReady(node, nodes, done) &&
+      !engaged.has(node.id) &&
+      !node.dependsOn?.some((id) => !done.has(id)) &&
+      reserve(node),
   );
 }
 
@@ -173,4 +176,30 @@ export function acceptedPosition(
     throw Error('Accepted milestone identity differs from retained graph');
   checkedState(plan.milestones, ids, []);
   return ids;
+}
+
+/**
+ * Hold linked work until the requester pauses. Only that requester receives a private
+ * delivery. Other nodes need the complete chain to reach the shared task checkout.
+ */
+export function handoffReady(
+  node: Milestone,
+  nodes: readonly Milestone[],
+  done: ReadonlySet<string>,
+) {
+  if (
+    node.checkpointFrom &&
+    !nodes.some((m) => m.id === node.checkpointFrom && m.dependsOn?.includes(node.id))
+  )
+    return false;
+  for (const id of node.dependsOn ?? []) {
+    let supplier = nodes.find((m) => m.id === id);
+    const seen = new Set<string>();
+    while (supplier?.checkpointFrom && supplier.checkpointFrom !== node.id) {
+      if (seen.has(supplier.id) || !done.has(supplier.checkpointFrom)) return false;
+      seen.add(supplier.id);
+      supplier = nodes.find((m) => m.id === supplier!.checkpointFrom);
+    }
+  }
+  return true;
 }

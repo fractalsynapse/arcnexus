@@ -1,3 +1,5 @@
+import { linkedProducer, type RequestEvent } from './paused-requester.js';
+import { currentContribution } from './milestone-workspace.js';
 import { producerRegression } from './producer-red.js';
 import { isDeepStrictEqual } from 'node:util';
 import { probeTestStack } from './test-stack.js';
@@ -19,12 +21,7 @@ import type { HostTask } from './index.js';
 
 type Commit = CheckpointCheckRequest['candidate'];
 
-interface CheckpointEvent {
-  checkpoint?: { head: string };
-  activation?: { milestone: string; outcome: NonNullable<CheckpointEvent['feedback']> };
-  feedback?: { kind: string; requester?: string; milestone?: string; owner?: string };
-  supplier?: { milestone: string; request: NonNullable<CheckpointEvent['feedback']> };
-  confirmed?: string;
+interface CheckpointEvent extends RequestEvent {
   checkpointProducer?: { id: string; owner: string; revision: Commit };
   consumerCheckpoint?: Proof;
 }
@@ -58,7 +55,8 @@ export async function verifyConsumerCheckpoint(
   const consumers = approvedAssignment(task, milestone)?.consumes ?? [];
   const before = task.evidence.length;
   try {
-    if (milestone.checkpointFrom) {
+    // Scoped suppliers verify the combined source after self-review.
+    if (milestone.checkpointFrom && !currentContribution(task)) {
       const events = task.observations<CheckpointEvent>();
       const input = pausedCheckpoint(task, milestone, events);
       await verifyAndRecord(task, milestone.id, input, events, signal, milestone);
@@ -110,43 +108,6 @@ function pausedCheckpoint(
     fixturePaths: [],
     checks,
   };
-}
-
-function linkedProducer(milestone: Milestone, events: CheckpointEvent[]) {
-  const { id, owner, checkpointFrom } = milestone;
-  const link = events.findLastIndex((e) => e.supplier?.milestone === id);
-  const request = events[link]?.supplier?.request;
-  if (
-    request?.kind !== 'supplier' ||
-    request.requester !== checkpointFrom ||
-    request.owner !== owner ||
-    request.milestone !== id
-  )
-    throw new Error('Missing linked paused requester for ' + id);
-  return confirmedRequest(events.slice(0, link), milestone);
-}
-
-function confirmedRequest(prior: CheckpointEvent[], { id, owner, checkpointFrom }: Milestone) {
-  const feedback = prior.findLastIndex(
-    (e) =>
-      e.feedback?.kind === 'supplier' &&
-      e.feedback.requester === checkpointFrom &&
-      e.feedback.milestone === id &&
-      e.feedback.owner === owner,
-  );
-  const prefix = prior.slice(0, feedback);
-  const head = prefix.findLast((e) => e.checkpoint)?.checkpoint?.head;
-  if (feedback < 0 || !head || prefix.findLast((e) => e.confirmed)?.confirmed !== head)
-    throw new Error('Paused requester has no confirmed producer checkpoint: ' + checkpointFrom);
-  const activation = prefix.findLast((e) => e.activation)?.activation;
-  if (
-    activation?.milestone !== checkpointFrom ||
-    activation?.outcome.kind !== 'supplier' ||
-    activation.outcome.owner !== owner ||
-    activation.outcome.milestone !== id
-  )
-    throw new Error('Missing matching requesting activation for ' + id);
-  return head;
 }
 
 interface Proof {
@@ -379,6 +340,13 @@ function identity(root: string, ref: string): Commit {
 /** Resolve only the current provider and confirmed checkpoint, including after a restart. */
 export function sharedProducerEvidence(task: HostTask, milestone: Milestone) {
   if (!milestone.checkpointFrom) return;
+  const scope = currentContribution(task);
+  if (scope) {
+    if (scope.binding.checkpointFrom !== milestone.checkpointFrom) throw Error('Changed requester');
+    const checkpoint = identity(scope.path, scope.binding.base);
+    const red = producerRegression(task, milestone, checkpoint.tree);
+    return red && { ...red, checkpoint };
+  }
   const events = task.observations<CheckpointEvent>();
   const input = pausedCheckpoint(task, milestone, events);
   const key = detachedKey(task, milestone.id, input);

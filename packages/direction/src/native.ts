@@ -50,7 +50,7 @@ const plannedAssignment = {
     'optional existing project or component YAML paths for a separate Architect-owned milestone. Use for exact catalog approval before dependent work. Omit for contracts and ordinary implementation.',
   ],
   checkpointFrom:
-    'optional paused requester milestone id on its linked supplier when Host Compose preflight is required on the confirmed producer checkpoint. Omit the requester from dependsOn and schedule the requester first until it requests this supplier.',
+    'optional paused requester milestone id on its linked supplier when both contributions must build together. The supplier works from the confirmed requester checkpoint and returns its verified result into that same worktree for joint integration. Omit the requester from dependsOn and schedule the requester first until it requests this supplier.',
   contribution: 'optional declared contribution name, omitted for the default sequence',
   intent:
     'Name the observable public outcome and its negative control. For a handoff identify the consumer regression, producer input, supplier result and real return check. Verify each completed prerequisite can pass independently before ordering it.',

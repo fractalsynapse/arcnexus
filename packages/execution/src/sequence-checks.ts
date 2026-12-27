@@ -1,4 +1,4 @@
-import type { Capture } from '../../architecture/src/index.js';
+import { taskPlan } from './task-records.js';
 import type { Milestone } from '../../direction/src/index.js';
 import type { HostTask } from './index.js';
 import {
@@ -9,10 +9,17 @@ import {
 } from './steward-check.js';
 
 /** Follow direct validation edges only. They are neither deliveries nor new writing authority. */
-export function affectedConsumers(capture: Capture, node: Milestone, scope: StewardScope) {
+export function affectedConsumers(task: HostTask, node: Milestone, scope: StewardScope) {
+  const { capture } = task;
   const producer = capture.components[node.owner];
   if (!producer || producer.activityFlow.verification?.after !== scope.activity) return [];
-  return (producer.dependencies?.validation ?? []).map((owner) => {
+  const owners = new Set(producer.dependencies?.validation ?? []);
+  // Revalidate a private supplier on the requester's actual final inputs.
+  for (const supplier of taskPlan(task)?.milestones ?? []) {
+    if (supplier.checkpointFrom === node.id && node.dependsOn?.includes(supplier.id))
+      owners.add(supplier.owner);
+  }
+  return [...owners].map((owner) => {
     const contract = capture.components[owner]?.activityFlow.verification;
     if (!contract) throw Error('Missing consumer verification for ' + owner);
     const mode = scope.activityVerification?.mode ?? 'completion';
@@ -27,7 +34,7 @@ async function consumers(
   scope: StewardScope,
   signal: AbortSignal,
 ) {
-  for (const target of affectedConsumers(task.capture, node, scope)) {
+  for (const target of affectedConsumers(task, node, scope)) {
     const failed = await verifyActivity(task, target, signal, 'captured-applicability');
     if (failed)
       return {
