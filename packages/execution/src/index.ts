@@ -6,6 +6,7 @@ import {
   workspaceFolder,
   workspaceEvents,
   workspaceRecord,
+  contributionNode,
   currentContribution,
   retireContributions,
 } from './milestone-workspace.js';
@@ -150,7 +151,7 @@ export class HostTask extends TaskCheckout implements TaskSession {
 
   /** Link Host timings to this task and forward each durable measurement once. */
   measure<T>(phase: HostPhase, work: () => Promise<T>) {
-    return this.journal.measure(phase, work, this.listener);
+    return this.journal.measure(phase, work, this.listener, contributionNode(this));
   }
 
   /** Record Workflow observations through Coordination. */

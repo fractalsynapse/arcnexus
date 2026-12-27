@@ -52,13 +52,16 @@ export type HostPhase =
   | 'checkpoint'
   | 'preparation'
   | 'assembly'
+  | 'integration'
+  | 'reflection'
+  | 'services'
   | 'review';
 
 /** Capture elapsed wall time without persisting arguments, errors, SQL or returned data. */
 export async function measureHost<T>(
   phase: HostPhase,
   work: () => Promise<T>,
-  record: (entry: unknown) => JournalEvent,
+  record: (entry: object) => JournalEvent,
 ) {
   const parent = active.getStore()?.id;
   const scope: Scope = { id: randomUUID(), queries: new Map() };

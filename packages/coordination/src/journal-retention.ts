@@ -1,3 +1,4 @@
+import { engineeringReport } from './contribution-scorecards.js';
 import type { Journal } from './index.js';
 import { architectScorecard } from './architect-scorecard.js';
 import { descendantEvents } from './journal-queries.js';
@@ -77,8 +78,12 @@ export function finishEvent(
   outcome: unknown,
   architecture: boolean,
 ) {
-  if (!architecture && !journal.retained?.events.some(isArchitecture))
-    return append(database, journal, { outcome });
+  if (!architecture && !journal.retained?.events.some(isArchitecture)) {
+    const summary = journal.hasMilestoneTiming
+      ? { taskScorecard: engineeringReport(journal.timeline(), Date.now(), outcome) }
+      : {};
+    return append(database, journal, { outcome, ...summary });
+  }
   const timestamp = new Date().toISOString();
   const events = descendantEvents(database, journal.taskID);
   const sequence = String(BigInt(events.at(-1)?.sequence ?? 0) + 1n);

@@ -1,3 +1,4 @@
+import { currentAssignment } from './correction-turns.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,6 +29,10 @@ interface Entry {
 }
 
 const active = new AsyncLocalStorage<ContributionWorkspace>();
+export function contributionNode(task: HostTask) {
+  return currentContribution(task)?.binding.id ?? currentAssignment();
+}
+
 /** Resolve activity-local obligations against the dispatched identity even when another owner is first. */
 export function assignedNode(plan: Plan | undefined, completed?: number, explicit?: string) {
   const id = explicit ?? active.getStore()?.binding.id;
@@ -49,11 +54,13 @@ export function currentContribution(task: TaskCheckout) {
 /** A local checkpoint must never become a confirmed publication for the whole task. */
 export function workspaceRecord(task: HostTask, event: object) {
   const scope = currentContribution(task);
-  if (!scope) return event;
+  const node = contributionNode(task);
+  if (!scope) return node ? { ...event, contributionNode: node } : event;
   const { checkpoint, confirmed, ...rest } = event as Entry;
   return {
     ...rest,
     contributionBranch: scope.branch,
+    contributionNode: node,
     ...(checkpoint !== undefined && { contributionCheckpoint: checkpoint }),
     ...(confirmed !== undefined && { contributionConfirmed: confirmed }),
   };
@@ -134,7 +141,7 @@ export class ContributionWorkspace {
     try {
       return await active.run(this, async () => {
         if (signal && !this.prepared && this.task.config.testStackSocket) {
-          await provisionServices(this.task, signal);
+          await this.task.measure('services', () => provisionServices(this.task, signal));
           this.prepared = true;
         }
         return work();

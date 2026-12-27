@@ -31,6 +31,10 @@ export async function withTaskConversations<T>(run: () => Promise<T>) {
 
 type Assignment = { id: string; owner: string };
 
+export function currentAssignment() {
+  return current.getStore()?.assignment?.id;
+}
+
 /** Limit cross-activity continuity to one execution of the named milestone. */
 export function withStewardContribution<T>(assignment: Assignment, run: () => Promise<T>) {
   return named.getStore()

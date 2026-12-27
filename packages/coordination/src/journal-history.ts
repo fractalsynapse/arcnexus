@@ -6,6 +6,24 @@ const historyReads = channel('arcnexus.host.history');
 
 /** Keep independent append cursors for the current attempt and its complete logical task. */
 export class JournalHistory {
+  private timed = false;
+
+  /** Avoid rescanning the complete journal to decide if a task needs milestone economics. */
+  protected observeTiming(event: unknown) {
+    if (!this.timed)
+      this.timed = !!(event as { milestoneTiming?: unknown } | null)?.milestoneTiming;
+  }
+
+  /** Include a retained dispatch even when a worker fails before its first new activity. */
+  get hasMilestoneTiming() {
+    return (
+      this.timed ||
+      this.retained?.events.some(
+        (e) => (e as { milestoneTiming?: unknown } | null)?.milestoneTiming,
+      )
+    );
+  }
+
   private priorCommands?: unknown[];
   private indexed = 0;
   private readonly commands: JournalRow[] = [];

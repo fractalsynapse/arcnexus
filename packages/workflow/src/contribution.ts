@@ -1,3 +1,4 @@
+import { unmeasured } from './services.js';
 import type { Milestone } from '../../direction/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import type { PlanningContext } from './assembly.js';
@@ -43,9 +44,10 @@ async function finishContribution(
   node: Milestone,
 ) {
   const reflect = async () => services.reflect?.(session, 'completed', signal, node.id);
+  const measure = session.measure?.bind(session) ?? unmeasured;
   const [integration, reflection] = await Promise.allSettled([
-    work.integrate(signal),
-    work.run(reflect),
+    measure('integration', async () => work.integrate(signal)),
+    measure('reflection', () => work.run(reflect)),
   ]);
   if (integration.status === 'rejected') throw integration.reason;
   if (reflection.status === 'rejected') throw reflection.reason;

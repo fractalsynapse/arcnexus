@@ -4,6 +4,8 @@ import { textDigest as digest } from '../../foundation/src/index.js';
 import { createHash } from 'node:crypto';
 import type { Context } from 'cordis';
 import { sqliteBackend } from './sqlite-store.js';
+import { scoredClosure } from './contribution-scorecards.js';
+export { engineeringReport } from './contribution-scorecards.js';
 import { JournalHistory } from './journal-history.js';
 import type { JournalBackend, JournalStore } from './journal-store.js';
 import { type StagingIntegration, StagingIntegrationUnavailable } from './staging-integration.js';
@@ -186,9 +188,14 @@ export class Journal extends JournalHistory {
   }
 
   /** Retain operation timings under the same write fence as workflow observations. */
-  measure<T>(phase: HostPhase, work: () => Promise<T>, listen?: (frame: JournalEvent) => void) {
+  measure<T>(
+    phase: HostPhase,
+    work: () => Promise<T>,
+    listen?: (frame: JournalEvent) => void,
+    contributionNode?: string,
+  ) {
     return measureHost(phase, work, (entry) => {
-      const frame = this.record(entry);
+      const frame = this.record(contributionNode ? { ...entry, contributionNode } : entry);
       listen?.(frame);
       return frame;
     });
@@ -199,8 +206,13 @@ export class Journal extends JournalHistory {
     this.database.exec('BEGIN IMMEDIATE');
     try {
       this.database.guard(this.run);
-      const frame = append(this.database, this, event);
+      const frame = append(
+        this.database,
+        this,
+        scoredClosure(event, () => this.timeline()),
+      );
       if (isArchitecture(event)) this.architecture = true;
+      this.observeTiming(event);
       this.database.exec('COMMIT');
       return frame;
     } catch (error) {

@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { Coordination, Journal, engineeringReport } from '../../src/index.js';
+
+export const suite = { owner: 'coordination', level: 'unit', tags: ['regression'] } as const;
+function start(t: TestContext) {
+  const storage = mkdtempSync(join(tmpdir(), 'scorecards-'));
+  t.after(() => rmSync(storage, { recursive: true, force: true }));
+  const journal = new Coordination(storage).admit(
+    'https://example.invalid/warehouse.git',
+    'Keep stock accurate',
+  );
+  assert(journal instanceof Journal);
+  t.after(() => journal.close());
+  const milestones = [
+    { id: 'sku', owner: 'index' },
+    { id: 'billing', owner: 'pricing' },
+    { id: 'report', owner: 'ledger', dependsOn: ['sku'] },
+  ];
+  journal.record({
+    plan: { milestones },
+    graph: { version: 1, original: milestones.map((m) => m.id) },
+  });
+  for (const [node, startedAt] of [
+    ['sku', 0],
+    ['billing', 10],
+    ['report', 100],
+  ]) {
+    journal.record({
+      milestoneTiming: { phase: 'dispatched', node, at: startedAt, startedAt, queuedMs: 4 },
+    });
+  }
+  return journal;
+}
+function close(journal: Journal, id: string, at: number, final = false) {
+  return journal.record({
+    milestoneClosed: { id, checkpoint: 'head-' + id },
+    milestoneTiming: { node: id, phase: 'accepted', final, at },
+  });
+}
+function stage(journal: Journal, node: string, phase: string, at: number, elapsedMs: number) {
+  journal.record({
+    contributionNode: node,
+    hostTiming: { phase, start: new Date(at).toISOString(), elapsedMs },
+  });
+}
+
+test('CO-25 closure saves independent scorecards for overlapping work without sibling attribution', (t) => {
+  const j = start(t);
+  stage(j, 'sku', 'verification', 10, 50);
+  stage(j, 'billing', 'activation', 30, 40);
+  stage(j, 'sku', 'integration', 50, 30);
+  j.record({ contributionNode: 'sku', edits: [{ path: 'index/one.ts' }] });
+  j.record({ contributionNode: 'billing', edits: [{ path: 'pricing/two.ts' }] });
+  j.record({ contributionNode: 'sku', milestoneThread: { threadId: 'original' } });
+  j.record({ contributionNode: 'sku', buildReuse: { digest: 'accepted' } });
+  const frame = close(j, 'sku', 100);
+  const { milestoneScorecard: card } = frame.observation as {
+    milestoneScorecard: ReturnType<typeof engineeringReport>['milestones'][string];
+  };
+  assert.deepEqual(card.files, ['index/one.ts']);
+  assert.deepEqual(card.threads, ['original']);
+  assert.equal(card.buildReuses, 1);
+  assert.equal(card.elapsedMs, 100);
+  assert.equal(card.queuedMs, 4);
+  assert.equal(card.observedMs, 70);
+  assert.equal(card.overlapMs, 10);
+  assert.equal(card.unattributedMs, 30);
+  assert.equal(card.cost.estimate, null);
+});
+
+test('CO-25 final council is charged to the finishing assignment, with queue and work effort distinct', (t) => {
+  const j = start(t);
+  close(j, 'sku', 100);
+  close(j, 'billing', 130);
+  close(j, 'report', 160, true);
+  j.record({ milestoneTiming: { node: 'report', phase: 'delivered', at: 185 } });
+  const frame = j.finish({ kind: 'merged', commit: 'delivered' });
+  const { taskScorecard: report } = frame.observation as {
+    taskScorecard: ReturnType<typeof engineeringReport>;
+  };
+  assert.deepEqual(report.criticalPath, { nodes: ['sku', 'report'], elapsedMs: 185 });
+  assert.equal(report.elapsedMs, 185);
+  assert.equal(report.milestones.report!.elapsedMs, 85);
+  assert.equal(report.milestones.billing!.elapsedMs, 120);
+  assert.equal(report.milestones.sku!.queuedMs, 4);
+  assert.equal(report.commit, 'delivered');
+  assert.deepEqual(report.acceptedOriginal, ['sku', 'billing', 'report']);
+});
+
+test('CO-25 a rejected council still costs time and an unfinished delivery earns no delivered work', (t) => {
+  const j = start(t);
+  close(j, 'sku', 100);
+  close(j, 'billing', 130);
+  close(j, 'report', 160, true);
+  stage(j, 'report', 'review', 160, 24);
+  const report = engineeringReport(j.timeline(), 186, { kind: 'failed' });
+  const last = report.milestones.report!;
+  assert.equal(last.elapsedMs, 86);
+  assert.equal(last.phaseMs.review, 24);
+  assert.equal(report.estimatedUsdPerDeliveredOriginal, null);
+  assert.equal(report.commit, undefined);
+});
+
+test('CO-25 a reopened node preserves the previous clock and records its correction separately', (t) => {
+  const j = start(t);
+  close(j, 'sku', 100);
+  j.record({ milestoneTiming: { node: 'sku', phase: 'reopened', at: 105 } });
+  j.record({ repair: { milestone: 'sku' }, contributionNode: 'sku' });
+  j.record({ contributionNode: 'sku', reusedFrom: 'original.log' });
+  const report = engineeringReport(j.timeline(), 134, { kind: 'blocked' });
+  const item = report.milestones.sku!;
+  assert.equal(item.elapsedMs, 134);
+  assert.equal(item.repairs, 1);
+  assert.equal(item.reusedChecks, 1);
+  assert.deepEqual(report.acceptedOriginal, []);
+});
