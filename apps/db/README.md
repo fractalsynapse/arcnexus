@@ -135,6 +135,13 @@ runtime and writer state. It changes the pin and version while retaining
 the failure. Use ordinary Retry on that receipt after checking the new pin.
 A pending approval or publication effect prevents this recovery.
 
+For a local isolated project with checked edits interrupted before activity
+confirmation, supply `interruptedContribution` with its exact `node`, `branch`
+and `head` and use the retained checkout. The head must descend from the
+confirmed task checkpoint. Every later edit must match a committed receipt on
+that branch. An applied supplier merge may anchor the chain. This restores
+the Host pin only. Retry retains the original deadline and review obligations.
+
 When a watchdog stop races a failed Host deadline, also supply `expiration`
 with the exact journal `run`, operator stop `reason`, milestone `node` and
 `deadline` in Unix milliseconds. The latest timing event and terminal failure

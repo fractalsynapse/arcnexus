@@ -140,3 +140,27 @@ test('ARC-25 a linked consumer of an earlier contract is verified on the real pr
   assert.equal(result.kind, 'repair');
   assert.deepEqual(trace, ['review', 'npm test -- ledger', 'npm test -- other']);
 });
+
+test('ARC-25 a failed historical assertion never becomes a candidate Testing command on repair', async (t) => {
+  const { task, trace } = scripted(t, 0);
+  const command = 'npm test -- owner',
+    owner = milestone.owner;
+  const scope = { owner, activity: 'testing', expected: 'fail' };
+  const log = task.store('historical.log', 'compile failed');
+  const check = { id: command, status: 1, diagnostic: 'compiler failure', log };
+  const obligation = {
+    assignment: milestone.id,
+    authority: task.capture.source.revision,
+    criteria: ['sum'],
+  };
+  task.note({ check, scope, obligation });
+  const pending = () => task.pendingCheck({ owner, activity: 'testing' });
+  assert.equal(pending()?.log, log);
+  const regressionReplay = { milestone: milestone.id, owner, command, log, matched: false };
+  task.note({ regressionReplay: { ...regressionReplay, milestone: 'unrelated' } });
+  assert.equal(pending()?.log, log);
+  task.note({ regressionReplay });
+  const result = await steward(new Agent(new Architecture()), task, milestone, 'testing', t.signal);
+  assert.deepEqual(trace, ['testing']);
+  assert.equal(result.kind, 'completed');
+});

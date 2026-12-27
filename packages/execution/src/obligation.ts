@@ -10,6 +10,13 @@ import { verifiedCheck } from './check.js';
 
 export interface ObligationFact {
   command?: import('./command-checks.js').CommandObservation;
+  regressionReplay?: {
+    milestone: string;
+    owner: string;
+    command: string;
+    log: string;
+    matched: boolean;
+  };
   scope?: CheckScope;
   checkOrigin?: CheckScope['checkOrigin'];
   plan?: Plan;
@@ -29,13 +36,14 @@ export function obligationHistory(
 ) {
   const events = history as readonly ObligationFact[];
   const current = assignment(events, scope);
+  const overlays = failedOverlays(events, scope);
 
   let plan: Plan | undefined;
   let completed = 0;
   return events.filter((event) => {
     plan = event.plan ?? plan;
     completed = event.position?.completed ?? completed;
-    if (investigation(event, capture)) return false;
+    if (investigation(event, capture) || overlays.has(event)) return false;
     if (!current) return true;
     if (event.feedback?.kind === 'supplier') return event.feedback.requester === current.id;
     if (!event.check && !event.checkExpectationRepair) return true;
@@ -112,4 +120,26 @@ function assignment(events: readonly ObligationFact[], scope: CheckScope) {
   const id = scope.activityVerification?.milestone;
   const position = events.findLast((e) => e.position)?.position;
   return assignedNode(plan, position?.completed, id);
+}
+
+/** Detached historical failures belong to the next review replay, never to candidate completion. */
+function failedOverlays(events: readonly ObligationFact[], scope: CheckScope) {
+  const overlays = new Set<ObligationFact>();
+  if (scope.activity !== 'testing') return overlays;
+  const checks = new Map<string, ObligationFact>();
+  for (const fact of events) {
+    if (fact.check && fact.scope?.expected === 'fail' && !fact.checkOrigin)
+      checks.set(fact.check.log, fact);
+    const replay = fact.regressionReplay;
+    if (!replay || replay.matched !== false || replay.owner !== scope.owner) continue;
+    const previous = checks.get(replay.log);
+    if (
+      previous?.obligation?.assignment === replay.milestone &&
+      previous.scope?.owner === replay.owner &&
+      previous.scope.activity === 'testing' &&
+      previous.check?.id === replay.command
+    )
+      overlays.add(previous);
+  }
+  return overlays;
 }

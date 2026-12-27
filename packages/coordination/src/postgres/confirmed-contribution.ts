@@ -30,3 +30,45 @@ export const confirmedContribution = `EXISTS (
       AND proof.fact->>'contributionBranch'=$13::jsonb->>'branch'
       AND proof.fact->>'contributionConfirmed'=localSave.fact#>>'{contributionCheckpoint,head}'))
 )`;
+
+/** An interrupted local writer may have committed checked edits before activity confirmation.
+ * Require an unbroken receipt chain from the task head or an acknowledged supplier merge. */
+export const interruptedContribution = `$1 LIKE 'file://%' AND EXISTS (
+ WITH changes AS (
+  SELECT id, fact, fact#>>'{contributionCheckpoint,head}' AS head,
+    lag(fact#>>'{contributionCheckpoint,head}') OVER (ORDER BY id) AS prior
+  FROM facts WHERE id>saved AND fact ? 'contributionCheckpoint'
+ ), tip AS (SELECT * FROM changes ORDER BY id DESC LIMIT 1)
+ SELECT FROM tip WHERE tip.head=$13::jsonb->>'head' AND tip.fact ? 'editReceipt'
+ AND NOT EXISTS (
+   SELECT FROM facts change WHERE change.id>saved AND (
+     fact ?| ARRAY['issueIntent','integrationIntent','architectureWrite']
+     OR (fact ?| ARRAY['edits','editIntent','contributionCheckpoint','dependencyIntent'] AND (
+       fact->>'contributionBranch' IS DISTINCT FROM $13::jsonb->>'branch'
+       OR fact->>'contributionNode' IS DISTINCT FROM $13::jsonb->>'node'
+       OR change.id>tip.id))))
+ AND NOT EXISTS (
+   SELECT FROM changes c WHERE c.head IS NULL OR NOT coalesce(
+    CASE WHEN c.fact ? 'dependencyIntent' THEN
+      c.prior IS NULL AND c.fact#>>'{dependencyIntent,source}'=$4
+      AND c.fact#>>'{dependencyIntent,head}'=c.head
+      AND EXISTS(SELECT FROM facts a WHERE a.id>c.id AND a.fact->>'dependencyApplied'=c.head
+        AND a.fact->>'contributionBranch'=$13::jsonb->>'branch')
+    ELSE c.fact#>>'{contributionCheckpoint,parent}'=coalesce(c.prior,$4)
+      AND c.fact#>>'{editReceipt,id}' IS NOT NULL AND EXISTS (
+        SELECT FROM facts e WHERE e.id<c.id AND e.id>saved AND e.fact ? 'edits'
+          AND c.fact->'editReceipt' @> (e.fact->'edits'->0)) END,false))
+ AND NOT EXISTS (
+   SELECT FROM facts e CROSS JOIN LATERAL jsonb_array_elements(coalesce(e.fact->'editIntent',e.fact->'edits')) part
+   WHERE e.id>saved AND NOT EXISTS (SELECT FROM changes c
+     WHERE c.id>e.id AND c.fact->'editReceipt' @> part))
+)`;
+export function contributionProof(value: object) {
+  if (
+    'interruptedContribution' in value &&
+    value.interruptedContribution &&
+    typeof value.interruptedContribution === 'object'
+  )
+    return JSON.stringify({ ...value.interruptedContribution, interrupted: true });
+  return 'contribution' in value ? JSON.stringify(value.contribution) : null;
+}

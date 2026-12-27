@@ -30,6 +30,7 @@ export async function adoptRuntimeCommand(
   const work = task ?? (architect && 'checkpoint' in architect ? architect : undefined);
   if (work)
     await requireWorkHead(source, work.checkpoint, branch, project.delivery?.protectedBranch);
+  if (task) requireLocalContribution(source, task);
   if (architect) requireReviewTree(source.root, architect);
   if (task) return setup.adoptTaskRuntime(source.remote, staging, task);
   if (architect) {
@@ -67,4 +68,19 @@ function requireReviewTree(
       architect.reviewTree
   )
     throw Error('The checkpoint tree differs from the rejected candidate');
+}
+
+function requireLocalContribution(
+  source: { root: string; remote: string },
+  task: ReturnType<typeof taskRuntimeApproval.parse>,
+) {
+  if ('interruptedContribution' in task && task.interruptedContribution) {
+    const { head, branch: local } = task.interruptedContribution;
+    if (
+      !source.remote.startsWith('file://') ||
+      readGit(source.root, 'rev-parse', '--verify', 'refs/heads/' + local).trim() !== head ||
+      readGit(source.root, 'merge-base', head, task.checkpoint.head).trim() !== task.checkpoint.head
+    )
+      throw Error('Changed local contribution after interrupted verification');
+  }
 }
