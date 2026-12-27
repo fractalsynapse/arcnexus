@@ -2,7 +2,12 @@ import { isDeepStrictEqual } from 'node:util';
 import type { StewardCheckFailure } from '../../direction/src/index.js';
 import type { HostTask, CommandObservation } from './index.js';
 import { verifiedCheck, type CheckScope } from './check.js';
-import { testingBoundary, testingFile, type TestingEvent } from './testing-red.js';
+import {
+  predictionRoutes,
+  testingBoundary,
+  testingFile,
+  type TestingEvent,
+} from './testing-red.js';
 
 interface Evidence extends TestingEvent {
   command?: CommandObservation;
@@ -96,10 +101,7 @@ function eligible(task: HostTask, events: Evidence[], index: number, owner: stri
 function predictions(task: HostTask, events: Evidence[], index: number, owner: string) {
   const { obligation, check: current } = events[index]!;
   const boundary = testingBoundary(events, owner);
-  const testing = task.capture.inspectVerification(owner, 'testing').grants.shell;
-  const required = task.capture.inspectVerification(owner, 'implementation').grants.shell
-    .verification;
-  const route = (id: string) => testing.optionalChecks?.includes(id) && required.includes(id);
+  const { matches: route } = predictionRoutes(task.capture, owner);
   if (!current || !route(current.id)) return [];
   const candidates = new Map<string, CommandObservation>();
   for (let i = index - 1; i >= 0; i--) {

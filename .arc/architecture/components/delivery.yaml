@@ -21,6 +21,17 @@ dependencies:
   validation: [workflow]
   exclusive: [publication-policy]
 activityFlow:
+  verification:
+    after: review
+    optionalDuring: [implementation]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   sequences:
     amendment:
@@ -93,13 +104,7 @@ activities:
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -119,14 +124,7 @@ activities:
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
+    verification: []
     standards:
       - investigation
       - readable-typescript

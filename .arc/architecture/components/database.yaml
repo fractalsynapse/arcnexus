@@ -24,6 +24,18 @@ dependencies:
   validation: [db-app, coordination, data, catalog, ui, capacity]
   services: [postgres]
 activityFlow:
+  verification:
+    after: review
+    optionalDuring: [implementation]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+      - command: npm test -- {owner}
+        service: tests
+        parallelWith: npm run build
   sequence: [documentation, testing, implementation, review]
   sequences:
     amendment:
@@ -127,12 +139,7 @@ activities:
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run build
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
@@ -154,15 +161,7 @@ activities:
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run build
-      - command: npm test -- {owner}
-        service: tests
-        parallelWith: npm run build
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer

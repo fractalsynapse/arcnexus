@@ -277,34 +277,76 @@ function activities(authority: Authority, scripts: Scripts) {
   const bound = actorBindings(authority);
   const unused = new Set(Object.keys(authority.project.capabilities.applicability ?? {}));
   const index = new Map<string, ReturnType<typeof selection>>();
+  const gates = new Map<string, ReturnType<typeof selection>>();
   for (const { id, activities, activityFlow, purpose } of Object.values(authority.components)) {
     if (!Object.keys(activities).length) throw new Error('Missing activities: ' + id);
     if (!purpose.trim()) throw new Error('Missing purpose: ' + id);
     validateMembership(id, activityFlow, activities, bound);
+    const gate = activityFlow.verification;
+    if (gate) {
+      const { after, commands } = gate;
+      for (const check of commands) unused.delete(checkTemplate(check));
+      const host = sequenceGate(activities[after]!, commands);
+      gates.set(id + '/' + after, selection(authority, scripts, id, after, host));
+    }
     for (const [name, entry] of Object.entries(activities)) {
       for (const check of [...entry.verification, ...(entry.shell.optionalChecks ?? [])])
         unused.delete(checkTemplate(check));
       const key = id + '/' + name;
-      index.set(key, selection(authority, scripts, id, name, entry));
+      const optional = gate?.optionalDuring?.includes(name)
+        ? optionalChecks(entry, gate.commands)
+        : entry;
+      index.set(key, selection(authority, scripts, id, name, optional));
     }
   }
   if (unused.size) throw new Error('Unknown applicability commands: ' + [...unused].join(', '));
-  return lookups(authority, scripts, index);
+  return lookups(authority, scripts, index, gates);
+}
+
+function sequenceGate(entry: Mapping, verification: Mapping['verification']): Mapping {
+  if (entry.executor || entry.shell.optionalChecks?.length)
+    throw Error('Separate sequence self-review and check authority');
+  return {
+    ...entry,
+    executor: 'host',
+    shell: {},
+    service: undefined,
+    data: { resources: [] },
+    verification,
+  };
+}
+
+function optionalChecks(entry: Mapping, commands: Mapping['verification']) {
+  const optionalChecks = commands.map((c) => {
+    if (typeof c === 'string' || !('parallelWith' in c)) return c;
+    const { parallelWith: _pair, ...check } = c;
+    return check;
+  });
+  return {
+    ...entry,
+    shell: {
+      ...entry.shell,
+      optionalChecks: [...(entry.shell.optionalChecks ?? []), ...optionalChecks],
+    },
+  };
 }
 
 function lookups(
   authority: Authority,
   scripts: Scripts,
   index: Map<string, ReturnType<typeof selection>>,
+  gates: Map<string, ReturnType<typeof selection>>,
 ) {
+  const inspectVerification = (owner: string, name: string) =>
+    gates.get(owner + '/' + name) ?? model(owner, name);
   return { inspect, inspectVerification };
-  function inspectVerification(owner: string, name: string) {
+  function model(owner: string, name: string) {
     const selected = index.get(owner + '/' + name);
     if (!selected) throw new Error('Unknown activity: ' + owner + '/' + name);
     return selected;
   }
   function inspect(owner: string, name: string, documents = false) {
-    const selected = inspectVerification(owner, name);
+    const selected = model(owner, name);
     if (selected.entry.executor) throw new Error('Host-only activity: ' + owner + '/' + name);
     if (!documents) return selected;
     const commands = selected.grants.shell.commands.filter((command) =>

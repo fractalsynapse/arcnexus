@@ -75,6 +75,13 @@ export const componentOwnership = definition.extend({ owns: lines });
 
 /** One component owns both its ordered assignments and separately requested activities. */
 export const componentActivityFlow = z.strictObject({
+  verification: z
+    .strictObject({
+      after: id,
+      commands: checks.nonempty(),
+      optionalDuring: z.array(id).optional(),
+    })
+    .optional(),
   sequence: z.array(id),
   sequences: z
     .record(
@@ -151,6 +158,7 @@ interface Flow {
 export function validateFlow({ activityFlow, activities }: Flow, context: z.RefinementCtx) {
   const seen = new Set<string>();
   validateContributions(activityFlow, activities, context);
+  validateSequenceChecks(activityFlow, activities, context);
   for (const field of ['sequence', 'requested'] as const) {
     for (const [index, name] of activityFlow[field].entries()) {
       const entry = Object.hasOwn(activities, name) ? activities[name] : undefined;
@@ -313,4 +321,25 @@ function validateCoverage(
         path: ['activityFlow', 'sequences', type],
         message: 'Contract-only work must retain required verification ' + required,
       });
+}
+
+/** A shorter contribution cannot omit final review or introduce hidden intermediate checks. */
+function validateSequenceChecks(
+  flow: ComponentActivityFlow,
+  activities: Flow['activities'],
+  context: z.RefinementCtx,
+) {
+  const gate = flow.verification;
+  if (!gate) return;
+  const sequences = [flow.sequence, ...Object.values(flow.sequences ?? {}).map((s) => s.sequence)];
+  const issue = (message: string) =>
+    context.addIssue({ code: 'custom', path: ['activityFlow', 'verification'], message });
+  if (sequences.some((s) => s.at(-1) !== gate.after))
+    issue('All contributions require terminal self-review ' + gate.after);
+  const members = new Set(sequences.flat());
+  for (const name of gate.optionalDuring ?? [])
+    if (!members.has(name) || name === gate.after) issue('Invalid optional check activity ' + name);
+  for (const name of members)
+    if (activities[name]?.verification.length)
+      issue('Move mandatory checks from ' + name + ' to sequence verification');
 }

@@ -408,7 +408,7 @@ contracts:
     file: packages/architecture/contract.md
     owner: architecture
     stage: locked
-    digest: d89a6095386c2aa7e0511b2a44826beeefb4ece019a1dd1675bdbb6dfffb39c4
+    digest: 5d7c61c8d6f9dd6226ae7381780154dcf916cfa56d8dbd38fe01bac1f66af3a3
     namedSequenceApprovalRecord: Exact issue 842 amendments and matching digests against 0d611843 approved by Adrian Webb in Codex chat on 2026-12-15.
     dependsOn:
       - arcnexus/project
@@ -434,6 +434,11 @@ contracts:
       on 2026-12-13 for #842. Patch SHA-256
       2b77bd8a552dbb183803c8a80f1ee0bc8d55091090e66f8080441bc51d9eb862.
     history:
+      - stage: locked
+        digest: d89a6095386c2aa7e0511b2a44826beeefb4ece019a1dd1675bdbb6dfffb39c4
+        file: packages/architecture/contract.md
+        revision: b7a0bd46078c453ecaa010ea08633425677cba0b
+        note: "Issue 861 local exploration under PRJ-18. Bind post-review verification to the captured component sequence and keep model tools separate."
       - stage: locked
         digest: df063a52b7f57c434073f9735708d5deaefa8d1d9950f98a8111217236bd1328
         file: packages/architecture/contract.md

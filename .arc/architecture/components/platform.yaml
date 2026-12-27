@@ -18,6 +18,18 @@ dependencies:
   build: [catalog]
   validation: [api-app]
 activityFlow:
+  verification:
+    after: review
+    optionalDuring: [implementation]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - command: npm run test:hosted-delivery -- --path apps/api/tests/acceptance/platform-startup.test.ts
+        fixture: postgresql
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -86,13 +98,7 @@ activities:
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
@@ -108,15 +114,7 @@ activities:
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - command: npm run test:hosted-delivery -- --path apps/api/tests/acceptance/platform-startup.test.ts
-        fixture: postgresql
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer

@@ -45,7 +45,8 @@ export function inspect(authority: ActivityAuthority, component: string, activit
   const entry = member?.activities[activity];
   if (!member || !entry) return;
   const flow = member.activityFlow;
-  const { grants, scripts } = authority.inspectVerification(component, activity);
+  const host = authority.inspectVerification(component, activity);
+  const { grants, scripts } = entry.executor ? host : authority.inspect(component, activity);
   const request = entry.executor
     ? undefined
     : activityRequest(authority, { component, activity }).request;
@@ -53,7 +54,7 @@ export function inspect(authority: ActivityAuthority, component: string, activit
     input: request?.input ?? entry.instructions,
     options: request?.options,
     grants: { ...grants, executor: entry.executor, scripts: identities(scripts) },
-    checks: grants.shell.verification,
+    checks: host.grants.shell.verification,
     flow,
     dependencies: member.dependencies,
   };

@@ -4,7 +4,7 @@ import { ArchitectureTextField } from './architecture-text-field.js';
 import { ArchitectureYamlList } from './architecture-yaml-list.js';
 import { ArchitectureInstructionsField } from './architecture-instructions-field.js';
 import type { PurposeFamily } from './architecture-reference-purpose.js';
-import type { YamlFields } from './architecture-yaml-patch.js';
+import { yamlValue, type YamlFields } from './architecture-yaml-patch.js';
 
 /** Keep activity instructions and references in separate views of the same YAML draft. */
 export function ArchitectureActivityEditor({
@@ -70,21 +70,33 @@ function activityBindings(fields: YamlFields, path: string[]) {
 }
 
 function verification(fields: YamlFields, path: string[]) {
+  const gate = ['activityFlow', 'verification'];
+  const name = path.at(-1);
+  const after = yamlValue(fields.document, [...gate, 'after']);
+  const order = yamlValue(fields.document, ['activityFlow', 'sequence']);
+  const shared = after && Array.isArray(order) && order.includes(name);
+  const checks = { textKey: 'command', entry: 'required command' };
   return h(
     'div',
     { className: 'arc-platform-stack' },
-    section(
-      activityList(fields, path, 'verification', 'Required commands', {
-        textKey: 'command',
-        entry: 'required command',
-      }),
-    ),
-    section(
-      activityList(fields, [...path, 'shell'], 'optionalChecks', 'Optional checks', {
-        textKey: 'command',
-        entry: 'optional check',
-      }),
-    ),
+    shared
+      ? h('p', null, 'The Host runs mandatory checks after ', String(after), '.')
+      : section(activityList(fields, path, 'verification', 'Required commands', checks)),
+    name === after &&
+      section(activityList(fields, gate, 'commands', 'Sequence verification', checks)),
+    name === after &&
+      section(
+        activityList(fields, gate, 'optionalDuring', 'Available as optional checks during', {
+          entry: 'activity',
+        }),
+      ),
+    name !== after &&
+      section(
+        activityList(fields, [...path, 'shell'], 'optionalChecks', 'Optional checks', {
+          textKey: 'command',
+          entry: 'optional check',
+        }),
+      ),
   );
 }
 

@@ -21,6 +21,17 @@ dependencies:
   build: [agent, shell, data, service]
   validation: [host-app, workflow]
 activityFlow:
+  verification:
+    after: review
+    optionalDuring: [implementation]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - { command: "npm test -- {owner}", supervised: true }
   sequence: [documentation, testing, implementation, review]
   sequences:
     amendment:
@@ -93,13 +104,7 @@ activities:
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -121,14 +126,7 @@ activities:
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - { command: "npm test -- {owner}", supervised: true }
+    verification: []
     standards:
       - investigation
       - readable-typescript

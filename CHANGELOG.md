@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Run mandatory component checks after self-review and keep earlier
+  development checks optional. Inspect and edit sequence verification
+  separately from agent grants (#861).
+
 - Restore the native steward thread and its current tools on a replacement
   managed worker. Keep Reflection on the engineering conversation and hold
   work when the original identity cannot be recovered (#861).

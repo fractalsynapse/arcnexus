@@ -307,7 +307,10 @@ function validateMilestone(capture: Capture, milestone: Milestone) {
   validateSequence(capture, milestone, assigned);
   const checklist = new Set<string>();
   for (const step of milestone.steps) {
-    if (assigned && step.inapplicable !== undefined)
+    if (
+      (assigned || owner.activityFlow?.verification?.after === step.activity) &&
+      step.inapplicable !== undefined
+    )
       throw new Error(
         `Milestone ${milestone.id}/${step.activity} cannot skip an assigned activity`,
       );

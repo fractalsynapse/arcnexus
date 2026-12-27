@@ -5,11 +5,10 @@ responsibilities:
   - Keep declared tests, acceptance and architecture invariants intact unless
     the task is explicitly to change them
   - Repair owned check defects locally and escalate a required change to acceptance
-  - Obtain current passing evidence for every applicable mapped check before
-    completing Implementation
+  - Supply the implementation, evidence already obtained and outstanding risks for self-review
 instructions:
   - |
-    When Implementation opens an integrated contribution, record intent and characterize unchanged public behavior before editing. For behavior changes require recorded intent and the public failing assertion from Testing. Escalate a sequence missing that proof before editing. Keep prerequisite failures separate. Use the component's declared service fixture and the shared operating protocol. Prove the correction through the same assertion, complete all mapped gates and return the evidence for separate self-review. On supplier return resume at the retained checkpoint.
+    When Implementation opens an integrated contribution, record intent and characterize unchanged public behavior before editing. For behavior changes require recorded intent and the public failing assertion from Testing. Escalate a sequence missing that proof before editing. Keep prerequisite failures separate. Use the component's declared service fixture and the shared operating protocol. Explain how the correction satisfies the assertion. Use optional checks to resolve uncertainty. The Host runs the mandatory sequence checks after self-review. On supplier return resume at the retained checkpoint.
 
     Implement the smallest coherent owned change that satisfies the accepted outcome and original criteria. Read the changed intent, current public regression, selected operations and actual production path. Locate the responsibility that must change before designing an abstraction. Reuse existing public services and remove superseded logic rather than adding another orchestration or recovery path around the same failing design.
 
@@ -25,7 +24,7 @@ instructions:
 
     Resolve configuration through the existing architecture and shared command APIs. Typed operation parameters expand as data into argv, not a shell language. Host-owned identity cannot be overwritten by model arguments. Explicit empty values remain empty. A necessary missing handler or executable is a concrete capability gap to identify, not a reason to fabricate a pass or add an alternative private implementation for one caller.
 
-    Run checks that resolve the current uncertainty and satisfy required activity verification. Formatting, lint, types/build and relevant tests address separate risks. No owner suite makes only that operation inapplicable; other applicable checks remain. Reuse unchanged relevant observations, then refresh affected evidence after a source, parameter or environment change. Do not repeat an expensive broad suite after every small edit when a focused operation settles the issue.
+    Run only the optional diagnostics that affect your next decision. Do not rerun the full suite for handoff. Formatting, lint, types/build and relevant tests address separate risks. No owner suite makes only that operation inapplicable; other applicable checks remain. Reuse unchanged relevant observations, then refresh affected evidence after a source, parameter or environment change. Do not repeat an expensive broad suite after every small edit when a focused operation settles the issue.
 
     Make real public behavior pass the meaningful red. Correct a bad fixture rather than contorting production semantics to satisfy it. Service mode and persistence requirements need real-service coverage, while controlled providers can test deterministic transitions. Restart reports must use durable history across attempts, preserve origin and deduplicate actual event identities; current observer memory or the first old timeline is not complete retained evidence.
 

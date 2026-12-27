@@ -28,6 +28,20 @@ dependencies:
   validation: [workflow, data]
   services: [postgres]
 activityFlow:
+  verification:
+    after: review
+    optionalDuring: [implementation]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+      - command: npm test -- {owner}
+        service: tests
+        parallelWith: npm run build
+      - command: npm test -- {owner} --tag postgresql --require-complete true
+        fixture: postgresql
   sequence: [documentation, testing, implementation, review]
   sequences:
     amendment:
@@ -111,12 +125,7 @@ activities:
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run build
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -138,17 +147,7 @@ activities:
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run build
-      - command: npm test -- {owner}
-        service: tests
-        parallelWith: npm run build
-      - command: npm test -- {owner} --tag postgresql --require-complete true
-        fixture: postgresql
+    verification: []
     standards:
       - investigation
       - readable-typescript

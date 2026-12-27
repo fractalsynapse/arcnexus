@@ -10,6 +10,7 @@ type Bindings = ReturnType<typeof deployedSupervision>;
 type Declaration =
   string | { command: string; fixture?: string; service?: string; git?: string; supervised?: true };
 interface ComponentSource {
+  activityFlow?: { verification?: { after: string; commands: Declaration[] } };
   activities: Record<
     string,
     { verification?: Declaration[]; shell?: { optionalChecks?: Declaration[] } }
@@ -61,7 +62,9 @@ function requiredRoutes(
     const { shell } = capture.inspectVerification(owner, activity).grants;
     const scope = bindings.filter((b) => b.owner === owner && b.activity === activity);
     const before = changes.length;
-    supervise(entry.verification, shell.verification, scope, 'required', changes);
+    const gate = source.activityFlow?.verification;
+    const required = gate?.after === activity ? gate.commands : entry.verification;
+    supervise(required, shell.verification, scope, 'required', changes);
     supervise(
       entry.shell?.optionalChecks,
       shell.optionalChecks ?? [],

@@ -397,3 +397,34 @@ test('ARC-13 protected drafting grants only the owner’s existing document comm
     /read.only/,
   );
 });
+
+test('ARC-25 formal sequence checks follow the terminal review without granting it model tools', (t) => {
+  const repo = new OwnershipProject(t);
+  const initial = prepare(repo, { commands: ['npm test'], paired: true });
+  const owner = architecture.captureAuthority(repo.root, initial).components.beta!;
+  const verification = {
+    after: 'documentation',
+    commands: ['npm test -- {owner}'],
+    optionalDuring: ['maintenance'],
+  };
+  function bind(flow: object) {
+    repo.yaml(root + 'components/beta.yaml', {
+      ...owner,
+      activityFlow: { ...owner.activityFlow, ...flow },
+    });
+    return architecture.captureAuthority(repo.root, commit(repo));
+  }
+  const approved = bind({ verification });
+  const inspect = (name: string) => approved.inspectVerification('beta', name).grants.shell;
+  assert.deepEqual(inspect('maintenance').optionalChecks, ['npm test -- beta']);
+  assert.deepEqual(inspect('maintenance').verification, []);
+  assert.deepEqual(inspect('documentation').verification, ['npm test -- beta']);
+  const reviewer = approved.inspect('beta', 'documentation').grants.shell;
+  assert.deepEqual(reviewer.commands, []);
+  assert.deepEqual(reviewer.verification, []);
+  const alternate = { purpose: 'Short repair', sequence: ['maintenance'] };
+  assert.throws(() => bind({ verification, sequences: { repair: alternate } }), /terminal/);
+  const change = (v: object) => () => bind({ verification: { ...verification, ...v } });
+  assert.throws(change({ after: 'maintenance' }), /terminal/);
+  assert.throws(change({ commands: ['inaccessible'] }), /inaccessible/);
+});

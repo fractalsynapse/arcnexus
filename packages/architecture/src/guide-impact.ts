@@ -19,7 +19,8 @@ export function bindings(capture: Capture, query: z.output<typeof bindingSelecti
       return Object.entries(activities)
         .filter(([id]) => !query.activity || id === query.activity)
         .map(([activity, v]) => {
-          const selection = capture.inspectVerification(component, activity).grants;
+          const host = capture.inspectVerification(component, activity).grants;
+          const selection = v.executor ? host : capture.inspect(component, activity).grants;
           const grants = selection?.shell.commands ?? [];
           return {
             component,
@@ -29,7 +30,7 @@ export function bindings(capture: Capture, query: z.output<typeof bindingSelecti
             conversation: v.conversation,
             grants,
             missing: query.commands?.filter((id) => !grants.includes(id)),
-            verification: selection?.shell.verification ?? [],
+            verification: host?.shell.verification ?? [],
             diagnostics: selection?.shell.diagnostics,
             resources: selection?.resources ?? [],
             standards: v.standards,

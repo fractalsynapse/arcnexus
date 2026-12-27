@@ -316,7 +316,9 @@ function canSkipCheck(
   )
     return false;
   if (requirement === 'captured-applicability')
-    return Boolean(capture.inspect(scope.owner, scope.activity).grants.shell.checkScopes?.[id]);
+    return Boolean(
+      capture.inspectVerification(scope.owner, scope.activity).grants.shell.checkScopes?.[id],
+    );
   return id !== requirement?.id;
 }
 
