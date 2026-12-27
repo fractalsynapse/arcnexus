@@ -1,3 +1,4 @@
+import { completeSequence, recheckSequence } from './sequence-checks.js';
 import { reconcileTesting } from './prediction-repair.js';
 import { sharedProducerEvidence } from './consumer-checkpoint.js';
 import { withSupplierPreparation, preparedSupplier } from './supplier-preparation.js';
@@ -26,9 +27,7 @@ import { formatterAvailable, materializeEdits } from './formatter.js';
 import { CheckedEditOwnershipRefusal, StaleCheckedEdit } from './edits.js';
 import { InvalidCodexResponse } from './codex.js';
 import {
-  completionChecks,
   expectationRepair,
-  verifyAssignmentActivity,
   repairCheckTarget,
   checkFailureSignature,
   currentDiagnostics,
@@ -139,7 +138,7 @@ async function completeSteward(
 ): Promise<ActivityOutcome> {
   const missing = predictionRepair(task, milestone, scope.activity);
   if (missing) return missing;
-  const failed = await completionChecks(task, milestone, scope, result.checks, correction, signal);
+  const failed = await completeSequence(task, milestone, scope, result.checks, correction, signal);
   const evidence = task.evidence.slice(before);
   return failed
     ? stewardCheckOutcome(task, milestone, failed, correction, evidence)
@@ -164,7 +163,7 @@ export async function recheckStewardActivity(
   const correction = task.pendingCheck(scope);
   const missing = predictionRepair(task, milestone, activity);
   if (missing) return missing;
-  const failed = await verifyAssignmentActivity(
+  const failed = await recheckSequence(
     task,
     milestone,
     { ...scope, activityVerification: { mode: 'revalidation' } },

@@ -404,6 +404,8 @@ function validateDependencies({ components, project }: Authority) {
     for (const name of [...(profile.build ?? []), ...(profile.validation ?? [])]) {
       if (!Object.hasOwn(components, name))
         throw Error(id + ': unknown dependency component ' + name);
+      if (profile.validation?.includes(name) && !components[name]!.activityFlow.verification)
+        throw Error('Missing consumer verification for ' + name);
     }
     for (const { capability } of profile.requires ?? []) {
       const provider = providers.get(capability);

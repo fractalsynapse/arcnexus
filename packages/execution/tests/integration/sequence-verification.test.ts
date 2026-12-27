@@ -1,3 +1,7 @@
+import {
+  requestAuthority,
+  requestActivity,
+} from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,7 +41,7 @@ for (const status of [0, 1]) {
   });
 }
 
-function scripted(t: import('node:test').TestContext, status: number) {
+function scripted(t: import('node:test').TestContext, status: number | ((id: string) => number)) {
   const root = mkdtempSync(join(tmpdir(), 'sequence-'));
   const gate = { after: 'review', commands: ['npm test -- {owner}'] };
   const { task } = new StewardFixture(t, root, [], gate);
@@ -56,7 +60,7 @@ function scripted(t: import('node:test').TestContext, status: number) {
     trace.push(id);
     return {
       id,
-      status,
+      status: typeof status === 'function' ? status(id) : status,
       command: 'npm',
       args: ['test'],
       cwd: root,
@@ -67,3 +71,53 @@ function scripted(t: import('node:test').TestContext, status: number) {
 
   return { task, trace };
 }
+
+function consumerCapture(root: string) {
+  const sequence = {
+    sequence: steps,
+    requested: [],
+    verification: { after: 'review', commands: ['npm test -- {owner}'] },
+  };
+  const activities = {
+    documentation: requestActivity,
+    testing: requestActivity,
+    review: requestActivity,
+    implementation: { ...requestActivity, shell: { commands: ['arc-edit'] } },
+  };
+  const producer = {
+    id: 'ledger',
+    activityFlow: sequence,
+    activities,
+    dependencies: { validation: ['other'] },
+  };
+  const consumer = {
+    activityFlow: sequence,
+    activities: { ...activities, direct: requestActivity },
+    dependencies: { validation: ['ledger'] },
+  };
+  const authority = requestAuthority(producer, consumer);
+  return { ...authority, source: { ...authority.source, root } };
+}
+
+for (const failed of [true, false])
+  test(
+    'ARC-25 validation follows publisher self-review and keeps its assignment, consumer failure ' +
+      failed,
+    async (t) => {
+      const { task, trace } = scripted(t, (id) => Number(failed && id === 'npm test -- other'));
+      task.capture = consumerCapture(task.worktree!);
+      const node = { ...milestone, owner: 'ledger' };
+      const agent = new Agent(new Architecture());
+      for (const activity of steps) {
+        const result = await steward(agent, task, node, activity, t.signal);
+        if (failed && activity === 'review') {
+          assert.ok(
+            result.kind === 'repair' && result.activity === 'implementation',
+            JSON.stringify(result),
+          );
+          assert.match(result.reason, /Affected consumer other/);
+        } else assert.equal(result.kind, 'completed', JSON.stringify(result));
+      }
+      assert.deepEqual(trace, [...steps, 'npm test -- ledger', 'npm test -- other']);
+    },
+  );

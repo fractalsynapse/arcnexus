@@ -140,6 +140,10 @@ test('ARC-31 preview rejects broken delivery references before adoption and iden
     /Ambiguous capability/,
   );
   assert.throws(() => preview(update('beta', { validation: ['missing'] })), /unknown dependency/);
+  assert.throws(
+    () => preview(update('beta', { validation: ['alpha'] })),
+    /Missing consumer verification/,
+  );
   assert.throws(() => preview(update('beta', { services: ['missing'] })), /unavailable service/);
   const report = preview(provider, consumer);
   assert('beta/maintenance' in report.affected);
