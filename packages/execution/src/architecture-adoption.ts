@@ -166,7 +166,7 @@ export async function validateAvailability(task: HostTask, capture: Capture, sig
   const bindings: RunnerBinding[] = [];
   const probe = availabilityProbe(task, capture, signal, bindings);
   await probeActivities(task, capture, signal, probe);
-  for (const stage of ['acceptance', 'guide', 'staging', 'production'] as const)
+  for (const stage of ['acceptance', 'guide', 'amendment', 'staging', 'production'] as const)
     if (capture.project.checks[stage]) await probe(capture.inspectChecks(stage));
   task.note({
     commandAvailability: {

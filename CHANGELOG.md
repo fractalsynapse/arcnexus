@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Finish each protected amendment within its own milestone. Verify the exact
+  approved contract and registry change after self-review, defer Reflection on
+  interruptions and report net files changed per elapsed minute (#861).
+
 - Show stewards the Host’s verified test environment for their component when
   drafting protected changes. Keep drafts read-only and require the same checks
   before acceptance (#861).

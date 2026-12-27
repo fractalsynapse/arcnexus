@@ -18,6 +18,11 @@ interface Timing {
   deadline?: number;
   final?: boolean;
 }
+interface Change {
+  path: string;
+  before?: string | null;
+  after?: string | null;
+}
 interface Observation {
   contributionNode?: string;
   plan?: { milestones?: Node[] };
@@ -36,7 +41,10 @@ interface Observation {
   nativeFinished?: { activation: string };
   milestoneThread?: { milestone: string; threadId: string };
   operation?: { durationMs?: number; phase?: string; refusal?: unknown };
-  edits?: { path: string }[];
+  edits?: Change[];
+  architectureWrite?: Change & { id: string };
+  approvedBatch?: string;
+  checkpoint?: { head: string };
   command?: { command: string; status: number | null; durationMs: number };
   buildReuse?: unknown;
   buildProduced?: unknown;
@@ -101,6 +109,24 @@ function phases(events: JournalEvent[], window: Window | undefined) {
   };
 }
 
+/** Count each net change once. Protected write intents need a committed batch. */
+function modifiedPaths(rows: Observation[]) {
+  const applied = new Set(
+    rows.flatMap((r) => (r.approvedBatch && r.checkpoint?.head ? [r.approvedBatch] : [])),
+  );
+  const changes = new Map<string, Change>();
+  for (const { edits, architectureWrite: write } of rows) {
+    const files = write && applied.has(write.id) ? [write] : (edits ?? []);
+    for (const change of files) {
+      const original = changes.get(change.path);
+      changes.set(change.path, original ? { ...original, after: change.after } : change);
+    }
+  }
+  return [...changes.values()]
+    .filter(({ before, after }) => before === undefined || after === undefined || before !== after)
+    .map(({ path }) => path);
+}
+
 /** Track only stable milestone identities. Never infer a writer from event adjacency. */
 class Contribution {
   readonly frames: JournalEvent[] = [];
@@ -136,12 +162,16 @@ class Contribution {
     const dispatch = this.clocks.find((c) => c.phase === 'dispatched');
     const rows = this.frames.map((f) => f.observation as Observation);
     const elapsedMs = window ? window.end - window.start : null;
+    const files = modifiedPaths(rows);
     return {
       owner: node.owner,
       criteria: node.criteria?.map((c) => c.id),
       checkpoint: this.closure?.checkpoint,
       queuedMs: dispatch?.queuedMs ?? null,
       elapsedMs,
+      files,
+      filesModified: files.length,
+      milestoneEfficiency: elapsedMs ? (files.length * 60000) / elapsedMs : null,
       startedAt: window?.start,
       endedAt: window?.end,
       target: dispatch?.target,
@@ -159,7 +189,6 @@ class Contribution {
       toolCalls: rows.filter((r) => r.operation?.phase === 'completed').length,
       refusals: rows.filter((r) => r.operation?.phase === 'completed' && r.operation.refusal)
         .length,
-      files: [...new Set(rows.flatMap((r) => r.edits?.map((e) => e.path) ?? []))],
       threads: [...new Set(rows.flatMap((r) => r.milestoneThread?.threadId ?? []))],
       activations: rows.filter((r) => r.nativeStarted).length,
       checks: rows.flatMap((r, i) =>

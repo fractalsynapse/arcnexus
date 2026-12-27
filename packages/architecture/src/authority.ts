@@ -21,6 +21,7 @@ const policies = z.strictObject({
   environment: id,
   acceptance: commands,
   guide: commands.nonempty().optional(),
+  amendment: commands.nonempty().optional(),
   staging: commands.optional(),
   production: commands.optional(),
 });

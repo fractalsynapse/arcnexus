@@ -1,8 +1,8 @@
+import { withStewardContribution } from '../../execution/src/index.js';
 import { isDeepStrictEqual } from 'node:util';
 import { graphRevision } from './milestone-graph.js';
 import { recordPosition } from './activity-repair.js';
 import type { PlanningContext } from './assembly.js';
-import { withStewardContribution } from '../../execution/src/index.js';
 import type { Capture } from '../../architecture/src/index.js';
 import { bindAssignmentSequence, type Milestone, type Plan } from '../../direction/src/index.js';
 import type { TaskSession, WorkflowServices } from './services.js';
@@ -114,59 +114,19 @@ export async function prepareVerification(
   return true;
 }
 
-/** Coordinate adjacent independent contract drafts without advancing any owner's activity cursor. */
+/** Keep protected application inside the dispatched owner's clock, including re-entry after adoption. */
 export class ProtectedPreparation {
-  private prepared = new Set<Milestone>();
-  private authority?: Capture;
-  private plan?: Plan;
+  private prepared?: { node: Milestone; authority: Capture; plan: Plan };
 
-  /** Keep every approval bound to its own assignment. Restart revalidates through the Host. */
-  async prepare(context: PlanningContext, cursor: Cursor) {
-    const { session, services, input, signal } = context;
-    const current = cursor.node ?? cursor.plan.milestones[cursor.completed]!;
-    if (input.guide || !amendment(session.capture, current)) {
-      if (input.guide || current.contract || current.catalogPaths)
-        await approveScope(services, session, current, signal);
-      return;
-    }
-    if (this.authority !== session.capture || this.plan !== cursor.plan) this.prepared.clear();
-    if (this.prepared.has(current)) return;
-    this.plan = cursor.plan;
-    for (const item of independentAmendments(session.capture, cursor)) {
-      signal.throwIfAborted();
-      await withStewardContribution(item, () => approveScope(services, session, item, signal));
-      this.prepared.add(item);
-      this.authority = session.capture;
-    }
+  /** A changed plan, owner or authority must pass through the Host's approval boundary again. */
+  async prepare(
+    { session, services, signal, input }: PlanningContext,
+    { node, plan }: Cursor & { node: Milestone },
+  ) {
+    const prior = this.prepared;
+    if (prior?.node === node && prior.authority === session.capture && prior.plan === plan) return;
+    if (input.guide || node.contract || node.catalogPaths)
+      await approveScope(services, session, node, signal);
+    this.prepared = { node, authority: session.capture, plan };
   }
-}
-
-function amendment(capture: Capture, milestone: Milestone) {
-  const { contract, contribution, owner, checkpointFrom } = milestone;
-  return (
-    contract &&
-    contribution &&
-    !checkpointFrom &&
-    capture.components[owner]?.activityFlow?.sequences?.[contribution]?.contractOnly
-  );
-}
-
-/** Stop at an unfinished dependency, a started successor, or any ordinary work. */
-function independentAmendments(
-  capture: Capture,
-  { plan, completed, positions, done, node }: Cursor,
-) {
-  const accepted = done ?? new Set(plan.milestones.slice(0, completed).map((m) => m.id));
-  const group: Milestone[] = [];
-  for (const m of plan.milestones.slice(node ? plan.milestones.indexOf(node) : completed)) {
-    if (accepted.has(m.id)) continue;
-    if (
-      !amendment(capture, m) ||
-      m.dependsOn?.some((id) => !accepted.has(id)) ||
-      positions.get(m.id)
-    )
-      break;
-    group.push(m);
-  }
-  return group.length ? group : [node ?? plan.milestones[completed]!];
 }

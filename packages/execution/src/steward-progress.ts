@@ -1,3 +1,4 @@
+import { amendmentChecks } from './amendment-checks.js';
 import { missingPrediction } from './sequence-replay.js';
 import type { HostTask } from './index.js';
 import { stewardInput, verificationShell, type StewardScope } from './steward-check.js';
@@ -9,7 +10,7 @@ import type { ActivityOutcome, TaskEvent } from '../../workflow/src/index.js';
 export function stewardProgress(
   events: readonly TaskEvent[],
   milestone: Milestone,
-  capture: Capture,
+  task: HostTask,
   scope: StewardScope,
 ) {
   const completedActivities = completedSteps(events, milestone);
@@ -18,8 +19,7 @@ export function stewardProgress(
   );
   const repair = repairs.at(-1);
   return {
-    ...verificationPlan(capture, milestone, scope),
-    componentStrategy: componentStrategy(events, milestone, capture, scope),
+    ...verificationPlan(task, events, milestone, scope),
     completedActivities,
     lastCheckpoint: lastCheckpoint(events, milestone, completedActivities.at(-1)),
     previouslyCompletedActivities: previousCompletion(events, milestone),
@@ -84,10 +84,19 @@ function lastCheckpoint(events: readonly TaskEvent[], milestone: Milestone, step
 }
 
 /** Plan observable coverage and distinguish automatic completion from investigative runs. */
-function verificationPlan(capture: Capture, milestone: Milestone, scope: StewardScope) {
-  const shell = verificationShell(capture, scope);
-  const automatic = shell?.verification;
+function verificationPlan(
+  task: HostTask,
+  events: readonly TaskEvent[],
+  milestone: Milestone,
+  scope: StewardScope,
+) {
+  const { capture } = task;
+  const amendment = amendmentChecks(task, milestone);
+  const after = capture.components[scope.owner]?.activityFlow.verification?.after;
+  const shell =
+    (after === scope.activity ? amendment : undefined) ?? verificationShell(capture, scope);
   return {
+    componentStrategy: componentStrategy(events, milestone, capture, scope, amendment),
     coveragePlan:
       scope.activity === 'testing'
         ? {
@@ -99,20 +108,25 @@ function verificationPlan(capture: Capture, milestone: Milestone, scope: Steward
               'Keep the predicted regression distinct. In the summary link criteria to assertions and flag uncovered cases.',
           }
         : undefined,
-    completionPlan:
-      shell && automatic?.length
-        ? {
-            automatic,
-            serviceOrFixture: automatic.filter(
-              (command) =>
-                Object.hasOwn(shell.checkServices ?? {}, command) ||
-                shell.postgresqlChecks?.includes(command),
-            ),
-            guidance:
-              'Host evaluates automatic checks on completion even with checks omitted from the array. Service or fixture checks may run again. Batch edits and use interactive checks for decisions, required regression evidence or diagnosis. Avoid repeating the final suite just for handoff. Never claim an unobserved pass.',
-          }
-        : undefined,
+
+    completionPlan: completionPlan(shell),
   };
+}
+
+function completionPlan(shell: ReturnType<typeof verificationShell>) {
+  const automatic = shell?.verification;
+  return shell && automatic?.length
+    ? {
+        automatic,
+        serviceOrFixture: automatic.filter(
+          (command) =>
+            Object.hasOwn(shell.checkServices ?? {}, command) ||
+            shell.postgresqlChecks?.includes(command),
+        ),
+        guidance:
+          'Host evaluates automatic checks on completion even with checks omitted from the array. Service or fixture checks may run again. Batch edits and use interactive checks for decisions, required regression evidence or diagnosis. Avoid repeating the final suite just for handoff. Never claim an unobserved pass.',
+      }
+    : undefined;
 }
 
 /** Use only applicable steps behind the active cursor. */
@@ -141,16 +155,12 @@ function behaviorScenarios(milestone: Milestone) {
   }));
 }
 
-/** Keep the first accountable strategy available even when later repairs rewind the cursor. */
-function componentStrategy(
+function originalStrategy(
   events: readonly TaskEvent[],
   milestone: Milestone,
-  capture: Capture,
+  first: string | undefined,
   scope: StewardScope,
 ) {
-  const flow = capture.components[scope.owner]?.activityFlow;
-  if (!flow?.verification) return;
-  const first = milestone.steps.find((step) => !step.inapplicable)?.activity;
   for (const event of events) {
     if (!('activation' in event)) continue;
     const { milestone: id, owner, step, outcome } = event.activation;
@@ -158,6 +168,21 @@ function componentStrategy(
     if (opening && outcome.kind === 'completed' && outcome.summary)
       return { original: outcome.summary };
   }
+}
+
+/** Keep the first accountable strategy available even when later repairs rewind the cursor. */
+function componentStrategy(
+  events: readonly TaskEvent[],
+  milestone: Milestone,
+  capture: Capture,
+  scope: StewardScope,
+  amendment: ReturnType<typeof amendmentChecks>,
+) {
+  const flow = capture.components[scope.owner]?.activityFlow;
+  if (!flow?.verification) return;
+  const first = milestone.steps.find((step) => !step.inapplicable)?.activity;
+  const recorded = originalStrategy(events, milestone, first, scope);
+  if (recorded) return recorded;
   if (first !== scope.activity) return;
   const family = milestone.contribution ? flow.sequences?.[milestone.contribution] : undefined;
   const after = flow.verification.after;
@@ -169,7 +194,9 @@ function componentStrategy(
     }),
     plan: 'Before using tools, identify the public path, implementation approach, dependencies and evidence needed. Include this strategy and your progress in the opening summary. Rewind locally for corrections. Escalate only an invalid strategy or missing authority.',
     after,
-    required: capture.inspectVerification(scope.owner, after).grants.shell.verification,
+    required:
+      amendment?.verification ??
+      capture.inspectVerification(scope.owner, after).grants.shell.verification,
   };
 }
 

@@ -141,3 +141,45 @@ test('CO-25 supplier feedback replay preserves all observations while charging o
   assert.equal(card.supplierRequests, 2);
   assert.equal(card.supplierObservations, 3);
 });
+
+function changedFiles(j: ReturnType<typeof start>) {
+  const record = (path: string, before: string | null, after: string | null) =>
+    j.record({ contributionNode: 'sku', edits: [{ path, before, after }] });
+  record('src/a.ts', 'v1', 'v2');
+  record('src/a.ts', 'v2', 'v3');
+  record('src/temporary.ts', null, 'new');
+  record('src/temporary.ts', 'new', null);
+  record('src/gone.ts', 'old', null);
+  const write = { path: 'shared/registry.yaml', before: '1', after: '2', id: 'batch' };
+  j.record({ contributionNode: 'sku', architectureWrite: write });
+  j.record({ contributionNode: 'sku', approvedBatch: 'batch', checkpoint: { head: 'approved' } });
+  j.record({
+    contributionNode: 'sku',
+    architectureWrite: { ...write, path: 'pending.md', id: 'pending' },
+  });
+  j.record({ contributionNode: 'billing', architectureWrite: { ...write, id: 'another' } });
+  j.record({
+    contributionNode: 'billing',
+    approvedBatch: 'another',
+    checkpoint: { head: 'second' },
+  });
+}
+
+test('CO-25 efficiency counts net changes once per owner across recovery and Host application', (t) => {
+  const j = start(t);
+  changedFiles(j);
+  assert.equal(engineeringReport(j.timeline(), 0).milestones.sku!.milestoneEfficiency, null);
+  close(j, 'sku', 60000);
+  j.record({ milestoneTiming: { node: 'sku', phase: 'reopened', at: 65000 } });
+  const frame = close(j, 'sku', 120000);
+  const { milestoneScorecard: card } = frame.observation as {
+    milestoneScorecard: ReturnType<typeof engineeringReport>['milestones'][string];
+  };
+  assert.deepEqual(card.files, ['src/a.ts', 'src/gone.ts', 'shared/registry.yaml']);
+  assert.equal(card.filesModified, 3);
+  assert.equal(card.milestoneEfficiency, 1.5);
+  const { milestones } = engineeringReport(j.timeline(), 120010);
+  assert.equal(milestones.sku!.milestoneEfficiency, 1.5);
+  assert.equal(milestones.billing!.milestoneEfficiency, 0.5);
+  assert.equal(milestones.report!.milestoneEfficiency, 0);
+});

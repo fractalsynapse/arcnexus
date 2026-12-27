@@ -99,16 +99,15 @@ export async function admitChecks(grants: Grants, runtime: CheckRuntime) {
   const { shell, bash: version } = grants;
   const { workspace, signal } = runtime;
   const local = checkList(shell).filter((name) => !Object.hasOwn(shell.checkServices ?? {}, name));
-  for (const [executable, command] of new Map(
-    local.map((command) => [command.split(' ')[0]!, command]),
-  )) {
+  for (const executable of new Set(local.map((command) => command.split(' ')[0]!))) {
     const script = approvedScript(grants, executable);
     if (script) {
       await confinedBash({ workspace, signal, version, executables: ['node'], scripts: [script] });
       continue;
     }
     const seen = runtime.availableExecutables;
-    const key = seen && JSON.stringify([executable, runtime.dependencies, runtime.inputs(command)]);
+    // One adoption uses disposable copies of one tree. PATH depends on the runtime and dependency mount.
+    const key = seen && JSON.stringify([executable, version, runtime.dependencies]);
     if (key && seen?.has(key)) continue;
     await probeExecutable(runtime, executable);
     if (key) seen?.add(key);

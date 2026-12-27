@@ -202,7 +202,8 @@ export class Workflow {
         return interruptedRun(signal.reason, signal, session?.evidence);
       outcome = this.finalize(session, outcome);
       if (session && 'reason' in outcome) recordInterruption(session, outcome, refusal);
-      if (session && this.services?.reflect && !expired(session)) {
+      const concluded = !('reason' in outcome) || outcome.kind === 'invalid';
+      if (session && this.services?.reflect && concluded && !signal.aborted && !expired(session)) {
         if (outcome.kind === 'merged' || outcome.kind === 'planned' || outcome.kind === 'satisfied')
           session.record({ reflectionOutcome: outcome });
         await this.services.reflect(session, outcome.kind, signal);

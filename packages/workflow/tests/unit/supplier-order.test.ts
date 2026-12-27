@@ -303,34 +303,39 @@ for (const failure of [
   new Error('unavailable writer'),
   new ProviderRefusal('provider refused', 'turn', 'transcript'),
 ])
-  test('a failed supplier run exposes ' + failure.name + ' before reflection starts', async (t) => {
-    const task = new SupplierTask('linked');
-    const events: unknown[] = [];
-    const admit = task.execution.admit;
-    t.mock.method(task.execution, 'admit', async (...args: Parameters<typeof admit>) => ({
-      ...(await admit(...args)),
-      history: () => events,
-      record: (event: unknown) => events.push(event),
-    }));
-    t.mock.method(task.agent, 'execute', async () => {
-      throw failure;
-    });
-    const reflect = t.mock.fn(async () => events.at(-1));
-    Object.assign(task, { reflect });
-    assert.equal((await task.run()).kind, 'failed');
-    assert.equal(reflect.mock.callCount(), 1);
-    assert.deepEqual(await reflect.mock.calls[0]?.result, {
-      taskInterruption: {
-        kind: 'failed',
-        reason: failure.message,
-        evidence: [],
-        ...(failure instanceof ProviderRefusal
-          ? { route: 'provider-refusal', provider: { turn: 'turn', activation: 'transcript' } }
-          : { route: 'infrastructure' }),
-        assignment: 'accepted',
-      },
-    });
-  });
+  test(
+    'a failed supplier run exposes ' + failure.name + ' without running Reflection before recovery',
+    async (t) => {
+      const task = new SupplierTask('linked');
+      const events: unknown[] = [];
+      const admit = task.execution.admit;
+      t.mock.method(task.execution, 'admit', async (...args: Parameters<typeof admit>) => ({
+        ...(await admit(...args)),
+        history: () => events,
+        record: (event: unknown) => events.push(event),
+      }));
+      t.mock.method(task.agent, 'execute', async () => {
+        throw failure;
+      });
+      Object.assign(task, { reflect: () => assert.fail('interrupted work cannot reflect') });
+      assert.equal((await task.run()).kind, 'failed');
+
+      assert.deepEqual(
+        events.findLast((e) => e && typeof e === 'object' && 'taskInterruption' in e),
+        {
+          taskInterruption: {
+            kind: 'failed',
+            reason: failure.message,
+            evidence: [],
+            ...(failure instanceof ProviderRefusal
+              ? { route: 'provider-refusal', provider: { turn: 'turn', activation: 'transcript' } }
+              : { route: 'infrastructure' }),
+            assignment: 'accepted',
+          },
+        },
+      );
+    },
+  );
 
 function retainedRequest(task: SupplierTask) {
   const plan = task.initial;
@@ -420,7 +425,7 @@ test('an interrupted review remains mandatory across restart even if discovery c
 });
 
 for (const dependent of [false, true])
-  test(`prepare independent amendments before verification (dependent=${dependent})`, async () => {
+  test(`finish the dispatched amendment before preparing its sibling (dependent=${dependent})`, async () => {
     const task = new SupplierTask('already-complete');
     const services = amendmentServices(task, dependent);
     services.agent.approveProtectedChanges = async (_, m) => {
@@ -431,6 +436,9 @@ for (const dependent of [false, true])
       return { kind: 'completed', evidence: [] };
     };
     services.execution.hostActivity = async () => ({ kind: 'completed', evidence: [] });
+    services.reflect = async (_session, _outcome, _signal, node) => {
+      if (node) task.calls.push('reflect/' + node);
+    };
     const workflow = new Workflow(services);
     const result = await workflow.run(
       { directory: '.', goal: 'Verify complete flows' },
@@ -438,11 +446,11 @@ for (const dependent of [false, true])
       new AbortController().signal,
     );
     assert.equal(result.kind, 'merged', JSON.stringify(result));
-    assert.deepEqual(task.calls.slice(0, 2), [
-      'approval/owner',
-      dependent ? 'activity/owner' : 'approval/supplier',
-    ]);
-    assert.equal(task.calls.filter((v) => v.startsWith('approval/')).length, 2);
+    assert.deepEqual(task.calls.slice(0, 2), ['approval/owner', 'activity/owner']);
+    assert.deepEqual(
+      task.calls.filter((v) => !v.startsWith('activity/')),
+      ['approval/owner', 'reflect/owner', 'approval/supplier', 'reflect/supplier'],
+    );
   });
 
 function amendmentServices(task: SupplierTask, dependent: boolean) {

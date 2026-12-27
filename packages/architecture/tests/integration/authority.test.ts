@@ -121,6 +121,10 @@ test('ARC-30 invalid checks identify the project field before any activation', (
 test('ARC-30 working-tree ownership is independent of project verification syntax', (t) => {
   const project = new OwnershipProject(t);
   const { project: base } = architecture.captureAuthority(project.root, prepare(project));
+  for (const amendment of [[], ['unavailable']]) {
+    project.yaml(root + 'project.yaml', { ...base, checks: { ...base.checks, amendment } });
+    assert.throws(() => architecture.validateSpecification(project.root), /amendment/);
+  }
   const checks = { ...base.checks, guide: ['npm test'] };
   project.yaml(root + 'project.yaml', { ...base, checks });
   project.write('outside.txt', 'unowned');

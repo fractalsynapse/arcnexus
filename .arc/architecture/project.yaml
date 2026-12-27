@@ -52,7 +52,7 @@ contributionFamilies:
     sequence: [documentation, review]
   amendment:
     contractOnly: true
-    purpose: Verify only the approved contract patch and its registry entry. No other writes. Retain all owner checks and separate review.
+    purpose: Verify only the approved contract patch and its registry entry. No other writes. Apply the captured amendment checks after separate self-review.
     sequence: [implementation, review]
   infrastructure:
     regression: required
@@ -64,6 +64,9 @@ contributionFamilies:
     sequence: [testing, implementation, review]
 checks:
   environment: host
+  amendment:
+    - command: npm run check:specification
+      git: inventory
   guide:
     - command: arcnexus architecture check-ownership
       git: inventory
@@ -112,6 +115,7 @@ capabilities:
       bash: 5.2.15(1)-release
       commands:
         - arcnexus architecture check-ownership
+        - npm run check:specification
         - arc-research archive
         - arc-question
         - arc-edit

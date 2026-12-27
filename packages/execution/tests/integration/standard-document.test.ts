@@ -1,3 +1,4 @@
+import { recheckStewardActivity } from '../../src/steward.js';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { writeFileSync } from 'node:fs';
@@ -188,11 +189,16 @@ function contractDraft(path: string) {
   };
 }
 
-function contractMilestone({ task, contract }: AdoptionFixture, catalogPaths?: string[]) {
+function contractMilestone(
+  { task, contract }: AdoptionFixture,
+  catalogPaths?: string[],
+  contribution?: string,
+) {
   const milestone = {
     id: catalogPaths ? 'catalog' : id,
     owner: catalogPaths ? 'architecture' : 'service',
     intent: 'Review service scope',
+    contribution,
     ...(catalogPaths ? { catalogPaths } : { contract }),
     criteria: [],
     steps: [],
@@ -399,3 +405,33 @@ function bindLocal(fixture: AdoptionFixture) {
     localExploration: { remote, directory: workspace, storage: task.config.storage },
   });
 }
+
+test('a protected amendment uses only its captured policy until the actual tree diverges', async (t) => {
+  const fixture = new AdoptionFixture(t, 'amendment');
+  fixture.controlAvailability(t);
+  const { task, architecture, workspace } = fixture;
+  const node = contractMilestone(fixture, undefined, 'clarify');
+  task.ask = async () => 'approve';
+  confirmFromOwner(t, fixture, true);
+  await approveStewardBatch(task, new Agent(architecture), node, signal);
+  const observed: string[] = [];
+  const original = task.check.bind(task);
+  t.mock.method(task, 'check', async (...args: Parameters<typeof task.check>) => {
+    observed.push(args[0]);
+    if (process.env.ARCNEXUS_NATIVE_TESTS === '1' && args[0] === 'cat registry.yaml')
+      return original(...args);
+    return { id: args[0], status: 0, log: 'checked' };
+  });
+  const recheck = async (assignment: typeof node, expected: string[]) => {
+    assert.equal(await recheckStewardActivity(task, assignment, 'review', signal), undefined);
+    assert.deepEqual(observed.splice(0), expected);
+  };
+  await recheck(node, ['cat registry.yaml']);
+  await recheck({ ...node, contribution: undefined }, ['cat src/service.txt']);
+  await recheck({ ...node, id: 'unrelated' }, ['cat src/service.txt']);
+  writeFileSync(join(workspace, 'src/new.ts'), 'export {};');
+  await recheck(node, ['cat src/service.txt']);
+  git(workspace, 'add', 'src/new.ts');
+  git(workspace, 'commit', '-m', 'mixed contribution');
+  await recheck(node, ['cat src/service.txt']);
+});

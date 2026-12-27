@@ -23,10 +23,10 @@ Report a missing external input before spending an engineering turn.
 
 ## Activities and evidence
 
-Group independent contract-only amendments together before their consumers.
-The Host coordinates their separate protected drafts and approvals before
-verification. A dependency on unfinished work ends the group. Each owner
-retains its checks, independent evidence and contribution review.
+Keep contract-only amendments independent. Order each before its actual
+consumers. The Host prepares only the dispatched owner's protected change.
+Each owner finishes self-review, applicable verification and Reflection before
+closure. A contract checkpoint alone does not deliver the behavior it specifies.
 
 The Director may name an applicable captured contribution for an assignment.
 The host binds that contribution's complete ordered sequence, or the owner's

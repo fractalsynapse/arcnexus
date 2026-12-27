@@ -35,8 +35,7 @@ export function candidateContext(
   };
 }
 
-/** Select a single exact command without turning a prefix or an optional check into acceptance. */
-function select(task: HostTask, context: CheckContext, id: string, scope?: CheckScope) {
+function policyGrants(task: HostTask, context: CheckContext, scope?: CheckScope) {
   const { capture, worktree } = context;
   const stage = () => {
     const tree = git(worktree!, 'write-tree');
@@ -46,9 +45,19 @@ function select(task: HostTask, context: CheckContext, id: string, scope?: Check
     return 'guide';
   };
   const selected = scope ? capture.inspectVerification(scope.owner, scope.activity) : undefined;
-  const grants = selected
-    ? { ...selected.grants, scripts: selected.scripts }
-    : capture.inspectChecks(stage());
+  return scope?.activityVerification?.policy === 'amendment' &&
+    scope.expected === 'pass' &&
+    !scope.checkOrigin &&
+    !scope.regression
+    ? task.config.capture.inspectChecks('amendment')
+    : selected
+      ? { ...selected.grants, scripts: selected.scripts }
+      : capture.inspectChecks(stage());
+}
+
+/** Select a single exact command without turning a prefix or an optional check into acceptance. */
+function select(task: HostTask, context: CheckContext, id: string, scope?: CheckScope) {
+  const grants = policyGrants(task, context, scope);
   const { shell } = grants;
   if (!shell.verification.includes(id) && !(scope && shell.optionalChecks?.includes(id)))
     throw new Error('Unavailable verification command: ' + id);

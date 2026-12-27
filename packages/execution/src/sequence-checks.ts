@@ -1,3 +1,4 @@
+import { amendmentChecks } from './amendment-checks.js';
 import { taskPlan } from './task-records.js';
 import type { Milestone } from '../../direction/src/index.js';
 import type { HostTask } from './index.js';
@@ -52,14 +53,23 @@ async function consumers(
   }
 }
 
+function scopedChecks(task: HostTask, node: Milestone, scope: StewardScope) {
+  if (task.capture.components[node.owner]?.activityFlow.verification?.after === scope.activity)
+    return amendmentChecks(task, node)?.verification;
+}
+
 /** Allow optional probes but never run required consumer checks before producer self-review. */
 export async function completeSequence(...args: Parameters<typeof completionChecks>) {
-  const [task, node, scope, , , signal] = args;
+  const [task, node, scope, checks, correction, signal] = args;
+  const policy = scopedChecks(task, node, scope);
+  if (policy) return completionChecks(task, node, scope, checks, correction, signal, policy);
   return (await completionChecks(...args)) ?? consumers(task, node, scope, signal);
 }
 
 /** A recovered sequence must also account for consumer evidence on the resumed tree. */
 export async function recheckSequence(...args: Parameters<typeof verifyAssignmentActivity>) {
   const [task, node, scope, signal] = args;
+  const policy = scopedChecks(task, node, scope);
+  if (policy) return verifyAssignmentActivity(task, node, scope, signal, policy, true);
   return (await verifyAssignmentActivity(...args)) ?? consumers(task, node, scope, signal);
 }

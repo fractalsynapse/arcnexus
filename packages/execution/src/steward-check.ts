@@ -360,18 +360,21 @@ export async function verifyAssignmentActivity(
   scope: StewardScope,
   signal: AbortSignal,
   operations?: ReturnType<typeof activityVerificationIDs>,
+  amendment = false,
 ) {
   const host =
     task.capture.components[scope.owner]?.activities[scope.activity]?.executor === 'host';
   const mode = scope.activityVerification?.mode ?? 'completion';
-  const gate = { ...scope, activityVerification: { mode, milestone: milestone.id } };
-  const requirement = host
-    ? 'required'
-    : milestone.intent !== undefined
-      ? 'captured-applicability'
-      : mode === 'completion'
-        ? task.pendingCheck(scope)
-        : undefined;
+  const policy = amendment ? ('amendment' as const) : undefined;
+  const gate = { ...scope, activityVerification: { mode, milestone: milestone.id, policy } };
+  const requirement =
+    host || amendment
+      ? 'required'
+      : milestone.intent !== undefined
+        ? 'captured-applicability'
+        : mode === 'completion'
+          ? task.pendingCheck(scope)
+          : undefined;
   const failed = await verifyActivity(task, gate, signal, requirement, operations);
   return failed ?? (mode === 'revalidation' ? task.pendingCheck(scope) : undefined);
 }
@@ -447,13 +450,13 @@ export async function completionChecks(
   checks: Extract<StewardResult, { kind: 'completed' }>['checks'],
   correction: StewardCheckFailure | undefined,
   signal: AbortSignal,
+  amendment?: readonly string[],
 ) {
   const replay = await replayPredictions(task, milestone, scope.activity, signal);
-  if (replay) {
-    return replayFailure(task, scope.owner, replay);
-  }
-  const remaining = new Set(activityVerificationIDs(task.capture, scope));
-  const gate = (ids: string[]) => verifyAssignmentActivity(task, milestone, scope, signal, ids);
+  if (replay) return replayFailure(task, scope.owner, replay);
+  const remaining = new Set(amendment ?? activityVerificationIDs(task.capture, scope));
+  const gate = (ids: string[]) =>
+    verifyAssignmentActivity(task, milestone, scope, signal, ids, !!amendment);
 
   for (const check of checks) {
     const failed =
