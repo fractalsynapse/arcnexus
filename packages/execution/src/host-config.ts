@@ -32,6 +32,7 @@ export interface HostConfig {
   projectTools?: import('./project-turns.js').TaskActivation;
   base: string;
   fresh: boolean;
+  focusedRecommendation?: boolean;
   documentationDirectories?: string[];
   stagingRecovery?: import('../../coordination/src/index.js').StagingRecovery;
   contributor?: import('../../workflow/src/index.js').TaskInput['contributor'];

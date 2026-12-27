@@ -338,6 +338,35 @@ test('one approved batch reaches goal alignment with exactly the selected object
   );
 });
 
+test('focused discovery retains scope through no-draft alignment and response repair', async (t) => {
+  const scenario = new PlannerRepairScenario(t, [
+    { summary: 'Existing dispatch objective suffices', drafts: [] },
+    { ...valid, changes: [{ id: 'unrelated', content: null }] },
+    { ...valid, comparison: [] },
+    valid,
+  ]);
+  Object.assign(scenario.task.config, { focusedRecommendation: true });
+  const path = '.arc/goals/unrelated.md';
+  Object.assign(scenario.task.capture.source, {
+    paths: [path],
+    read: () => '---\npriority: 1\n---\n\nUnrelated outcome\n',
+  });
+  const result = await scenario.run('recommendation');
+  assert.ok(!('milestones' in result));
+  assert.equal(scenario.requests.length, 4);
+  for (const request of scenario.requests.slice(1)) {
+    assert.equal(request.goal, scenario.task.goal);
+    const alignment = request.assignment as {
+      inventory: unknown;
+      instructions: string[];
+      discovery: string;
+    };
+    assert.equal(alignment.discovery, 'Existing dispatch objective suffices');
+    assert.deepEqual(alignment.inventory, [{ id: 'unrelated', path }]);
+    assert.doesNotMatch(alignment.instructions.join(' '), /Rate every existing goal/);
+  }
+});
+
 test('missing configured documentation directories fail before the Planner invokes a model', async (t) => {
   const scenario = new PlannerRepairScenario(t, []);
   Object.assign(scenario.task.capture.project, { documentationDirectories: ['missing/docs'] });

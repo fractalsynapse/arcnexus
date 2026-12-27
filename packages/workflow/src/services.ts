@@ -32,6 +32,7 @@ export interface TaskInput {
   goalRecord?: string;
   contributor?: { pr: string; head: string; principal: string };
   planning?: 'exploration' | 'objective' | 'recommendation';
+  focusedRecommendation?: boolean;
   documentationDirectories?: string[];
   guideDraft?: import('../../planner/src/guide-draft.js').GuideDraft;
   architecture?: boolean;

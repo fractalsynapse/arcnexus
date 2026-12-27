@@ -170,6 +170,7 @@ function dispatchPlan(
       goal: request.focus ?? 'Find objectives in project documentation',
       scope: ['plan:recommendation', retained?.invocation].filter(Boolean).join(':'),
       planning: 'recommendation',
+      focusedRecommendation: request.focus !== undefined,
       documentationDirectories: retained?.documentationDirectories,
     },
     observer,

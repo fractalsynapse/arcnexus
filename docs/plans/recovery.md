@@ -39,6 +39,36 @@ Start by resolving the database cutover and publisher checks that blocked the li
 - Both feature attempts have their own 30-minute wall-clock limit from starting the feature task to verified isolated staging delivery. Stop and record a failed attempt at the cutoff or at the first unrecoverable blocker. Verify the receipt and worker stopped. Preserve its candidate, journal, checks, and failure evidence. Diagnose and verify the repair in isolation before starting another attempt. Record preparation and linked Plan and Architect timing separately.
 - Use authenticated, project-scoped operator MCP. Confirm the disposable Git target, staging revision, admitted Linux provider, matched gateway, Launcher and Host, guarded publisher, and retained evidence access before launch. Leave shared staging and managed ArcNexus untouched. Skip Refine. Reserve the final live staging Plan → Architect → Run and merge for a later user-monitored run. Production promotion and publication remain maintainer decisions.
 
+## Experiment D execution tracks
+
+Keep the two scorecards separate. Both tracks use isolated staging, the same
+[feature acceptance](#feature-809--prioritized-concurrency) and the
+[accepted timing rules](../../.arc/architecture/accepted-limits.md#isolated-experiment-d-milestone-duration).
+
+**Engineering development.** Reuse the accepted Plan and Architect receipts.
+Verify the objective, goal, contract and registry against their recorded
+revisions before starting. If they no longer apply, identify the changed
+prerequisite and resolve it separately. Submit only `task run "<focused goal>"`
+with the complete acceptance. The Director creates the execution strategy.
+Do not regenerate objectives or architecture as part of each engineering retry.
+
+Start the first milestone clock at submission. Include admission, agent work,
+tool calls, verification, pauses, recovery and non-agent work. Advance only
+to an already scheduled next milestone after its predecessor completes.
+Keep final review, corrections and delivery on the final milestone clock.
+A new position for a rejected criterion cannot extend its deadline. Stop at
+the first failed window and preserve the receipt, candidate and journal.
+
+**Final qualification.** After independently verified engineering delivery,
+exercise the [focused workflow](#focused-workflow) with fresh, linked Plan,
+Architect and Run receipts. Demonstrate all three completing ahead of the
+same unfinished background receipt on the deployed isolated runtime. Verify
+its subsequent resumption. Preserve the baseline refusal, deployment checks,
+operator confirmation and all remaining #809 measures. Measure Plan and
+Architect separately and enforce the full feature delivery limit from Run
+submission through verified staging. Engineering results alone cannot qualify
+the feature or authorize #810.
+
 ## Focused workflow
 
 1. Open a feature work record through the existing collaboration workflow. Capture the operator outcome, acceptance criteria and known failure cases. Link the approved Plan objective and goals, exact Architect decision, and Run instruction to their receipt IDs and evidence.

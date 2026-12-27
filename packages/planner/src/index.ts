@@ -11,7 +11,6 @@ import {
   saveCheckpoint,
   type CheckedEdit,
   verifiedGoalRun,
-  type VerifiedGoalRun,
 } from '../../execution/src/index.js';
 import type { TaskInput, TaskObserver, TaskSession } from '../../workflow/src/index.js';
 import { splitMarkdown } from '../../foundation/src/markdown-document.js';
@@ -62,6 +61,7 @@ interface RetainedEdits {
 interface Alignment {
   mode: Mode;
   approved: ObjectiveDraft[];
+  discovery?: string;
   findings?: readonly Rejection[];
   progress: TaskObserver['progress'];
   signal: AbortSignal;
@@ -123,6 +123,7 @@ export class Planner {
     return this.align(task, {
       mode,
       approved: recommendations?.selected ?? [],
+      discovery: task.config.focusedRecommendation ? recommendations?.batch.summary : undefined,
       findings,
       progress,
       signal,
@@ -131,9 +132,9 @@ export class Planner {
 
   /** Feed exact human intent into normal goal alignment and checked delivery. */
   private async align(task: HostTask, input: Alignment) {
-    const { mode, approved, findings, progress, signal } = input;
+    const { mode, findings, progress, signal } = input;
     const previous = findings ? appliedEdits(task) : undefined;
-    const data = assignment(task, mode, verifiedGoalRun(task), findings, approved);
+    const data = assignment(task, input);
     const { proposal, report } = await this.proposal(task, data, signal, previous);
     progress({
       phase: 'planning',
@@ -147,11 +148,11 @@ export class Planner {
     )
       return planned(task, 'The objective change was declined.', [report]);
     edits.push(
-      ...approved.flatMap(({ path, before, content }) =>
+      ...input.approved.flatMap(({ path, before, content }) =>
         previous?.get(path) === content ? [] : [{ path, before, content }],
       ),
     );
-    if (edits.length) recordWorkBrief(task, planningBrief(proposal, approved));
+    if (edits.length) recordWorkBrief(task, planningBrief(proposal, input.approved));
     return retainEdits(task, edits, report, proposal.summary);
   }
 
@@ -226,6 +227,7 @@ export class Planner {
           ids,
           data.assignment.mode === 'human objective',
           data.assignment.verifiedRun,
+          data.assignment.discovery !== undefined,
         ),
       );
       await requireActivityVerification(task, selected, signal, 'repair');
@@ -332,22 +334,24 @@ function retainEdits(task: HostTask, edits: GoalPatch[], report: string, summary
 }
 
 /** Derive complete Planner activity input once so dialogue resumes at the same position. */
-function assignment(
-  task: TaskSession,
-  mode: Mode,
-  run?: VerifiedGoalRun,
-  findings?: readonly Rejection[],
-  approvedObjectives: ObjectiveDraft[] = [],
-) {
+function assignment(task: HostTask, { mode, findings, approved, discovery }: Alignment) {
+  const focused = discovery !== undefined;
   return {
-    goal:
-      mode === 'recommendation' ? 'Align standing goals with the project’s objectives.' : undefined,
+    goal: focused
+      ? task.goal
+      : mode === 'recommendation'
+        ? 'Align standing goals with the project’s objectives.'
+        : undefined,
     assignment: {
-      ...plannerAssignment(task, mode === 'objective', run, approvedObjectives),
+      ...plannerAssignment(task, mode === 'objective', verifiedGoalRun(task), approved, focused),
+      discovery,
       review: findings,
     },
-    milestone:
-      mode === 'objective' ? 'Map the focused objective' : 'Assess the standing goal inventory',
+    milestone: focused
+      ? 'Align goals within the requested focus'
+      : mode === 'objective'
+        ? 'Map the focused objective'
+        : 'Assess the standing goal inventory',
     acceptance: [],
     evidence: findings?.flatMap(({ evidence }) => evidence) ?? [],
   };

@@ -169,6 +169,7 @@ export class Execution {
     verifyContinuation(input.continuation, selected, !refresh);
     return {
       ...preflight(selected, this.storage, fresh, this.coordination.independentHosted),
+      focusedRecommendation: input.focusedRecommendation,
       documentationDirectories: input.documentationDirectories,
       stagingRecovery: input.stagingRecovery,
       contributor: input.contributor,
