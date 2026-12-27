@@ -118,3 +118,26 @@ test('CO-25 a reopened node preserves the previous clock and records its correct
   assert.equal(item.reusedChecks, 1);
   assert.deepEqual(report.acceptedOriginal, []);
 });
+
+test('CO-25 supplier feedback replay preserves all observations while charging one wait until the requester returns', (t) => {
+  const j = start(t);
+  const feedback = {
+    kind: 'supplier',
+    requester: 'sku',
+    owner: 'pricing',
+    reason: 'publish discount rules',
+    evidence: ['revision'],
+  };
+  j.record({ feedback });
+  j.record({
+    nativeStarted: { milestone: 'billing', orderedActivity: true, activation: 'foreign' },
+  });
+  j.record({ feedback: { ...feedback } });
+  j.record({ nativeStarted: { milestone: 'sku', orderedActivity: true, activation: 'resumed' } });
+  j.record({ feedback });
+  const { milestoneScorecard: card } = close(j, 'sku', 100).observation as {
+    milestoneScorecard: ReturnType<typeof engineeringReport>['milestones'][string];
+  };
+  assert.equal(card.supplierRequests, 2);
+  assert.equal(card.supplierObservations, 3);
+});

@@ -41,6 +41,7 @@ function delegated(t: TestContext) {
   };
   parent.note({ feedback: request });
   const sequence = parent.journal.timeline().at(-1)!.sequence;
+  parent.note({ feedback: { ...request } });
   parent.note({ supplier: { request, milestone: 'publish' } });
   parent.note({ nativeStarted: { ...actor, activation: 'returned' } });
   return forRequest(t, parent, sequence);
@@ -61,6 +62,7 @@ function checkHandoff(assignment: unknown, sequence: string) {
   const input = assignment as {
     delegations: { request: string; supplier: string; waitMs: number }[];
   };
+  assert.equal(input.delegations.length, 1);
   const [handoff] = input.delegations;
   assert.equal(handoff?.request, sequence);
   assert.equal(handoff.supplier, 'publish');

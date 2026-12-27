@@ -1,3 +1,4 @@
+import { supplierEpisodes } from './supplier-episodes.js';
 import type { JournalEvent } from './journal-types.js';
 import { RunMeasurements } from './measurements.js';
 
@@ -167,7 +168,8 @@ class Contribution {
       builds: rows.filter((r) => r.buildProduced).length,
       buildReuses: rows.filter((r) => r.buildReuse).length,
       repairs: rows.filter((r) => r.repair).length,
-      supplierRequests: rows.filter((r) => r.feedback?.kind === 'supplier').length,
+      supplierRequests: supplierEpisodes(this.frames).size,
+      supplierObservations: rows.filter((r) => r.feedback?.kind === 'supplier').length,
       delegations: rows.flatMap((r) => r.reflection?.delegations ?? []),
       integrations: rows.flatMap((r) => r.milestoneIntegrated ?? []),
       answeredQuestions: rows.filter((r) => r.clarification?.answer !== undefined).length,

@@ -1,3 +1,4 @@
+export { supplierEpisodes } from './supplier-episodes.js';
 export { agentAdmissionPlugin, type AgentAdmission } from './postgres/agent-admission.js';
 export { requiredCheckAssignment, requiredCheckResult } from './required-check.js';
 import { textDigest as digest } from '../../foundation/src/index.js';

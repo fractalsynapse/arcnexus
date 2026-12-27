@@ -1,3 +1,4 @@
+import { supplierEpisodes } from '../../coordination/src/index.js';
 import { z } from 'zod';
 import { findingReference, improvementProposal } from '../../architecture/src/index.js';
 import type { Feedback } from '../../direction/src/index.js';
@@ -20,11 +21,12 @@ const review = z.strictObject({
 export const delegationReviews = z.array(review);
 
 function requests(task: HostTask) {
-  return task.journal.timeline().flatMap((frame) => {
-    if (frame.taskID !== task.taskID || !frame.observation) return [];
+  const timeline = task.journal.timeline().filter((f) => f.taskID === task.taskID && f.observation);
+  const episodes = supplierEpisodes(timeline);
+  return timeline.flatMap((frame) => {
     const event = frame.observation as Frame;
     const at = Date.parse(frame.timestamp ?? '');
-    return [{ ...event, sequence: frame.sequence, at }];
+    return [{ ...event, sequence: frame.sequence, at, observations: episodes.get(frame.sequence) }];
   });
 }
 
@@ -46,14 +48,16 @@ function handoff(next: ReturnType<typeof requests>, origin: Contribution, owner:
 export function delegations(task: HostTask, origin: Contribution) {
   if (!origin.milestone) return [];
   const events = requests(task);
-  return events.flatMap(({ feedback, sequence, at }, index) => {
-    if (feedback?.kind !== 'supplier' || feedback.requester !== origin.milestone) return [];
+  return events.flatMap(({ feedback, sequence, at, observations }, index) => {
+    if (!observations || feedback?.kind !== 'supplier' || feedback.requester !== origin.milestone)
+      return [];
     const next = events.slice(index + 1);
     const { pending, link, end, resumed } = handoff(next, origin, feedback.owner);
     const supplier = link?.milestone ?? feedback.milestone;
     return [
       {
         request: sequence,
+        observations,
         requester: origin.component,
         supplyingComponent: feedback.owner,
         supplier,
