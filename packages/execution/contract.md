@@ -254,6 +254,7 @@ commit and its message before advancing the existing branch or activity cursor.
 | EX-42 | Absent or unmatched declarations, caller-supplied paths and unavailable bindings cannot enable a fixture. This amendment enables no activity grants. |
 | EX-43 | Retain preparation, process, interruption and cleanup observations through the existing evidence path. Distinguish intended regression, successful check, setup failure, skipped and unavailable execution. Reconcile uncertain effects before continuation. |
 | EX-44 | Exercise the public runner with real PostgreSQL in confinement before activation. Unknown or changed fixture provenance or execution inputs preclude reuse. Verification independently judges applicability. |
+| EX-45 | Bind every managed engineering milestone and its read-only Reflection to one durable native thread. On worker replacement the trusted Launcher must recover that exact thread under the same account and receipt and confirm its new workspace and current relay before any turn. A missing, busy, incompatible or ambiguous binding holds the milestone without renewing its deadline. Director and independent assessments cannot join a steward conversation. |
 
 ## Deferred
 

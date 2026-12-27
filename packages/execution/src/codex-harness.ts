@@ -14,6 +14,7 @@ export interface CodexActivation {
   log: string;
   signal: AbortSignal;
   tools: CodexTools;
+  continuity?: { key: string; expected?: string; bind(threadId: string): void };
 }
 
 export interface CodexConversation {

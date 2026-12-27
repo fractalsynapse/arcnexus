@@ -40,6 +40,13 @@ Launcher forwards the model reported at thread creation. The Host records it
 alongside the requested model and closes the thread before starting a turn
 if the provider omits or substitutes the requested identity.
 
+The Launcher reserves the native conversation for each managed milestone under
+its private account directory. The Host journals the returned thread ID before
+inference. Recovery requires the original account, receipt, contribution and
+native ID. Missing or uncertain continuity stops work. The Launcher verifies
+the replacement executor and workspace before permitting a turn. Direct
+account, thread restore and settings calls remain outside the worker protocol.
+
 The launcher opens the shared App Server when it starts an assigned Host and releases
 the account after its last worker finishes cleanup. An idle assignment stream leaves
 the account available for another launcher. Set

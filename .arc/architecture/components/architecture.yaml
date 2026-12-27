@@ -48,7 +48,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: |
       Examine your own assessment process. Begin with your search and authoring decisions, independently of the subject of the proposal. Compare executionProfile with the findings that changed a decision. Report coverage only from coveredComponents. componentCount describes the whole catalog. Which inquiries settled an uncertainty, which repeated known information, and where did you stop at a symptom? Trace the strongest example to an original call or attempted response.
 

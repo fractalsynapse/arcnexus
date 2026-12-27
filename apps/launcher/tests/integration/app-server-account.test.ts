@@ -26,6 +26,8 @@ import {
 import {
   AppServerConnection,
   AppServerHarness,
+  appServerThreadParameters,
+  appServerThreadIdentity,
   managedCodexWorker as endpoint,
   type AppServerPort,
 } from '../../../../packages/execution/src/app-server.js';
@@ -58,7 +60,7 @@ async function withWorkers(context: TestContext, run: (fixture: LiveFixture) => 
   context.after(() => rmSync(work, { recursive: true, force: true }));
   await withCodexAccount(executable, accountHome, async (account) => {
     assert.equal(await account.mode(), 'chatgpt', 'Sign in once through the launcher first');
-    const bridge = new ManagedWorkers(account.connection);
+    const bridge = new ManagedWorkers(account.connection, accountHome);
     try {
       await run({ account, bridge, work, image, model });
     } finally {
@@ -152,8 +154,16 @@ async function registerEnvironment(
   image: string,
   id: string,
   workspace: string,
+  receipt?: { request: string; remote: string },
 ) {
-  const lease = await bridge.allocate(id, checkout, join(storage, id));
+  const lease = await bridge.allocate(
+    id,
+    checkout,
+    join(storage, id),
+    undefined,
+    undefined,
+    receipt,
+  );
   const container = await startExecutor(image, workspace, lease.digest);
   context.after(() => docker('stop', container));
   await docker('exec', container, 'sh', '-c', 'test ! -e ~/.codex/auth.json');
@@ -384,4 +394,66 @@ async function projectEndpoint({ owner, host, selection }: Fixture) {
   await context.use(hostedToolsPlugin(host, { ...owner, directory }));
   const task = { ...activityTask(owner.request, projectPrompt), outputSchema: markerSchema };
   return { service: context.hostedTools, task, directory, left };
+}
+
+test(
+  'EX-45 real managed thread restores a private endpoint after account process replacement without inference',
+  { skip: !configured },
+  async (t) => {
+    const receipt = { remote: 'continuity-probe', request: randomUUID() };
+    const key = randomBytes(32).toString('hex');
+    let expected: string | undefined;
+    for (const id of ['first', 'replacement']) {
+      await withWorkers(t, async ({ account, bridge, work, image, model }) => {
+        const { workspace, marker } = fixtureWorkspace(work, id);
+        const { lease, relay } = await registerEnvironment(
+          t,
+          bridge,
+          image,
+          id,
+          workspace,
+          receipt,
+        );
+        expected = await restoredMarker({ lease, relay }, account, model, marker, key, expected);
+      });
+    }
+  },
+);
+
+async function restoredMarker(
+  { lease, relay }: Awaited<ReturnType<typeof registerEnvironment>>,
+  account: CodexAccount,
+  model: string,
+  marker: string,
+  key: string,
+  expected?: string,
+) {
+  const tools = new LocalMcp(
+    async () => ({ marker }),
+    () => {},
+  );
+  try {
+    const url = await tools.start(lease.tools);
+    const result = await relay.request('thread/start', {
+      ...appServerThreadParameters(lease.environment, checkout, model, 'disabled', url),
+      continuity: { key, expected },
+    });
+    const threadId = appServerThreadIdentity.parse(result).thread.id;
+    if (expected) assert.equal(threadId, expected);
+    await confirmMarker(account, threadId, marker);
+    await relay.request('thread/unsubscribe', { threadId });
+    return threadId;
+  } finally {
+    await tools.close();
+  }
+}
+
+async function confirmMarker(account: CodexAccount, threadId: string, marker: string) {
+  const proof = await account.connection.request('mcpServer/tool/call', {
+    threadId,
+    server: 'arcnexus',
+    tool: 'service',
+    arguments: { action: 'index' },
+  });
+  assert(JSON.stringify(proof).includes(marker));
 }

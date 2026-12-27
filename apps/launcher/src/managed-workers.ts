@@ -8,6 +8,7 @@ import {
   type AppServerConnection,
 } from '../../../packages/execution/src/app-server.js';
 import { docker } from './docker-host-image.js';
+import type { ThreadLineage } from './milestone-thread.js';
 import { ManagedWorkerSession } from './managed-worker-session.js';
 import { PostgreSQLBroker, type PrivateAssignment } from './postgresql-broker.js';
 import { TestStackBroker } from './test-stack-broker.js';
@@ -23,7 +24,10 @@ export class ManagedWorkers {
   private readonly containers = new Map<string, { name: string; worker: ManagedWorker }>();
 
   /** Close worker transports when the trusted account process dies. */
-  constructor(private readonly account: AppServerConnection) {
+  constructor(
+    private readonly account: AppServerConnection,
+    private readonly home?: string,
+  ) {
     account.signal.addEventListener('abort', this.stop, { once: true });
   }
 
@@ -39,13 +43,21 @@ export class ManagedWorkers {
     storage: string,
     stack?: TestStackRuntime,
     fixture?: PrivateAssignment,
+    receipt?: Omit<ThreadLineage, 'home'>,
   ) {
     this.lifetime.signal.throwIfAborted();
     const previous = this.leases.get(name);
     if (previous) await this.release(name, previous);
     const environment = this.freeEnvironments.values().next().value ?? randomUUID();
     this.freeEnvironments.delete(environment);
-    const worker = new ManagedWorker(this.account, root, storage, environment, stack);
+    const worker = new ManagedWorker(
+      this.account,
+      root,
+      storage,
+      environment,
+      stack,
+      receipt && this.home ? { ...receipt, home: this.home } : undefined,
+    );
     await worker.listen(fixture, this.scheduler);
     if (this.lifetime.signal.aborted) {
       await worker.close();
@@ -133,6 +145,7 @@ class ManagedWorker {
     private readonly storage: string,
     readonly environment: string,
     stack?: TestStackRuntime,
+    private readonly lineage?: ThreadLineage,
   ) {
     this.testStack = stack && new TestStackBroker(stack, () => this.postgresql);
     void this.ready.catch(() => {});
@@ -169,6 +182,7 @@ class ManagedWorker {
       this.account,
       {
         environment: this.environment,
+        lineage: this.lineage,
         root: this.checkout,
         storage: this.storage,
         tools: this.tools,

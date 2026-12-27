@@ -421,3 +421,33 @@ test('managed conversations must acquire project capacity before opening the nat
   await conversation.close();
   assert.deepEqual(port.calls, []);
 });
+
+test('EX-45 the Host rejects a substitute before inference and records a hold', async (t) => {
+  const port = new IsolatedTurns();
+  const directory = mkdtempSync(join(tmpdir(), 'milestone-worker-'));
+  t.after(() => rmSync(directory, { force: true, recursive: true }));
+  const harness = new AppServerHarness(port, 'substitute', directory, {
+    run: async (signal, work) => work(signal),
+  });
+  const continuity = {
+    key: 'd'.repeat(64),
+    expected: 'pinned',
+    bind: () => assert.fail('substitute was bound'),
+  };
+  port.model = 'wrong';
+  await assert.rejects(
+    harness.activate({
+      view: fixtureView,
+      log: join(directory, 'request'),
+      signal: t.signal,
+      executable: 'codex',
+      tools: { url: 'http://localhost' },
+      continuity,
+    }),
+    /Milestone conversation held/,
+  );
+  const sent = port.calls[0]?.params;
+  assert.deepEqual(sent?.continuity, { key: continuity.key, expected: continuity.expected });
+  assert.equal(sent?.ephemeral, false);
+  assert(!port.calls.some((c) => c.method === 'turn/start'));
+});

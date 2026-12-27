@@ -447,6 +447,7 @@ function allocateWorker(config: HostAssignment, name: string, workers: ManagedWo
     config.postgresqlImage
       ? { request: config.request, postgresqlImage: config.postgresqlImage }
       : undefined,
+    { request: config.request, remote: config.remote },
   );
 }
 

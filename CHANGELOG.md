@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Restore the native steward thread and its current tools on a replacement
+  managed worker. Keep Reflection on the engineering conversation and hold
+  work when the original identity cannot be recovered (#861).
+
 - Retain the original submission time on new workflow receipts. Track
   milestone deadlines through supplier waits, interruption and staging
   delivery and report ready time separately (#861).

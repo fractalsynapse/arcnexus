@@ -1,3 +1,4 @@
+import { AgentActivityHold } from '../../agent/src/index.js';
 import type { AgentAdmission } from '../../coordination/src/index.js';
 import type { Context } from 'cordis';
 import { appendFileSync } from 'node:fs';
@@ -65,7 +66,7 @@ export class AppServerHarness implements CodexHarness {
     }
   }
 
-  /** Allocate a disposable thread for compatible turns within one contribution or correction loop. */
+  /** Retain a scoped relay over compatible turns and recover the native milestone when needed. */
   conversation(relay = false): CodexConversation {
     let current: Awaited<ReturnType<typeof this.startThread>> | undefined;
     let binding: string | undefined;
@@ -75,7 +76,7 @@ export class AppServerHarness implements CodexHarness {
     return {
       activate: async (activation) => {
         activation.signal.throwIfAborted();
-        const key = JSON.stringify([activityBinding(activation.view, relay), activation.tools.url]);
+        const key = conversationKey(activation, relay);
         if (closed || (binding && binding !== key))
           throw new Error('The correction is outside the active conversation binding');
         binding = key;
@@ -139,22 +140,57 @@ export class AppServerHarness implements CodexHarness {
   }
 
   /** Apply the captured model, explicit remote workspace and only the activity's bound tools. */
-  private async startThread({ view, tools }: CodexActivation) {
+  private async startThread({ view, tools, continuity, log, signal }: CodexActivation) {
     const { options } = view.request;
     const cwd = options.workingDirectory;
     if (!posix.isAbsolute(cwd)) throw new Error('App Server requires an absolute worker path');
-    return appServerThreadIdentity.parse(
-      await this.server.request('thread/start', {
-        ...appServerThreadParameters(
-          this.environmentId,
-          cwd,
-          options.model,
-          options.webSearchMode,
-          tools.url,
-        ),
-      }),
+    const binding = appServerThreadParameters(
+      this.environmentId,
+      cwd,
+      options.model,
+      options.webSearchMode,
+      tools.url,
     );
+    if (!this.admission || !continuity)
+      return appServerThreadIdentity.parse(await this.server.request('thread/start', binding));
+    return this.resume(binding, continuity, signal, log);
   }
+
+  /** Journal the exact native identity before the first or resumed turn. */
+  private async resume(
+    binding: ReturnType<typeof appServerThreadParameters>,
+    continuity: NonNullable<CodexActivation['continuity']>,
+    signal: AbortSignal,
+    log: string,
+  ) {
+    const { key, expected, bind } = continuity;
+    try {
+      const result = appServerThreadIdentity.parse(
+        await this.server.request('thread/start', {
+          ...binding,
+          ephemeral: false,
+          continuity: { key, expected },
+        }),
+      );
+      try {
+        if (expected && result.thread.id !== expected)
+          throw Error('Original native thread unavailable');
+        bind(result.thread.id);
+        return result;
+      } catch (error) {
+        await this.server.request('thread/unsubscribe', { threadId: result.thread.id });
+        throw error;
+      }
+    } catch (error) {
+      signal.throwIfAborted();
+      const reason = 'Milestone conversation held: ' + (error as Error).message;
+      throw new AgentActivityHold(reason, [log]);
+    }
+  }
+}
+
+function conversationKey({ view, tools, continuity }: CodexActivation, relay: boolean) {
+  return JSON.stringify([activityBinding(view, relay), tools.url, continuity?.key]);
 }
 
 function recordStderr(activation: CodexActivation) {
