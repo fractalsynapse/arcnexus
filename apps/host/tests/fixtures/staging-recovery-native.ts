@@ -299,10 +299,7 @@ class NativeRecovery {
     journal.record({
       verification: { identity: verification, checks: [{ id: 'node --version', status: 0 }] },
     });
-    journal.record({
-      candidate: { digest: candidate },
-      verdict: { kind: 'accepted', candidate, verification },
-    });
+    this.recordCouncil(journal, verification);
     journal.record({
       publication: {
         target: 'staging',
@@ -321,6 +318,23 @@ class NativeRecovery {
       reason: diagnostic,
       evidence: ['prior-evidence.log'],
     });
+  }
+
+  /** Keep the original council bound to the original revision even after staging moves. */
+  private recordCouncil(journal: Journal, verification: VerificationIdentity) {
+    const { prior, candidate } = this.git;
+    const members = this.project.architecture.captureAuthority(this.project.root, prior).project
+      .council;
+    const verdict = {
+      kind: 'accepted',
+      candidate,
+      verification,
+      criteria: [criterion.id],
+      evidence: ['prior-evidence.log'],
+    };
+    journal.record({ councilStarted: { members, candidate } });
+    journal.record({ councilDecision: { members, verdict } });
+    journal.record({ candidate: { digest: candidate }, verdict });
   }
 
   /** Compose the production Host and its independently controlled model boundary. */
@@ -409,6 +423,7 @@ class NativeRecovery {
         candidate: assignment.candidate,
         verification: assignment.verification,
         criteria: [criterion.id],
+        feedback: 'Retain the successful rebased check and its recorded input identity.',
         evidence: assignment.checks.map(({ log }) => log),
       };
     });

@@ -68,16 +68,22 @@ export function recordTitle(task: HostTask) {
   );
 }
 
+function objectives(task: HostTask, plan?: Plan) {
+  return (
+    plan?.focus.objectives
+      .map((text) => publicEvidence(task, text))
+      .filter(Boolean)
+      .join('\n\n') ?? ''
+  );
+}
+
 /** Render the accepted baseline or identify the fields still pending at early issue creation. */
 export function workRecord(task: HostTask, identity: string) {
   const plan = taskPlan(task);
   const subject = recordTitle(task);
-  const objectives = plan?.focus.objectives.map((text) => publicEvidence(task, text)) ?? [];
   return taskRecords(task).render('issue', identity, {
     subject,
-    summary: [objectives.filter(Boolean).join('\n\n') || subject, workBriefText(task)]
-      .filter(Boolean)
-      .join('\n\n'),
+    summary: [objectives(task, plan) || subject, workBriefText(task)].filter(Boolean).join('\n\n'),
     instruction: publicEvidence(task, task.goal) || pending,
     scope: workScope(task, plan),
     criteria: plan ? acceptanceRecord(task, plan) : 'Acceptance criteria are pending Direction.',
@@ -259,17 +265,22 @@ function recordAcceptedScope(task: HostTask, records: CollaborationRecords) {
   const criteria = acceptanceRecord(task, plan);
   if (issue.fields.scope === scope && issue.fields.criteria === criteria) return;
   const intake = issue.fields.verification?.includes(planPending);
-  records.render('comment', 'route:assignment-context:' + JSON.stringify([scope, criteria]), {
-    subject: intake ? 'Assignment accepted.' : 'Accepted assignment updated.',
-    summary: '',
-    changes: '\n\n**Scope and ownership**\n\n' + scope,
-    verification: '\n\n**Acceptance criteria**\n\n' + criteria,
-    next:
-      '\n\n' +
-      ['Planned next activity · ' + nextActivity(plan) + '.', plannedChecks(task)]
-        .filter(Boolean)
-        .join(' '),
-  });
+  const summary = intake ? objectives(task, plan) : '';
+  records.render(
+    'comment',
+    'route:assignment-context:' + JSON.stringify([scope, criteria, summary]),
+    {
+      subject: intake ? 'Assignment accepted.' : 'Accepted assignment updated.',
+      summary,
+      changes: '\n\n**Scope and ownership**\n\n' + scope,
+      verification: '\n\n**Acceptance criteria**\n\n' + criteria,
+      next:
+        '\n\n' +
+        ['Planned next activity · ' + nextActivity(plan) + '.', plannedChecks(task)]
+          .filter(Boolean)
+          .join(' '),
+    },
+  );
 }
 
 function recordRoutingUpdate(task: HostTask, records: CollaborationRecords) {
