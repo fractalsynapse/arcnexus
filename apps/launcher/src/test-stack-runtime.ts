@@ -366,7 +366,7 @@ export class TestStackRuntime {
   ) {
     const cwd = serviceDirectory(command, prepared);
     const marker = randomUUID();
-    progress?.({ serviceCwd: cwd, ...evidence });
+    progress?.({ serviceCwd: cwd, source: evidence.source, images: evidence.images });
     const result = await this.compose(execArguments(command, cwd, marker), signal, progress);
     return stackReport(result.output, result.status, marker) !== undefined
       ? { ...result, serviceCwd: cwd }

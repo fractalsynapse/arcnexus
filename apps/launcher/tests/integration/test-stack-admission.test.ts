@@ -1,3 +1,4 @@
+import { stackProgress } from '../../../../packages/execution/src/test-stack-protocol.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -219,6 +220,7 @@ class ReservationFixture {
         cwd: '',
       },
       this.signal,
+      (frame) => stackProgress.parse(frame),
     );
   }
 
