@@ -191,3 +191,20 @@ test('WFL-16 an interrupted active milestone keeps its original deadline across 
     1,
   );
 });
+
+test('WFL-16 a rewind to an accepted owner cannot renew its elapsed lifetime', async (t) => {
+  const { task, events, run } = timed(t);
+  assert.equal((await run()).kind, 'merged');
+  const accepted = events.findIndex(
+    (e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'accepted',
+  );
+  assert(accepted > 0);
+  events.splice(accepted + 1, events.length, {
+    position: { completed: 0, accepted: [], activities: {} },
+  });
+  const count = task.calls.length;
+  t.mock.timers.tick(30 * minute);
+  const result = await run();
+  assert(result.kind === 'failed' && result.reason.includes('deadline'), JSON.stringify(result));
+  assert.equal(task.calls.length, count);
+});

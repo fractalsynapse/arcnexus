@@ -3,7 +3,7 @@ import type { TaskSession, TaskOutcome } from './services.js';
 import { stopped } from './services.js';
 
 export interface MilestoneTiming {
-  phase: 'submitted' | 'ready' | 'dispatched' | 'accepted' | 'delivered' | 'expired';
+  phase: 'submitted' | 'ready' | 'dispatched' | 'reopened' | 'accepted' | 'delivered' | 'expired';
   node?: string;
   at: number;
   startedAt?: number;
@@ -23,7 +23,7 @@ type Running = Required<Pick<MilestoneTiming, 'startedAt' | 'deadline' | 'target
 export class MilestoneTimers {
   private readonly ready = new Map<string, number>();
   private readonly running = new Map<string | undefined, Running>();
-  private readonly dispatched = new Set<string>();
+  private readonly dispatched = new Map<string, Running>();
   private expired?: MilestoneTiming;
   private readonly controller = new AbortController();
   private timer?: NodeJS.Timeout;
@@ -75,10 +75,15 @@ export class MilestoneTimers {
         throw Error('Invalid milestone clock');
       if (node) {
         if (this.dispatched.has(node)) throw Error('Duplicate milestone dispatch: ' + node);
-        this.dispatched.add(node);
+        this.dispatched.set(node, { startedAt, deadline, target, node });
         this.running.delete(undefined);
       }
       this.running.set(node, { startedAt, deadline, target, node });
+    }
+    if (phase === 'reopened' && node) {
+      const original = this.dispatched.get(node);
+      if (!original || this.running.has(node)) throw Error('Invalid milestone rewind: ' + node);
+      this.running.set(node, original);
     }
     if ((phase === 'accepted' && !event.final) || phase === 'delivered') this.running.delete(node);
     if (phase === 'expired') this.expired = event;
@@ -102,7 +107,11 @@ export class MilestoneTimers {
   /** Preserve suspended requester clocks when a new supplier is dispatched. */
   dispatch(node: string) {
     this.check();
-    if (this.dispatched.has(node)) return;
+    if (this.running.has(node)) return;
+    if (this.dispatched.has(node)) {
+      this.record({ node, phase: 'reopened', at: Date.now() });
+      return this.arm();
+    }
     const at = Date.now();
     const ready = this.ready.get(node);
     if (ready === undefined) throw Error('Milestone is not ready: ' + node);
