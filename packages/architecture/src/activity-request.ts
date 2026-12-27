@@ -21,6 +21,13 @@ export const projectToolBindings = freeze([
       'action="index" lists relations and parsers. If listed, use action="sql" and exec for a read-only SQL query.',
     inputSchema: parserSchema,
   },
+  {
+    name: 'service',
+    handler: 'service',
+    description:
+      'action="index" lists assigned development services. If listed, use action="docker" and exec for a scoped operation.',
+    inputSchema: parserSchema,
+  },
 ] as const);
 
 /** Reuse document grants for owner drafts while reading the committed task checkpoint. */
@@ -40,14 +47,9 @@ export function activityRequest(
   const { entry, actor, grants } = capture.inspect(id, name, documentScope(task).documents);
   const component = capture.components[id]!;
   const { shell, resources, bash } = grants;
-  if ((task.readOnly || task.capturedDocumentation) && !readOnlyShell(shell))
+  if ((task.readOnly || task.capturedDocumentation) && (grants.services || !readOnlyShell(shell)))
     throw new Error('A read-only turn requires a read-only activity');
-  const selected = {
-    actor,
-    component,
-    name,
-    activity: entry,
-  };
+  const selected = { actor, component, name, activity: entry };
   return prepareView(
     {
       capture,
@@ -55,7 +57,11 @@ export function activityRequest(
       task,
       ...instructions(capture, selected, grants),
       title: 'Activity grants',
-      bindings: { shell: { ...shell, bash }, data: { resources } },
+      bindings: {
+        shell: { ...shell, bash },
+        data: { resources },
+        ...(grants.services && { service: grants.services }),
+      },
     },
     projectToolBindings,
   );

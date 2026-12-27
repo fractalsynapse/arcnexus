@@ -202,6 +202,7 @@ activities:
       Prove the changed decision at the public Architecture boundary with a realistic committed fixture and actual registry. Capture expected input, observable result and failure cause. Run the relevant owner check before implementation and confirm the assertion fails for the intended reason. Repair setup errors first.
 
       Exercise the affected success and refusal paths. For guidance inspect the complete Agent request, options, provenance and mapped tools. For authority changes distinguish stale, missing and exact approval and test the subsequent activity while preserving prior evidence. Record the failing observation and the matching verification to repeat.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -230,6 +231,7 @@ activities:
       Implement the accepted behavior through the existing public resolver. Keep one representation of captured source, resolved instructions and tool bindings across inspection and activation. Preserve explicit empty values and source attribution. Validate relationships, handlers and typed invocation before granting access.
 
       Use checked edits within current ownership. Protected changes require exact Host application. Supply implementation and handler evidence to the trusted Host. Only the Host can adopt a validated approved revision between activities and revalidate pending work. Reproduce the prior failure against the correction, run the affected owner checks and retain the result. Repair local errors here. Escalate an unmet dependency with the missing outcome and evidence.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]

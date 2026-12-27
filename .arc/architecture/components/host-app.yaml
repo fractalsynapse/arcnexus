@@ -75,6 +75,7 @@ activities:
     instructions: |-
       Exercise real service wiring and mismatch refusal before dispatch. Check restart with
       a retained task and a stale or lost assignment.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, stack, escalation]
@@ -104,6 +105,7 @@ activities:
     instructions: |-
       Build the composition once from trusted configuration. Preserve assignment fences,
       request identity and cancellation when handing work to the runtime.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, stack, escalation]

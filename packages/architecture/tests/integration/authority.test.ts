@@ -227,12 +227,12 @@ const task = {
 function assertRequest(view: ActivityInspection, revision: string) {
   assert.match(
     view.continuation!.after(view.continuation!),
-    /"currentCapabilities":\["shell","data"\]/,
+    /"currentCapabilities":\["shell","data","service"\]/,
   );
   const options = view.request.options;
   assert.deepEqual(
     options.tools.map((t) => t.name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
   assert.equal(options.model, 'gpt-6.2-sol');
   assert.equal(options.modelReasoningEffort, 'medium');

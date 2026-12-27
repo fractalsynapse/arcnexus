@@ -18,7 +18,7 @@ dependencies:
     - capability: activation
     - capability: authorized-shell
     - capability: analytics
-  build: [agent, shell, data]
+  build: [agent, shell, data, service]
   validation: [host-app, workflow]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
@@ -83,6 +83,7 @@ activities:
       Exercise real public activation and checked edits. Vary stale preimages, ownership,
       model and tool grants. Interrupt after acknowledgement and verify exact replay,
       cancellation, cleanup and isolation across assignments.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -113,6 +114,7 @@ activities:
       complete provider observations and check exits. Secure the checkpoint before
       acknowledging work. Reconcile effects after interruption and release all owned
       processes and relays.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

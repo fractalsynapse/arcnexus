@@ -74,6 +74,7 @@ activities:
     instructions: |-
       Exercise one-use enrollment, competing claims, reconnect and revocation with durable
       state. Check refusal after a stale connection returns.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
@@ -98,6 +99,7 @@ activities:
     instructions: |-
       Recheck the admitted identity and capabilities before dispatch. Reconcile existing
       assignments without treating presence as authority.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]

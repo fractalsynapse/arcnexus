@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { guestWorkspace } from './check-sandbox.js';
 import { assertRepository, writeDocuments } from './git.js';
-import { writeSnapshot, stackCommands, snapshotDigest } from './test-stack.js';
+import { writeSnapshot, serviceBroker, stackCommands, snapshotDigest } from './test-stack.js';
 import { isDeepStrictEqual } from 'node:util';
 import {
   commandChecks,
@@ -21,53 +21,18 @@ import type { Client } from 'pg';
 import type { ProjectScript } from './project-scripts.js';
 import { confinedBash } from './bash.js';
 import type { Context } from 'cordis';
-import type { DataScope, Relation } from '../../data/src/index.js';
+import type { DataScope } from '../../data/src/index.js';
 import { ownedSuite, type ParserAdapter } from '../../foundation/src/index.js';
 import type {
   ActivityAuthority,
   ActivitySelection,
   resolveCapabilities,
 } from '../../architecture/src/index.js';
-import { LocalMcp, type McpObservation } from './mcp.js';
+import type { LocalMcp } from './mcp.js';
 
-type Observe = (name: string, error?: string, event?: McpObservation) => void;
+import { serve, type Observe } from './project-endpoints.js';
+export { projectTools } from './project-endpoints.js';
 type Grants = ReturnType<typeof resolveCapabilities>;
-
-interface Runtime {
-  scope: DataScope;
-  relations: readonly Relation[];
-  bash: ParserAdapter;
-  sql: ParserAdapter;
-}
-
-/** Bind trusted executors and the authenticated scope before exposing either parser to a model. */
-export async function projectTools(
-  context: Context,
-  grants: Grants,
-  runtime: Runtime,
-  observe: Observe,
-) {
-  const relations = grants.resources.map((name) => {
-    const relation = runtime.relations.find((entry) => entry.name === name);
-    if (!relation) throw new Error('Unavailable relation: ' + name);
-    return relation;
-  });
-  const endpoints = {
-    shell: context.shell.bind(grants.shell, runtime.bash),
-    data: await context.data.analytics(runtime.scope, relations, runtime.sql),
-  };
-  const host = serve(endpoints, observe);
-  return { start: host.start.bind(host), close: host.close.bind(host) };
-}
-
-function serve(
-  endpoints: Record<'shell' | 'data', (args: unknown) => Promise<unknown>>,
-  observe: Observe,
-  validate?: () => Promise<void>,
-) {
-  return new LocalMcp((tool, args) => endpoints[tool.handler](args), observe, validate);
-}
-
 interface NativeRuntime {
   services?: ReadonlyMap<string, CommandService>;
   stack?: Parameters<typeof stackCommands>[2];
@@ -387,14 +352,15 @@ async function endpoint(
 ) {
   const { grants } = authority.inspect(component, activity, documents);
   const scope = Object.freeze({ ...runtime.scope });
-
+  const broker = serviceBroker(runtime.stack, runtime.signal);
+  const service = context.service.bind(grants.services, broker);
   const lease = await acquire(scope, grants.resources, runtime.openAnalyst);
   let host: LocalMcp | undefined;
   try {
     const data = lease
       ? await context.data.postgres(scope, lease.client, grants.resources)
       : context.data.emptyAnalytics();
-    host = serve({ shell: (input) => shell(input), data }, observe, runtime.validate);
+    host = serve({ shell: (input) => shell(input), data, service }, observe, runtime.validate);
     const services = withAnalyst(runtime.services, host.query.bind(host));
     const results =
       grants.shell.commands.length || grants.shell.scripts.length ? host.mountResults() : undefined;

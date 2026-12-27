@@ -1,3 +1,4 @@
+import { diagnostics } from '../../service/src/browser.js';
 import { z } from 'zod';
 import { parseDocument } from 'yaml';
 import type { ArchitectureFamily } from './file-draft.js';
@@ -28,6 +29,7 @@ export const environment = z.strictObject({
   scripts: names,
   fixtures: z.array(fixture).optional(),
   services: z.array(stackServiceName).optional(),
+  diagnostics: diagnostics.optional(),
 });
 export const activityCapabilities = z.strictObject({
   environment: z.string(),
@@ -35,6 +37,7 @@ export const activityCapabilities = z.strictObject({
     optionalChecks: checks.optional(),
     restartService: stackServiceName.optional(),
   }),
+  service: z.array(stackServiceName).optional(),
   data: z.strictObject({ resources: names }),
   verification: checks,
 });

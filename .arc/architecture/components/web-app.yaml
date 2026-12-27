@@ -77,6 +77,7 @@ activities:
       Run the built application with distinct sample identities. Exercise desktop, mobile
       and keyboard paths, historical read-only state and late replies. Shared requests
       remain live until the last display detaches.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
@@ -102,6 +103,7 @@ activities:
       Compose public UI entries. Bind data to the current selection, ignore stale responses
       and dispose obsolete subscriptions without cancelling work. Keep drafts scoped to
       their original target.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]

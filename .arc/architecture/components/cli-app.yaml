@@ -79,6 +79,7 @@ activities:
       Run the built CLI against a disposable project. Exercise invalid arguments,
       noninteractive holds, exact answers and cancellation. Compare with direct SDK
       outcomes.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -106,6 +107,7 @@ activities:
     instructions: |-
       Keep parsing, stream lifetime, signal routing and rendering in the adapter. Use the
       same service composition and command handler as other callers.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

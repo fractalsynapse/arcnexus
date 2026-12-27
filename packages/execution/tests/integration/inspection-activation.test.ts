@@ -133,7 +133,7 @@ function assertSelected(
   assert.equal(view.actor, actor);
   assert.deepEqual(view.placeholders, []);
   const tools = view.request.options.tools.map(({ name }) => name);
-  assert.deepEqual(tools, ['shell', 'data']);
+  assert.deepEqual(tools, ['shell', 'data', 'service']);
   const section = view.request.input.split('## Activity grants\n')[1]!.split('\n\n## ')[0]!;
   assert.deepEqual(parse(section.slice(section.indexOf('\n\n') + 2)).shell.commands, names);
   assert.equal(view.request.options.webSearchMode, web);

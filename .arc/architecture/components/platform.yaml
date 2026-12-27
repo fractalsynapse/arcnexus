@@ -75,6 +75,7 @@ activities:
       Exercise both adapters with differing operator, project and revision identities. Prove
       cross-scope refusal and exact retained evidence retrieval through mapped integration
       checks.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, hosted, escalation]
@@ -100,6 +101,7 @@ activities:
     instructions: |-
       Compose public resource registrations and bind the verified scope once. Keep runtime
       model behavior with resource owners including their schema contributions.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, hosted, escalation]

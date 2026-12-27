@@ -77,6 +77,8 @@ export function validateGroups({
       if (!resources.includes(relation)) throw new Error('Unknown hint relation: ' + relation);
   }
   if (defaults) expand({ include: defaults }, groups);
+  for (const runtime of Object.values(environments))
+    serviceGrants(runtime, Object.keys(runtime.diagnostics ?? {}));
   const all = expand({ include: Object.keys(groups) }, groups);
   for (const command of all)
     if (!available.has(command)) throw new Error('Unknown group command: ' + command);
@@ -203,6 +205,26 @@ export function resolveCapabilities(input: unknown, mapping: unknown, owner: str
   return resolveParsed(capabilityCatalog.parse(input), activityCapabilities.parse(mapping), owner);
 }
 
+function serviceGrants(runtime: z.infer<typeof environment>, names?: string[]) {
+  if (!names?.length) return {};
+  if (new Set(names).size !== names.length) throw Error('Duplicate service grant');
+  const services = Object.fromEntries(
+    names.map((name) => {
+      if (!runtime.services?.includes(name)) throw Error('Unknown service: ' + name);
+      return [
+        name,
+        Object.hasOwn(runtime.diagnostics ?? {}, name) ? runtime.diagnostics![name]! : [],
+      ];
+    }),
+  );
+  return { services };
+}
+
+function resolvedCommands(commands: string[], scripts: string[]) {
+  const resolved = [...commands, ...scripts];
+  if (new Set(resolved).size !== resolved.length) throw new Error('Duplicate resolved command');
+  return resolved;
+}
 export function resolveParsed(
   catalog: z.output<typeof capabilityCatalog>,
   activity: Activity,
@@ -210,7 +232,7 @@ export function resolveParsed(
   inherit = true,
 ) {
   const { environments, applicability } = catalog;
-  const name = activity.environment;
+  const { environment: name, data } = activity;
   if (!Object.hasOwn(environments, name)) throw new Error('Unknown environment: ' + name);
   const runtime = environments[name]!;
   const commands: string[] = [],
@@ -223,14 +245,14 @@ export function resolveParsed(
     else commands.push(contextualWords(grant, owner).join(' '));
   }
   validateScriptGrants(scripts, commands);
-  const resolved = [...commands, ...scripts];
-  if (new Set(resolved).size !== resolved.length) throw new Error('Duplicate resolved command');
+  const resolved = resolvedCommands(commands, scripts);
   const checklist = resolveChecks(activity, resolved, owner, runtime, applicability);
   const diagnostics = inherit ? diagnosticCommands(catalog, commands, owner, checklist) : undefined;
   return freeze({
+    ...serviceGrants(runtime, activity.service),
     bash: runtime.bash,
     shell: { environment: name, commands, scripts, ...checklist, ...diagnostics },
-    resources: activity.data.resources,
+    resources: data.resources,
   });
 }
 

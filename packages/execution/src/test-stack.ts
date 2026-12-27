@@ -1,3 +1,5 @@
+import type { Broker } from '../../service/src/index.js';
+import { shellSignal } from './mcp.js';
 import { stackServiceName } from '../../foundation/src/runtime-image.js';
 import type { resolveCapabilities } from '../../architecture/src/index.js';
 import type { CommandService } from './command-channel.js';
@@ -33,7 +35,7 @@ type Command = Pick<CheckResult, 'args' | 'cwd'> & {
   stack:
     | Omit<Extract<StackRequest, { action: 'verify' }>, 'command' | 'source'>
     | { action: 'up' | 'logs' | 'status' | 'down' }
-    | { action: 'exec' | 'restart'; service: string };
+    | { action: 'exec' | 'restart' | 'rebuild'; service: string };
 };
 
 /** Verify the trusted provider binding before adopting a Compose operation. */
@@ -141,7 +143,7 @@ function sourcedOperation(
   if (stack.action === 'verify')
     return { ...stack, source, command: [command.executable, ...command.args].join(' ') };
   if (!('service' in stack)) return { action: 'up', source };
-  if (stack.action === 'restart') return { action: 'restart', service: stack.service, source };
+  if (stack.action !== 'exec') return { action: stack.action, service: stack.service, source };
   return {
     action: 'exec',
     source,
@@ -191,6 +193,50 @@ async function sendStack(
   progress?: (frame: unknown) => void,
 ) {
   return stackObservation.parse(await providerRequest(socketPath, input, signal, progress));
+}
+
+async function observeServices(
+  socket: string,
+  request: Extract<Parameters<Broker>[0], { services: string[] }>,
+  signal: AbortSignal,
+) {
+  const result = await sendStack(
+    socket,
+    { action: 'observe', kind: request.action, services: request.services },
+    signal,
+  );
+  return { status: result.status, stdout: result.output, stderr: result.diagnostic ?? '' };
+}
+
+/** Keep Compose control data on the trusted side of the activity endpoint. */
+export function serviceBroker(
+  task: ManagedStack | undefined,
+  lifetime: AbortSignal,
+): Broker | undefined {
+  const socket = task?.config.testStackSocket;
+  const cwd = task?.worktree;
+  if (!task || !socket || !cwd) return;
+  return async (request) => {
+    const signal = shellSignal(lifetime);
+    signal.throwIfAborted();
+    if ('services' in request) return observeServices(socket, request, signal);
+    const { action, service } = request;
+    const executable = request.action === 'exec' ? request.executable : action;
+    const args = request.action === 'exec' ? request.args : [];
+    const check = await runStackCheck(
+      task,
+      'service ' + action + ' ' + service,
+      { executable, args, cwd, stack: { action, service } },
+      task.artifact('compose.log'),
+      signal,
+    );
+    task.note({ check });
+    return {
+      status: check.status,
+      stdout: readFileSync(check.log, 'utf8'),
+      stderr: check.diagnostic ?? '',
+    };
+  };
 }
 
 /** Provide lifecycle clients bound to the Host receipt. No client can select a socket or service. */

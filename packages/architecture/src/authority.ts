@@ -107,6 +107,7 @@ function hostMapping(catalog: Catalog, entry: Mapping) {
     shell.include?.length ||
     shell.optionalChecks?.length ||
     shell.restartService ||
+    entry.service?.length ||
     data.resources.length
   )
     throw new Error('Host activity cannot grant model tools');
@@ -213,13 +214,17 @@ function resolve(
     if (!Object.hasOwn(standards, name)) throw new Error('Unknown standard: ' + name);
   const mapping = entry.executor ? hostMapping(project.capabilities, entry) : entry;
   const grants = resolveParsed(project.capabilities, mapping, owner, !documents && !entry.executor);
-  if (readOnly && (entry.executor || !readOnlyShell(grants.shell)))
+  if (
+    (documents && grants.services) ||
+    (readOnly && (entry.executor || grants.services || !readOnlyShell(grants.shell)))
+  )
     throw new Error('Requested and Reflection activities require read-only access');
   return freeze({ entry, grants });
 }
 
 /** Bind assessment restrictions to the exact project actor, independently of role labels. */
-function validateAssessment({ shell }: ReturnType<typeof resolveParsed>) {
+function validateAssessment({ shell, services }: ReturnType<typeof resolveParsed>) {
+  if (services) throw Error('Assessment cannot control development services');
   const clients = new Set(Object.values(workflowNames).map((name) => name.split(' ')[0]));
   clients.add('arc-stack');
   const permitted = [workflowNames.question, workflowNames.research];

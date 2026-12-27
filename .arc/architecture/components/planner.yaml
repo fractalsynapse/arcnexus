@@ -88,6 +88,7 @@ activities:
       Exercise both modes, retained answers, repeated requests, changed proposals,
       independent rejection and an unchanged inventory. Verify links and original human
       wording.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -113,6 +114,7 @@ activities:
       Keep objective and goal identity stable through checked edits and recovery. Reuse
       resolved research bindings. Preserve no-change evidence and route each change through
       its applicable gate.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

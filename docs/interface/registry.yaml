@@ -785,7 +785,7 @@ contracts:
     file: packages/execution/contract.md
     owner: execution
     stage: locked
-    digest: 69531678b006b6cdc554ff5675ffd9e416c586414a7df223cd49dd9d4796a484
+    digest: c27f2fa5b16c7160d3903101c0c6683f827f251ddf2196f272de0c205d797344
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
@@ -805,6 +805,11 @@ contracts:
       Issue #788, original amendment 19bdfcab. Requires exact human approval and
       delegation to Codex for application on 788-staging-retry-recovery.
     history:
+      - stage: locked
+        digest: 69531678b006b6cdc554ff5675ffd9e416c586414a7df223cd49dd9d4796a484
+        file: packages/execution/contract.md
+        revision: 8491bd61f1ba15556047ff632f2c659f244d5945
+        note: "Issue 861 local exploration under PRJ-18. Add the scoped Service endpoint and retain the same grant and observation boundary."
       - stage: locked
         digest: 5fc2554db938601a4a0c78c6ed1693f840aa8685ba6cce667e331cfef0a4ab94
         file: packages/execution/contract.md
@@ -1949,3 +1954,11 @@ contracts:
         file: packages/database/contract.md
         revision: e732f31704d16afb90af36f610007da07ce449c8
         note: "Issue 861 local exploration under PRJ-18. Domain migration contributions and historical ledger integrity."
+  - id: arcnexus/service
+    type: library
+    file: packages/service/contract.md
+    owner: service
+    stage: proposed
+    dependsOn: []
+    digest: 2366dfcc20d4307fbe1cefdf062cffa0026138ce1fd3918cd580c38530fa70c9
+    scenarios: 3

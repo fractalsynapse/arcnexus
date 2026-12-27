@@ -72,6 +72,7 @@ activities:
     instructions: |-
       List and invoke tools through a real client. Verify unsupported fields, cross-project
       access, cursor continuation and parity with the public service.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
@@ -96,6 +97,7 @@ activities:
     instructions: |-
       Generate inputs from shared definitions. Adapt tool calls, errors and structured
       results without inventing task transitions or exposing worker-only operations.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]

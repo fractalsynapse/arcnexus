@@ -69,6 +69,7 @@ activities:
     instructions: Compare confined results with native Bash and exercise refused effects.
     profile: gpt-sol
     conversation: engineering
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, testing, escalation]
@@ -90,6 +91,7 @@ activities:
     instructions: Keep runtime enforcement with Execution and validate every command in a composition.
     profile: gpt-sol
     conversation: engineering
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, testing, escalation]

@@ -209,7 +209,7 @@ async function inspect(model: Client, { selection }: Fixture) {
   const worktree = selection.authority.source.root;
   assert.deepEqual(
     (await model.listTools()).tools.map((tool) => tool.name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
   const sql = await model.callTool({
     name: 'data',

@@ -85,6 +85,7 @@ activities:
       Exercise repeated and late supplier requests, replacement checkpoints, original caller
       resumption and strategy-only planning. Reject duplicate milestones and selection of
       private activities.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -113,6 +114,7 @@ activities:
       Resolve eligible owners through Team. Link accepted supplier evidence or insert
       missing public work before its dependent. Preserve stable identities and revalidate
       changed inputs against the plan state that governed each request.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

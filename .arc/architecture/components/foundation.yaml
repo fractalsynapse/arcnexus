@@ -84,6 +84,7 @@ activities:
     instructions: |-
       Exercise the compiled tool with matching and nonmatching owners, tags, invalid
       metadata and failing processes. Inspect files before and after the operation.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -111,6 +112,7 @@ activities:
     instructions: |-
       Reuse the canonical inventory and path resolution. Preserve exact diagnostic, exit
       status and selection. Keep shared primitives independent of consumer policy.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

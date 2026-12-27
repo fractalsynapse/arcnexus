@@ -100,6 +100,7 @@ activities:
     instructions: |-
       Exercise missing, unrelated, stale and invented citations, partially covered criteria
       and attempts to write. Confirm precise rejection and valid correction.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -127,6 +128,7 @@ activities:
     instructions: |-
       Resolve the independent actor through Agent. Bind each verdict and lesson to actual
       observations and original criteria. Preserve the assessment through field repair.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

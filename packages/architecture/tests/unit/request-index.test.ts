@@ -100,7 +100,7 @@ test('a custom requested activity gets the existing typed report and a sequence 
   assert.match(JSON.stringify(options.outputSchema), /local.*findings.*empty array/i);
   assert.deepEqual(
     options.tools.map(({ name }) => name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
 });
 
@@ -177,7 +177,7 @@ test('continued requests retain only applicable sources and carry exact task cha
   assert.ok(!JSON.stringify(next).includes('taskChanges'));
   const current = JSON.parse(delta.split('\n')[1]!);
   assert.equal(current.activity, 'work');
-  assert.deepEqual(current.currentCapabilities, ['shell', 'data']);
+  assert.deepEqual(current.currentCapabilities, ['shell', 'data', 'service']);
   assert.deepEqual(current.newOrChangedCapabilities, {});
   assert.deepEqual(current.taskChanges, [
     { path: ['assignment', 'removed'], remove: true },

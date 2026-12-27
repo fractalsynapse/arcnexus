@@ -83,6 +83,7 @@ activities:
       Move the base before publication and lose the response after a successful merge.
       Require fresh affected checks on changed inputs. Exercise pending and failed checks
       after landing and retry only outstanding records.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -111,6 +112,7 @@ activities:
       Bind independent verdict and required checks to the actual candidate. Reconcile the
       ref and provider identity before retrying. Return a confirmed post-landing failure
       with the original task, landing, failed check and evidence to Workflow.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

@@ -3,6 +3,7 @@ import { executionRelations } from '../../data/src/index.js';
 import { Context } from 'cordis';
 import type { Agent } from '../../agent/src/index.js';
 import { shellPlugin } from '../../shell/src/index.js';
+import { servicePlugin } from '../../service/src/index.js';
 import { dataPlugin, type DataScope } from '../../data/src/index.js';
 import { claimedProjectTools, type TaskActivation } from './project-tools.js';
 import type { HostTask } from './index.js';
@@ -12,6 +13,7 @@ import { guestWorkspace } from './check-sandbox.js';
 export async function projectParsers(resources: readonly string[], expected: DataScope) {
   const plugins = new Context();
   await plugins.use(shellPlugin);
+  await plugins.use(servicePlugin);
   await plugins.use(
     dataPlugin(
       ({ scope, resource, operation }) =>
@@ -25,7 +27,7 @@ export async function projectParsers(resources: readonly string[], expected: Dat
   return plugins;
 }
 
-/** Bind a foreground receipt to a fresh pair of tools for one authenticated turn. */
+/** Bind a foreground receipt to fresh project tools for one authenticated turn. */
 export function foregroundTools(
   task: HostTask,
   agent: Agent,

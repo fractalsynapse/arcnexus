@@ -77,6 +77,7 @@ activities:
     instructions: |-
       Exercise root and nested paths, sibling prefixes, unmanaged files, collisions, empty
       sequences and retained catalog revisions.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -104,6 +105,7 @@ activities:
     instructions: |-
       Use the canonical catalog for discovery and lookup. Preserve order and return explicit
       ambiguity without picking a convenient owner.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

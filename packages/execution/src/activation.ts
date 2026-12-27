@@ -1,5 +1,5 @@
 import { taskIdentity } from './investigation.js';
-import { taskCommands } from './task-commands.js';
+import { commandStack, taskCommands } from './task-commands.js';
 import { approvedGuide } from './architecture-edits.js';
 import { collaborationResumeContext } from './task-records.js';
 
@@ -217,6 +217,7 @@ async function taskEndpoint(
     view,
     {
       prepare,
+      stack: task.worktree && !documents ? commandStack(task, task.worktree) : undefined,
       task: input,
       signal,
       worktree: input.worktree!,

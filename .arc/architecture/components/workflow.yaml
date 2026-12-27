@@ -87,6 +87,7 @@ activities:
       Exercise late supplier insertion, historical plan replay, retry after checkpoint,
       unanswered gates, interrupted Reflection, stale staging and failed required landing
       checks. Keep the original receipt and verify completed work survives.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -117,6 +118,7 @@ activities:
       changes. Route local repair within the milestone and confirmed staging failures
       through Direction on the originating task. Keep production incidents open until
       Release confirms recovery.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

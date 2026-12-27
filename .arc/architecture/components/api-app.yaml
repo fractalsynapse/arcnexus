@@ -73,6 +73,7 @@ activities:
     instructions: |-
       Exercise the real router with distinct projects. Compare owner results and failures,
       resume a stream at its cursor and detach a reader while execution continues.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, stack, escalation]
@@ -99,6 +100,7 @@ activities:
     instructions: |-
       Decode once, invoke the bound operation and map the typed result. Dispose
       subscriptions on cancellation. Leave task cancellation to the explicit operation.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, stack, escalation]

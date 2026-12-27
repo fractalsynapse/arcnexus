@@ -44,12 +44,15 @@ the worker itself, and candidate files cannot grant runtime or write authority.
 
 Use the architecture-model request builder for both inspection and Codex activation.
 The captured activity selects the harness and grants. Local MCP exposes only
-`shell` and `data` to agents. Use exactly the same tools through the managed
+`shell`, `data` and `service` to agents. Use exactly the same tools through the managed
 relay. Bind grants to each authenticated activation and rebind on every turn.
 The operator gateway remains separate. Direct harness shell access stays disabled.
 Only the trusted composition supplies parser adapters. Discovery takes only
 `action: index`. Parser calls take only the action identifier and a nonblank
-`exec` string. Shell starts with `bash` and Data with `sql`. Retain complete
+`exec` string. Shell starts with `bash`, Data with `sql` and Service with `docker`.
+The [Service broker](../service/contract.md) receives only scoped verbs
+and exact diagnostic vectors. The agent cannot supply the project identity,
+manifest, credentials, working directory or daemon endpoint. Retain complete
 results or readable evidence references, original diagnostics and distinct
 refused, failed, interrupted and successful outcomes.
 
@@ -222,7 +225,7 @@ commit and its message before advancing the existing branch or activity cursor.
 | EX-12 | `snapshot` distinguishes staged, unstaged and untracked changes, and reverting a working file does not hide a staged edit. |
 | EX-13 | Two sequential owners contribute authorized edits to the same worktree and one candidate retains both attributions. |
 | EX-14 | An attempted edit across owner scope or against stale content is refused before it changes the worktree. Prior successful files and refusal evidence survive, and the steward can correct the refused request without rewriting those files. |
-| EX-16 | Local and managed activations expose exactly shell and data. Refuse and record invalid fields, unsupported actions, unmet prerequisites and out-of-scope commands or queries before invocation. Rebinding cannot leak earlier grants. Only mediated Bash is available. Built-in web access follows provider policy. |
+| EX-16 | Local and managed activations expose exactly shell, data and service. Refuse and record invalid fields, unsupported actions, unmet prerequisites and out-of-scope commands or queries before invocation. Rebinding cannot leak earlier grants. Only mediated Bash is available. Built-in web access follows provider policy. |
 | EX-17 | Restart reads the retained position without a separate recovery service or host process. A completed checkpoint survives worktree cleanup. An identical checked edit request returns its retained receipt without repeating the write. |
 | EX-18 | Each activation records its resolved profile/model/settings. A profile change during a task requires an approved model adoption boundary and cannot be inferred from usage measurements or a model request. Historical activations retain their actual profile. |
 | EX-20 | Planning a step under one activity and attempting it after a later bucket has opened is refused, and the refusal names the open earlier items; reordering the same plan into canonical buckets runs unchanged. |

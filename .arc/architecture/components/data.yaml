@@ -81,6 +81,7 @@ activities:
     instructions: |-
       Exercise registration, invocation and disposal with distinct project scopes. Compare
       advertised schemas to actual validation and test invalid owner output.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
@@ -105,6 +106,7 @@ activities:
     instructions: |-
       Resolve the scoped registration before invoking its handler. Keep transport and owner
       persistence outside the shared registry.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]

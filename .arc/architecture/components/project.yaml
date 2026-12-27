@@ -81,6 +81,7 @@ activities:
     instructions: |-
       Walk the affected decision from a fresh checkout to its linked contract and actual
       command. Check misleading success claims and broken references.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -105,6 +106,7 @@ activities:
     instructions: |-
       Reconcile conflicting project direction at its source. Preserve the distinction
       between bootstrap repairs, isolated demonstrations and qualified self-development.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

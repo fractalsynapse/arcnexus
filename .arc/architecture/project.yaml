@@ -143,6 +143,9 @@ capabilities:
       services:
         - tests
         - postgres
+      diagnostics:
+        tests: [node --version, npm --version]
+        postgres: [pg_isready -U arcnexus, postgres --version]
   groups:
     analysis:
       commands: [node, arc-compare, arc-survey]

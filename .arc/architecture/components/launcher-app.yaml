@@ -74,6 +74,7 @@ activities:
       Use the real provider where behavior depends on containers. Exercise dependency and
       Dockerfile changes, service restart, predecessor identity, two isolated stacks, worker
       loss and cleanup before reuse.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
@@ -99,6 +100,7 @@ activities:
       Resolve local resources from the admitted plan. Reconcile existing effects before
       launch. Supply verified immutable predecessor inputs, rebuild affected services and
       retain the same receipt through recovery.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]

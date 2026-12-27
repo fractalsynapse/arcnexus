@@ -76,6 +76,7 @@ activities:
     instructions: |-
       Exercise rendered controls with pointer and keyboard. Check focus, disabled behavior,
       empty and error states, narrow layouts and multiple consumers.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
@@ -100,6 +101,7 @@ activities:
     instructions: |-
       Implement reusable behavior in the shared control. Keep caller decisions explicit,
       preserve focus and clean up listeners on disposal.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]

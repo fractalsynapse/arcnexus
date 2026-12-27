@@ -79,6 +79,7 @@ activities:
     instructions: |-
       Exercise nested paths, inherited bytes, missing references, changed source and an
       activation retained across adoption.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -106,6 +107,7 @@ activities:
     instructions: |-
       Resolve and validate scoped guidance through the public entry. Preserve original
       source attribution and apply newly approved content only at a trusted boundary.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

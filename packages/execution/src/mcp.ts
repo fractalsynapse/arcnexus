@@ -222,7 +222,7 @@ SCRIPT
     if (signal.aborted) throw new InterruptedProcess(signal.reason, { stdout: '', stderr: '' });
     const output = await this.invoke(binding.tool, validation.data);
     const response = { content: [{ type: 'text' as const, text: JSON.stringify(output) }] };
-    const failed = binding.tool.handler === 'shell' && hasFailedExit(output);
+    const failed = binding.tool.handler !== 'data' && hasFailedExit(output);
     const result = failed ? { ...response, isError: true } : response;
     return { failed, result };
   }

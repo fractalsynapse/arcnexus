@@ -4,6 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { dataPlugin } from '../../../../packages/data/src/index.js';
 import { shellPlugin } from '../../../../packages/shell/src/index.js';
+import { servicePlugin } from '../../../../packages/service/src/index.js';
 
 import { applicableCommand } from '../../../../packages/verification/src/index.js';
 import * as execution from '../../../../packages/execution/src/index.js';
@@ -97,6 +98,7 @@ test(
     const { run, events } = await stackShell(task, t);
     const up = await run('arc-stack up');
     assert.equal(up.status, 0, up.stderr);
+    await verifyServiceTool(run.client);
     const status = await run('arc-stack status');
     assert.match(status.stdout, /cache/);
     assert.notEqual((await run('arc-stack restart db')).status, 0);
@@ -122,6 +124,7 @@ function stackGrants(t: TestContext) {
   return nativeActivity(t, {
     commands,
     services: ['cache'],
+    diagnostics: { cache: ['redis-cli PING'] },
     optionalChecks: [{ command: 'redis-cli PING', service: 'cache' }],
     restartService: 'cache',
   });
@@ -155,6 +158,7 @@ async function stackShell(scenario: ComposeScenario, t: TestContext) {
   );
   const context = new Context();
   await context.use(shellPlugin);
+  await context.use(servicePlugin);
   await context.use(dataPlugin(() => true));
   const scope = { principal: 'worker', project: 'fixture' };
   const runtime = { workspace, signal: t.signal, scope, checks };
@@ -181,7 +185,35 @@ async function stackRunner(
     assert.equal(Boolean(reply.isError), result.status !== 0, JSON.stringify(reply.content));
     return result;
   };
-  return run;
+  return Object.assign(run, { client });
+}
+
+async function verifyServiceTool(client: Client) {
+  const command = async (exec: string) =>
+    client.callTool({ name: 'service', arguments: { action: 'docker', exec } });
+  for (const exec of [
+    'logs db',
+    'restart app',
+    'exec cache redis-cli FLUSHALL',
+    '--project-name other ps',
+  ])
+    assert.ok((await command(exec)).isError, exec);
+  for (const [exec, text] of Object.entries({
+    ps: 'cache',
+    'logs cache': 'cache',
+    'health cache': 'healthy',
+    'endpoint cache': 'cache',
+    'exec cache redis-cli PING': 'PONG',
+    'restart cache': 'cache',
+    'rebuild cache': 'cache',
+  })) {
+    const reply = await command(exec);
+    assert.ok(!reply.isError, JSON.stringify(reply.content));
+    assert.ok(
+      JSON.stringify(reply.content).includes(text),
+      exec + ' ' + JSON.stringify(reply.content),
+    );
+  }
 }
 
 async function verifyService(

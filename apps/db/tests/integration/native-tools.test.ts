@@ -8,6 +8,7 @@ import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 import { shellPlugin } from '../../../../packages/shell/src/index.js';
+import { servicePlugin } from '../../../../packages/service/src/index.js';
 import {
   nativeProjectTools,
   type CommandObservation,
@@ -29,6 +30,7 @@ const postgres = { skip: native.skip || !isolatedPostgresUrl };
 
 async function projectContext(context: Context, allowed = true) {
   await context.use(shellPlugin);
+  await context.use(servicePlugin);
   await context.use(dataPlugin(() => allowed));
   return context;
 }

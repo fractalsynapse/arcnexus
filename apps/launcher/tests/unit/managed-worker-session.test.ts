@@ -95,7 +95,7 @@ test('a native connection reaches only the ongoing activity tool socket', async 
   assert.equal(response.status, 200);
   assert.deepEqual(
     (await response.json()).result.tools.map((tool: { name: string }) => tool.name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
   assert.equal((await fetch(new URL('/another-tool', relay.url))).status, 404);
 });

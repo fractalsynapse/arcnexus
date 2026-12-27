@@ -79,6 +79,7 @@ activities:
       Exercise moving heads, changed bases, mismatched reviews, repeated requests and
       uncertain responses for each affected adapter. Verify actual refs and provider
       records.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -106,6 +107,7 @@ activities:
     instructions: |-
       Keep independent provider services behind public Cordis entries. Separate review and
       check observation from guarded merge dispatch. Reconcile before retrying.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

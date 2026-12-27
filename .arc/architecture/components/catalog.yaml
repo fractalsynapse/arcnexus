@@ -75,6 +75,7 @@ activities:
     instructions: |-
       Use separate operators and provider responses. Cover ambiguous names, missing
       verification, stale selection and absence of credential references from results.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
@@ -100,6 +101,7 @@ activities:
       Persist verified identity and operator association together. Route provider
       observations through the public adapter and avoid deriving authority from display
       names.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]

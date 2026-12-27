@@ -80,6 +80,7 @@ activities:
       Exercise the public SDK and affected gateway. For inspection, compare the emitted
       harness request and effective options with the inspected view, including explicit
       empties.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -107,6 +108,7 @@ activities:
     instructions: |-
       Resolve services through the Cordis composition. Preserve typed holds, answer scope,
       cancellation and evidence without reproducing the lifecycle in an adapter.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

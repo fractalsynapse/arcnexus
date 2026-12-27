@@ -6,6 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { dataPlugin } from '../../../data/src/index.js';
 import { shellPlugin } from '../../../shell/src/index.js';
+import { servicePlugin } from '../../../service/src/index.js';
 import { resolveCapabilities } from '../../../architecture/src/index.js';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -17,10 +18,16 @@ import { confinedBash, projectTools } from '../../src/index.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 
-async function fixture(bash: ParserAdapter = async (text) => text, commands = ['printf']) {
+async function plugins() {
   const context = new Context();
   await context.use(shellPlugin);
+  await context.use(servicePlugin);
   await context.use(dataPlugin(() => true));
+  return context;
+}
+
+async function fixture(bash: ParserAdapter = async (text) => text, commands = ['printf']) {
+  const context = await plugins();
   const grants = resolveCapabilities(
     {
       environments: { linux: { bash: 'approved', commands, scripts: [] } },
@@ -58,13 +65,13 @@ async function connect(t: TestContext, host: Awaited<ReturnType<typeof fixture>>
   return client;
 }
 
-test('EX-16 only shell and data reach the agent and every parser validates its own grant', async (t) => {
+test('EX-16 only shell, data and service reach the agent and every parser validates its own grant', async (t) => {
   const { host, events } = await fixture();
   const client = await connect(t, host);
   const { tools } = await client.listTools();
   assert.deepEqual(
     tools.map((tool) => tool.name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
   for (const tool of tools) {
     assert.deepEqual(Object.keys(tool.inputSchema.properties ?? {}), ['action', 'exec']);
@@ -79,21 +86,27 @@ test('EX-16 only shell and data reach the agent and every parser validates its o
   assert.ok((await call('data', 'sql', 'SELECT * FROM unrelated')).isError);
   assert.ok((await call('shell', 'bash', 'unavailable')).isError);
   assert.ok((await call('activity-call', 'bash', 'printf ok')).isError);
-  assert.equal(events.filter((event) => event === 'refused').length, 3);
+  assert.ok((await call('service', 'docker', 'ps')).isError);
+  assert.equal(events.filter((event) => event === 'refused').length, 4);
 });
 
 test('EX-16 discovery explains parser actions and corrects an unavailable action', async (t) => {
   const { host } = await fixture();
   const client = await connect(t, host);
   for (const { name, description } of (await client.listTools()).tools) {
-    const parser = name === 'shell' ? 'bash' : 'sql';
+    const parser = name === 'shell' ? 'bash' : name === 'data' ? 'sql' : 'docker';
     assert.ok(description && description.includes('action="index"'));
     assert.ok(description.includes('action="' + parser + '"'));
     assert.ok(description.includes('exec'));
     const result = await client.callTool({ name, arguments: { action: 'run', exec: 'x' } });
     assert.ok(result.isError);
     assert.deepEqual((result.content as unknown[]).slice(1), [
-      { type: 'text', text: 'Parser unavailable: run. Available actions: index, ' + parser },
+      {
+        type: 'text',
+        text:
+          'Parser unavailable: run. Available actions: index' +
+          (name === 'service' ? '' : ', ' + parser),
+      },
     ]);
   }
 });

@@ -85,7 +85,7 @@ test('approved architecture changes the next request in the same task while pres
   });
   assert.deepEqual(
     next.request.options.tools.map((tool) => tool.name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
   assert(serviceCheck(fixture.task));
   assert.match(next.request.input, /cat src\/service.txt/);

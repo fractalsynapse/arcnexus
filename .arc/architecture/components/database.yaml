@@ -115,6 +115,7 @@ activities:
       failure. Test the migration's distinct failure and compatibility obligations.
       Compare the supplier change against both admitted and refused cases in
       the consumer contract before returning it.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, testing, stack, escalation]
@@ -145,6 +146,7 @@ activities:
       through Direction. Use the native PostgreSQL check when you need to diagnose
       migration behavior during implementation. Retain the exact final-input
       observations from Host completion for review.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, testing, stack, escalation]

@@ -30,6 +30,12 @@ export const stackRequest = z.discriminatedUnion('action', [
     dependencies: z.string().regex(/^[a-f0-9]{64}$/),
   }),
   z.strictObject({ action: z.literal('up'), source: snapshot }),
+  z.strictObject({
+    action: z.literal('observe'),
+    kind: z.enum(['ps', 'health', 'endpoint', 'logs']),
+    services: z.array(stackServiceName).nonempty(),
+  }),
+  z.strictObject({ action: z.literal('rebuild'), source: snapshot, service: stackServiceName }),
   z.strictObject({ action: z.literal('restart'), source: snapshot, service: stackServiceName }),
   z.strictObject({
     action: z.literal('exec'),

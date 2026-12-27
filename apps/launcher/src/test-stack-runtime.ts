@@ -103,6 +103,7 @@ export class TestStackRuntime {
       mkdirSync(this.directory, { mode: 0o700, recursive: true });
       return this.worker.run(input, signal, provider);
     }
+    if (input.action === 'observe') return this.observeServices(input, signal);
     if (input.action === 'down') return this.stop(signal);
     if (input.action === 'status' || input.action === 'logs')
       return this.inspect(input.action, signal);
@@ -161,6 +162,8 @@ export class TestStackRuntime {
   ) {
     if (input.action === 'exec') return this.exec(input, prepared, signal, evidence, progress);
     if (input.action === 'up') return { status: 0, output: '' };
+    if (input.action === 'rebuild')
+      return this.compose([...up, '--force-recreate', '--no-deps', '--', input.service], signal);
     const restart = await this.compose(['restart', '--no-deps', '--', input.service], signal);
     if (restart.status !== 0) return stackUnavailable('Compose restart failed', restart.output);
     const wait = await this.compose(up, signal);
@@ -183,6 +186,33 @@ export class TestStackRuntime {
     const buildOutput = await this.builder?.close(signal);
     rmSync(this.directory, { recursive: true, force: true });
     return { ...result, output: result.output + networkOutput + (buildOutput ?? '') };
+  }
+
+  /** Restrict observations to explicitly granted names within the already bound project. */
+  private async observeServices(
+    input: Extract<StackRequest, { action: 'observe' }>,
+    signal: AbortSignal,
+  ) {
+    if (!existsSync(this.manifest)) throw Error('Development services are not running');
+    const { services } = JSON.parse(readFileSync(this.manifest, 'utf8'));
+    for (const name of input.services)
+      if (!Object.hasOwn(services, name)) throw Error('Unknown development service: ' + name);
+    const args =
+      input.kind === 'logs' ? ['logs', '--no-color'] : ['ps', '--all', '--format', 'json'];
+    const result = await this.compose([...args, '--', ...input.services], signal);
+    if (result.status !== 0 || input.kind === 'logs' || input.kind === 'ps') return result;
+    const rows = result.output
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+    const entries = rows.map(({ Service, Health, State, Publishers }) => {
+      if (!input.services.includes(Service)) throw Error('Unbound service response');
+      return input.kind === 'health'
+        ? { service: Service, state: State, health: Health || null }
+        : { service: Service, host: Service, ports: Publishers ?? [] };
+    });
+    return { ...result, output: JSON.stringify(entries) };
   }
 
   /** Reuse current runtime state for observations without implicit starts or refreshes. */

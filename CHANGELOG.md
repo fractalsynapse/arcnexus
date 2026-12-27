@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Expose scoped development service discovery, status, diagnostics, logs,
+  restart and rebuild through the Service MCP tool. The Launcher retains
+  the Compose manifest, Docker access and project selection (#861).
+
 - Read or change the project agent limit in Project settings, over the API or
   with `arcnexus platform concurrency` (#861).
 

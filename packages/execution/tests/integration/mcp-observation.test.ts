@@ -63,7 +63,7 @@ test('a continuing conversation advertises only the two parsers and refuses old 
   const { tools } = await scenario.client.listTools();
   assert.deepEqual(
     tools.map(({ name }) => name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
   for (const name of ['activity-call', 'activity-tools', 'checked-edit']) {
     const result = await scenario.client.callTool({

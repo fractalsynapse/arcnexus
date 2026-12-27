@@ -154,7 +154,7 @@ function retainCommand(
   context.note({ command, check, scope });
 }
 
-function commandStack(context: CheckContext, worktree: string) {
+export function commandStack(context: CheckContext, worktree: string) {
   return {
     worktree,
     config: context.config,

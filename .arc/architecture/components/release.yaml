@@ -87,6 +87,7 @@ activities:
     instructions: |-
       Exercise workflows and release metadata against accepted, stale, failed and uncertain
       provider states. Verify maintainer-only effects without publishing.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -115,6 +116,7 @@ activities:
       Keep release records and required check selection bound to the verified commit. Route
       admitted incidents through Workflow and preserve the separate corrective release
       decision.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

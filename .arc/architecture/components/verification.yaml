@@ -81,6 +81,7 @@ activities:
     instructions: |-
       Exercise omitted or disabled required checks, changed digests, stale verdicts,
       incomplete criteria, provider interruption and correct reuse on identical inputs.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
@@ -109,6 +110,7 @@ activities:
       Resolve the captured checklist through public operations. Retain actual exits and
       applicability, then validate the independent result against the same candidate and
       acceptance.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]

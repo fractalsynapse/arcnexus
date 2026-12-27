@@ -117,7 +117,7 @@ async function prepareWorker(
   const { workspace, marker } = fixtureWorkspace(parent, id);
   const { lease, relay } = await registerEnvironment(context, bridge, image, id, workspace);
   const { entered, release, url } = await prepareWorkerTools(context, id, lease.tools);
-  const port = assertToolConnection(account.connection, relay, ['data', 'shell']);
+  const port = assertToolConnection(account.connection, relay, projectNames);
   return () => {
     const controller = new AbortController();
     const reply = new AppServerHarness(port, lease.environment).activate({
@@ -236,6 +236,7 @@ function qualificationPrompt(model: string, input: string): AgentInspection {
   };
 }
 
+const projectNames = projectToolBindings.map((tool) => tool.name).sort();
 function assertToolConnection(
   server: AppServerPort,
   relay: AppServerPort,
@@ -314,7 +315,7 @@ async function projectTurn(
   mkdirSync(workspace);
   const { lease, relay } = await registerEnvironment(t, bridge, image, id, workspace);
   const threads = new Set<unknown>();
-  const port = assertToolConnection(account.connection, relay, ['data', 'shell'], threads);
+  const port = assertToolConnection(account.connection, relay, projectNames, threads);
   const harness = new AppServerHarness(port, lease.environment, lease.tools);
   const { service, directory, left, task } = await projectEndpoint(f);
   assert.equal(service.inspect(f.selection, task).request.options.model, model);
