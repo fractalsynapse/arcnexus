@@ -1771,7 +1771,7 @@ contracts:
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/delivery
-    digest: 621c645b0686fd010c6807405c3f6c8540775bfeb4ba464da0fded00c4797001
+    digest: b642a8497d7adbd17783cbd82c3448221c0341dfc162e782fb84f781a11a5473
     namedSequenceApprovalRecord: Exact issue 842 amendments and matching digests against 0d611843 approved by Adrian Webb in Codex chat on 2026-12-15.
     scenarios: 19
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
@@ -1787,6 +1787,11 @@ contracts:
       Exact human approval and named editor delegation must be recorded before
       applying the templated collaboration records amendment for issue #799.
     history:
+      - stage: proposed
+        digest: 621c645b0686fd010c6807405c3f6c8540775bfeb4ba464da0fded00c4797001
+        file: packages/workflow/contract.md
+        revision: a6f05c68cb22dda0fa66e3dc44a0d231b3937644
+        note: "Issue 861 local exploration under PRJ-18. Establish the task branch before Director and reconcile sequence and council verification timing."
       - stage: proposed
         digest: 7005c25e9888934831cb5b493d66c75629c4694765cc011e798df866485e7fd3
         file: packages/workflow/contract.md

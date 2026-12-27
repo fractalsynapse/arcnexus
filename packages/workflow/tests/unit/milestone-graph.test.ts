@@ -208,3 +208,22 @@ test('WFL-16 a rewind to an accepted owner cannot renew its elapsed lifetime', a
   assert(result.kind === 'failed' && result.reason.includes('deadline'), JSON.stringify(result));
   assert.equal(task.calls.length, count);
 });
+
+test('WFL-15 a directly admitted Run creates its task branch before Director strategy', async () => {
+  const { task } = observed();
+  const order: string[] = [];
+  task.direction.track = async () => {
+    order.push('acquire issue');
+    return '638';
+  };
+  task.execution.prepare = async (_session, issue) => {
+    order.push('branch ' + issue);
+  };
+  const plan = task.direction.plan;
+  task.direction.plan = async (...args) => {
+    order.push('director');
+    return plan(...args);
+  };
+  assert.equal((await task.run()).kind, 'merged');
+  assert.deepEqual(order, ['acquire issue', 'branch 638', 'director']);
+});

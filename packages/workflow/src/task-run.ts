@@ -148,11 +148,13 @@ export class TaskRun {
     const recorded = saved.findLast((event) => 'assessment' in event)?.assessment;
     if (recorded && this.input.planning !== 'exploration') return recorded;
     ({ plan: this.plan, guideReview: this.guideReview } = await initialPlan(this.context));
+    const workspace = () => this.publication.prepareWorkspace(this.input);
+    let repair = this.input.planning ? undefined : await workspace();
     if (!this.plan) {
       const planning = await this.startPlanning();
       if (planning) return planning;
     }
-    const repair = await this.publication.prepareWorkspace(this.input);
+    if (this.input.planning) repair = await workspace();
     const held = await this.restore();
     if (held || (!repair && this.plan!.milestones[this.completed])) return held;
     try {

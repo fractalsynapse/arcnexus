@@ -26,12 +26,13 @@ resources across independent nodes. It does not grant an agent slot or
 permission to share a writer.
 
 `run(input, observer, signal)` drives the canonical admitted task lifecycle.
-It invokes the Director initially, binds and records each accepted assignment's
-complete component sequence (default or selected named contribution), and executes it in order starting at its first
-activity. An activity with no changes returns an evidence-backed no-change
-outcome and still passes its required verification before advancement. A configured
-host milestone checkpoint follows the same position rules. The assembled acceptance checklist must pass before
-independent review, and a valid independent verdict is required before host
+For engineering, acquire the issue and task integration branch before
+activating the Director. Capture the strategy once. Dispatch ready milestones
+by stable identity. Each runs its own complete sequence in order, including
+evidence-backed no-change outcomes. Mandatory contribution checks follow
+self-review. Run assembled verification and independent council review in
+parallel. A complete passing checklist and unanimous council decision are
+required before Host
 integration. Execution enforces confinement, checkpoints and cancellation;
 Coordination retains state.
 
@@ -216,11 +217,11 @@ update is pending.
 | WFL-9 | Each refinement round assesses Plan and Architect and invokes Direction for every goal in the verified inventory in priority order. A restarted phase or approval pause resumes the same invocation without repeating completed outcomes. |
 | WFL-10 | Three consecutive live rounds assess every captured goal and show approved guide improvement, a useful staged implementation and later consumption of prior findings. Justified no change is valid. Operator state repair, bypassed checks or uncontrolled aborts break the streak; execution-path changes restart qualification. |
 | WFL-11 | An approved architecture update can advance the next activity in the same run after implementation availability and retained-work validation. No parallel lifecycle, candidate-side approval or historical evidence rewrite participates. |
-| WFL-12 | Required activity verification completes before progression. An ordinary failed candidate checklist returns to the earliest accountable activity or to Direction for a cross-owner or plan correction before independent review. Events and metrics stream throughout the canonical lifecycle. Later refinement assessments consume time, token and profile-cost findings without a separate scheduler or budget mechanism. |
+| WFL-12 | Formal sequence checks follow self-review. Route attributable failures to local repair and combine failed project checks with council findings for Direction. Stream the entire lifecycle and expose time, token and profile cost to refinement. |
 | WFL-13 | A pending Architect review resumes after restart. Revision feedback produces a freshly reviewable batch within the same execution. Approval of that batch continues to the next authorized stage without a separate application confirmation. |
 | WFL-14 | The Architect approval and committed application occur before Director activates for assignments. Each affected steward receives a separate exact human approval. Its approved file commit precedes dependent work. Decline at the initial Architect gate creates no delivery work or review record. |
-| WFL-15 | An approved multi-owner delivery retains one work record, branch, staging review record and Architect timeline across owner approvals, retries and restart. A later declined required batch holds integration and preserves earlier checkpoints. A failed required Architect check prevents independent review. |
+| WFL-15 | The issue and central integration branch precede the Director. Preserve one work record, staging review and Architect timeline through approvals, retries and restart. Declined batches or failed required checks block integration and preserve earlier checkpoints. |
 | WFL-16 | Independent hosted invocations retain separate graphs, work records, questions, checkpoints and staging reviews. Within a Run, ready independent nodes can overlap under separate ownership fences. Preserve completed nodes on revision and recover by identity. A project with milestone timing records the original submission and one deadline per dispatched node. Include setup, waits, repairs, Reflection, verification and integration. Charge final delivery to the last milestone. Abort all activity on the first expired deadline and retain that outcome across worker recovery. Activities within a node, dependent goals and standalone work remain sequential. |
-| WFL-17 | A failed landed staging check reaches Direction on the original invocation, and a production incident reaches Direction with release evidence. The Reviewer starts for each corrective candidate only after its required checks pass. |
+| WFL-17 | A failed landed staging check reaches Direction on the original invocation and a production incident reaches Direction with release evidence. Each correction receives applicable verification and independent council review together before integration. |
 | WFL-18 | Documentation activates first when declared first, even when existing guidance already covers the assignment. Its no-change evidence and mandatory checks precede Testing. A requested Research activation leaves the position intact. Rewind and restart use the retained sequence; a new corrective assignment starts at its first position. |
 | WFL-19 | A resumed steward reads the original acceptance, confirmed commits, decisions, failed and applicable passing checks, and next action from retained records. Replaying the same workflow event creates no duplicate progress comment. |
