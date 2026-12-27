@@ -133,17 +133,36 @@ export async function claimedProjectTools(
 type ExportRuntime = Pick<ClaimedRuntime, 'worktree' | 'checks' | 'stack' | 'signal' | 'prepare'>;
 type Snapshot = Pick<NativeRuntime, 'workspace' | 'signal' | 'checks' | 'stack'>;
 
-/** Probe candidate commands in the same disposable runtime without invoking their effects. */
-export async function probeCommands(
-  authority: ActivityAuthority,
+export type CommandProbe = (
   grants: Checklist,
-  runtime: ExportRuntime & Pick<NativeRuntime, 'services'>,
+  runtime: Omit<ExportRuntime, 'signal'> & Pick<NativeRuntime, 'services'>,
+) => Promise<void>;
+
+/** One disposable export per admission. Every probe still resolves its own services and checks. */
+export async function withCommandProbes(
+  authority: ActivityAuthority,
+  worktree: string,
+  signal: AbortSignal,
+  inspect: (probe: CommandProbe) => Promise<void>,
 ) {
-  await withSnapshot(authority, runtime, async (snapshot) => {
-    const services = withAnalyst(runtime.services, async () => {
-      throw new Error('Admission cannot execute SQL');
+  return withSnapshot(authority, { worktree, signal }, async ({ workspace }, source) => {
+    await inspect(async (grants, runtime) => {
+      signal.throwIfAborted();
+      if (runtime.worktree !== worktree) throw Error('Foreign probe workspace');
+      const prepared = { ...runtime, signal, ...(await runtime.prepare?.()) };
+      const services = withAnalyst(runtime.services, async () => {
+        throw new Error('Admission cannot execute SQL');
+      });
+      await admitBash(authority, grants, {
+        workspace,
+        signal,
+        services,
+        checks: snapshotChecks(prepared, source, authority),
+        stack: snapshotStack(prepared, source),
+      });
     });
-    await admitBash(authority, grants, { ...snapshot, services });
+    if (snapshotDigest(worktree) !== source) throw Error('Source changed during command admission');
+    return source;
   });
 }
 

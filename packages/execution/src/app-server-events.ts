@@ -64,12 +64,15 @@ export class AppServerEvents {
       )
         this.first = last;
       this.usage = total;
-      return { type: method, threadId: params.threadId, total, native };
+      return { type: method, threadId: params.threadId, total, usage: this.report(), native };
     }
     if (method === 'turn/completed') {
       const firstInference = this.first;
       this.first = undefined;
-      return { type: 'turn.completed', usage: this.report(), firstInference, native };
+      const usage = this.report();
+      this.previous = this.usage;
+      this.usage = undefined;
+      return { type: 'turn.completed', usage, firstInference, native };
     }
     return { type: method, native };
   }
@@ -97,8 +100,6 @@ export class AppServerEvents {
   private report() {
     const previous = this.previous,
       current = this.usage;
-    this.previous = current;
-    this.usage = undefined;
     if (!current || !previous) return;
     const delta = (key: keyof typeof current) => {
       const total = current[key],

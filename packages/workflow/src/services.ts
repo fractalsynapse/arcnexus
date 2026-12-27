@@ -175,6 +175,7 @@ export interface TaskSession {
         node: string;
         startedAt: number;
         evidence: string;
+        priorDeadline?: number;
         probe?: import('./milestone-timing.js').ProbeResolution;
       }
     | undefined

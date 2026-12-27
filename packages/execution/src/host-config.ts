@@ -21,7 +21,12 @@ import type { CodexHarness } from './codex-harness.js';
 import { git } from './git.js';
 
 export interface HostConfig {
-  localExploration?: { remote: string; directory: string; storage: string };
+  localExploration?: {
+    isolatedAttempt?: import('../../foundation/src/runtime-image.js').IsolatedAttempt;
+    remote: string;
+    directory: string;
+    storage: string;
+  };
   postgresql?: import('./postgresql.js').PostgreSQLBinding;
   capture: Capture;
   planning?: import('../../workflow/src/index.js').TaskInput['planning'];
@@ -103,7 +108,12 @@ function exploration(source: Capture['source'], storage: string) {
       : undefined;
   const localExploration =
     assigned?.localExploration === true
-      ? { remote: assigned.remote, directory: assigned.directory, storage: assigned.storage }
+      ? {
+          remote: assigned.remote,
+          directory: assigned.directory,
+          storage: assigned.storage,
+          ...(assigned.isolatedAttempt && { isolatedAttempt: assigned.isolatedAttempt }),
+        }
       : undefined;
   if (localExploration) assertLocalIsolation(localExploration, source, storage);
   return localExploration;

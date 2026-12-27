@@ -15,10 +15,18 @@ export function affectedConsumers(task: HostTask, node: Milestone, scope: Stewar
   const producer = capture.components[node.owner];
   if (!producer || producer.activityFlow.verification?.after !== scope.activity) return [];
   const owners = new Set(producer.dependencies?.validation ?? []);
-  // Revalidate a private supplier on the requester's actual final inputs.
-  for (const supplier of taskPlan(task)?.milestones ?? []) {
-    if (supplier.checkpointFrom === node.id && node.dependsOn?.includes(supplier.id))
-      owners.add(supplier.owner);
+  // A client built against an earlier boundary of this owner must also accept the implementation.
+  const nodes = taskPlan(task)?.milestones ?? [];
+  const boundary = new Set(
+    nodes.filter((m) => m.owner === node.owner && m.id !== node.id).map((m) => m.id),
+  );
+  for (const dependency of nodes) {
+    if (dependency.owner === node.owner || !node.dependsOn?.includes(dependency.id)) continue;
+    if (
+      dependency.checkpointFrom === node.id ||
+      dependency.dependsOn?.some((id) => boundary.has(id))
+    )
+      owners.add(dependency.owner);
   }
   return [...owners].map((owner) => {
     const contract = capture.components[owner]?.activityFlow.verification;

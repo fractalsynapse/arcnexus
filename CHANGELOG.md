@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Share one source export across admission checks. Recheck linked consumers
+  against their producer, retain interrupted token usage and bind a fresh
+  isolated trial to the verified expired checkpoint (#861).
+
 - Keep optional milestone investigations separate from formal checks, including
   after worker recovery. Retain diagnostics and predictions for review while
   requiring independent baseline replay and candidate verification.

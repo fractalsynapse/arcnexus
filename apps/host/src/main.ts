@@ -29,6 +29,7 @@ import { hostedPrivateCheck } from './private-check.js';
 import {
   hostedReady,
   runtimeImageSchema,
+  isolatedAttemptSchema,
   imageDigest,
 } from '../../../packages/foundation/src/runtime-image.js';
 import { teamPlugin } from '../../../packages/team/src/index.js';
@@ -43,6 +44,7 @@ const assignmentSchema = z.strictObject({
   remote: z.string().refine((value) => canonicalProjectRemote(value) === value),
   directory: path,
   localExploration: z.literal(true).optional(),
+  isolatedAttempt: isolatedAttemptSchema.optional(),
   storage: path,
   runtime: runtimeImageSchema,
   postgresqlImage: imageDigest.optional(),

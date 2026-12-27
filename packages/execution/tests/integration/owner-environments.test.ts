@@ -65,10 +65,12 @@ test(
     recordPlan(task);
     await host.prepare(task, '10', t.signal);
     const records = task.observations<{
-      commandAvailability?: unknown;
+      commandAvailability?: { source: string };
       baselineCommand?: unknown;
     }>();
-    assert(records.some((entry) => entry.commandAvailability));
+    const report = records.find((entry) => entry.commandAvailability)?.commandAvailability;
+    assert(report);
+    assert.match(report.source, /^[0-9a-f]{64}$/);
     assert(!records.some((entry) => entry.baselineCommand));
     await assert.rejects(
       execution.verifyOwnerEnvironments(task, ['owner'], t.signal),

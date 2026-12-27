@@ -103,3 +103,25 @@ test('WFL-16 only a verified trial disposition retires the stopped escalation, w
   assert.equal(pending(trial).length, 1);
   assert.equal(pending({ ...trial, probe }).length, 0);
 });
+
+test('WFL-16 an independent trial matches one exact expiry and does not renew on worker loss', async (t) => {
+  const { session, events } = stopped();
+  t.mock.timers.enable({ apis: ['Date'], now: policy.hardMinutes * 60_000 + 1 });
+  await new MilestoneTimers(session, policy, 0, t.signal).guard(() => assert.fail());
+  t.mock.timers.tick(1);
+  const trial = {
+    node: 'printing',
+    evidence: 'approved-expiry',
+    startedAt: Date.now(),
+    priorDeadline: 1800001,
+  };
+  const open = (value = trial) => new MilestoneTimers(session, policy, 0, t.signal, value);
+  assert.throws(() => open({ ...trial, priorDeadline: 1 }));
+  open();
+  const resumed = open({ ...trial, startedAt: trial.startedAt + 1 });
+  assert.equal(resumed.accept('printing', false).deadline, trial.startedAt + 1800000);
+  assert.equal(
+    events.filter((e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'expired').length,
+    1,
+  );
+});

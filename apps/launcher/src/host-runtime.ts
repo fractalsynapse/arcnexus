@@ -72,6 +72,7 @@ function writeAssignment(config: HostAssignment) {
 function assignmentBody(config: HostAssignment, runtime: { image: string; base: string }) {
   return {
     localExploration: config.localExploration,
+    isolatedAttempt: config.isolatedAttempt,
     remote: config.remote,
     revision: config.revision,
     directory: checkout,

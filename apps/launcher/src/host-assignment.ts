@@ -5,7 +5,10 @@ import {
   canonicalProjectRemote,
   stagingPublisherPath,
 } from '../../../packages/collaboration/src/index.js';
-import { imageDigest } from '../../../packages/foundation/src/runtime-image.js';
+import {
+  isolatedAttemptSchema,
+  imageDigest,
+} from '../../../packages/foundation/src/runtime-image.js';
 import { testStackConfig } from './test-stack-compose.js';
 
 const local = z
@@ -85,7 +88,14 @@ export const hostAssignmentSchema = host
     request: z.uuid(),
     parallel: z.boolean().optional(),
     stagingRecovery: z.literal(true).optional(),
+    isolatedAttempt: isolatedAttemptSchema.optional(),
   })
+  .refine(
+    (c) =>
+      !c.isolatedAttempt ||
+      (c.localExploration && c.request === c.isolatedAttempt.receipt && !c.stagingRecovery),
+    'Trial requires an isolated receipt',
+  )
   .refine(
     (config) =>
       !config.localExploration ||

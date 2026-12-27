@@ -20,7 +20,7 @@ import {
   applyArchitecture,
 } from './architecture-edits.js';
 import { validateAssignmentImplementation } from './guided-work.js';
-import { probeCommands } from './project-tools.js';
+import { withCommandProbes, type CommandProbe } from './project-tools.js';
 import { candidateContext } from './run-check.js';
 import { taskCommands } from './task-commands.js';
 import { probeTestStack } from './test-stack.js';
@@ -164,12 +164,16 @@ function pending(task: HostTask, id: string, head: string, error: unknown, requi
 /** Check executable availability in the actual confined environment; full behavioral acceptance remains mandatory. */
 export async function validateAvailability(task: HostTask, capture: Capture, signal: AbortSignal) {
   const bindings: RunnerBinding[] = [];
-  const probe = availabilityProbe(task, capture, signal, bindings);
-  await probeActivities(task, capture, signal, probe);
-  for (const stage of ['acceptance', 'guide', 'amendment', 'staging', 'production'] as const)
-    if (capture.project.checks[stage]) await probe(capture.inspectChecks(stage));
+  if (!task.worktree) throw Error('Missing admission workspace');
+  const source = await withCommandProbes(capture, task.worktree, signal, async (admit) => {
+    const probe = availabilityProbe(task, capture, signal, bindings, admit);
+    await probeActivities(task, capture, signal, probe);
+    for (const stage of ['acceptance', 'guide', 'amendment', 'staging', 'production'] as const)
+      if (capture.project.checks[stage]) await probe(capture.inspectChecks(stage));
+  });
   task.note({
     commandAvailability: {
+      source,
       revision: capture.source.revision,
       runtime: task.config.runtime,
       execution: task.taskID,
@@ -185,10 +189,11 @@ function availabilityProbe(
   capture: Capture,
   signal: AbortSignal,
   bindings: RunnerBinding[],
+  admit: CommandProbe,
 ) {
   const seen = new Set<string>();
-  const probes = availabilityCache(task, capture);
-  const context = candidateContext(task, capture);
+  const probes = availabilityCache(task, capture),
+    context = candidateContext(task, capture);
   return async function probe(
     grants: ReturnType<Capture['inspectChecks']>,
     services?: ReturnType<ActivationTools['commands']>,
@@ -196,18 +201,17 @@ function availabilityProbe(
   ) {
     const key = JSON.stringify([grants, grants.shell.supervisedChecks && position]);
     if (seen.has(key)) return;
+    seen.add(key);
     await verifyProviders(task, grants.shell, signal);
     const runtime = await taskCommands(task, context, grants, signal, undefined, position);
-    await probeCommands(capture, grants, {
+    await admit(grants, {
       ...runtime,
       checks: runtime.checks && { ...runtime.checks, ...probes },
       worktree: context.worktree!,
-      signal,
       services,
     });
     for (const [command, binding] of runtime.checks?.supervision ?? [])
       bindings.push({ ...binding, command });
-    seen.add(key);
   };
 }
 

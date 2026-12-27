@@ -1,3 +1,4 @@
+import { authorizedTrial } from './isolated-attempt.js';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { Architecture } from '../../architecture/src/index.js';
@@ -229,6 +230,8 @@ function stoppedInvestigation(
 /** A separate timed experiment requires an operator answer on an isolated, stopped receipt. */
 export async function isolatedTrial(task: HostTask, signal: AbortSignal) {
   if (!task.config.localExploration || task.parent) return;
+  if (task.config.localExploration.isolatedAttempt)
+    return authorizedTrial(task, task.config.localExploration.isolatedAttempt);
   const decision = await operatorDisposition(task, signal, true);
   if (!decision?.trialStartedAt) return;
   const { trialStartedAt: startedAt, evidence, activation } = decision;

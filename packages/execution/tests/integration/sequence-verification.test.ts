@@ -121,3 +121,22 @@ for (const failed of [true, false])
       assert.deepEqual(trace, [...steps, 'npm test -- ledger', 'npm test -- other']);
     },
   );
+
+test('ARC-25 a linked consumer of an earlier contract is verified on the real producer tree', async (t) => {
+  const { task, trace } = scripted(t, (id) => Number(id === 'npm test -- other'));
+  const capture = consumerCapture(task.worktree!);
+  const ledger = { ...capture.components.ledger!, dependencies: { validation: [] } };
+  task.capture = { ...capture, components: { ...capture.components, ledger } };
+  const contract = { ...milestone, owner: 'ledger', id: 'describe', contribution: 'amendment' };
+  const client = { ...milestone, owner: 'other', id: 'reader', dependsOn: [contract.id] };
+  const node = { ...milestone, owner: 'ledger', dependsOn: [client.id] };
+  task.note({
+    plan: {
+      focus: { purpose: 'Show totals', objectives: ['Publish'], constraints: [] },
+      milestones: [contract, client, node],
+    },
+  });
+  const result = await steward(new Agent(new Architecture()), task, node, 'review', t.signal);
+  assert.equal(result.kind, 'repair');
+  assert.deepEqual(trace, ['review', 'npm test -- ledger', 'npm test -- other']);
+});

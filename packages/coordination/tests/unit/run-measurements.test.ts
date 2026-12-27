@@ -281,3 +281,42 @@ test('restored journal charges old cumulative restarts and new turn increments e
   turn('d', 1, 300, true);
   assert.equal(scenario.projection.snapshot().usage.input_tokens.reported, 490);
 });
+
+test('CO-25 interruption recovers only the uncharged increment of the correct thread', () => {
+  const scenario = new MeasurementScenario();
+  sample(scenario, 'a', 'one', 200, 50);
+  sample(scenario, 'b', 'two', 800, 10);
+  sample(scenario, 'c', 'one', 220);
+  sample(scenario, 'd', 'one', 235, 15);
+  const { usage } = scenario.projection.snapshot();
+  assert.equal(usage.input_tokens.reported, 95);
+  assert.equal(usage.cached_input_tokens.reported, 20);
+  assert.equal(usage.output_tokens.reported, 20);
+  assert.equal(usage.reasoning_output_tokens.reported, 20);
+});
+
+function sample(
+  scenario: MeasurementScenario,
+  activation: string,
+  threadId: string,
+  total: number,
+  completed?: number,
+) {
+  scenario.feed({ nativeStarted: { activation, model: 'luna' } }, 0);
+  const send = (event: object) => scenario.feed({ nativeEvent: { activation, event } }, 1);
+  send({ type: 'thread.model', threadId, model: 'luna', ordinal: 1 });
+  for (const n of [total - 1, total])
+    send({
+      type: 'thread/tokenUsage/updated',
+      threadId,
+      total: {
+        inputTokens: n,
+        cachedInputTokens: n - 2,
+        outputTokens: n,
+        reasoningOutputTokens: n - 2,
+      },
+    });
+  if (completed !== undefined)
+    send({ type: 'turn.completed', usageBasis: 'turn', usage: { input_tokens: completed } });
+  scenario.feed({ nativeFinished: { activation, durationMs: 1 } }, 2);
+}

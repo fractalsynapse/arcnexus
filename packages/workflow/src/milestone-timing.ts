@@ -10,6 +10,7 @@ export interface ProbeResolution {
 }
 
 export interface MilestoneTiming {
+  priorDeadline?: number;
   probe?: ProbeResolution;
   evidence?: string;
   phase:
@@ -99,7 +100,7 @@ export class MilestoneTimers {
     const { node, evidence, startedAt } = trial;
     const clock = this.running.get(node);
     if (
-      this.expired ||
+      !this.matchesExpiry(node, trial.priorDeadline, startedAt) ||
       !clock ||
       this.running.size !== 1 ||
       !evidence ||
@@ -113,9 +114,35 @@ export class MilestoneTimers {
       at: startedAt,
       node,
       evidence,
+      ...(trial.priorDeadline !== undefined && { priorDeadline: trial.priorDeadline }),
       probe: trial.probe,
       ...this.start(startedAt),
     });
+  }
+
+  /** A failed trial can only be followed by a distinct authorization for its exact expiry. */
+  private matchesExpiry(node: string, prior: number | undefined, start: number) {
+    if (!this.expired) return prior === undefined;
+    return (
+      prior !== undefined &&
+      this.expired.node === node &&
+      this.expired.deadline === prior &&
+      start > this.expired.at
+    );
+  }
+
+  /** Keep historical expirations intact except at an exact independent trial boundary. */
+  private restoreTrial({ node, evidence, at, startedAt, priorDeadline }: MilestoneTiming) {
+    if (
+      !node ||
+      !evidence ||
+      !this.running.has(node) ||
+      at !== startedAt ||
+      !this.matchesExpiry(node, priorDeadline, at)
+    )
+      throw Error('Unbound trial');
+    this.expired = undefined;
+    this.dispatched.delete(node);
   }
 
   /** Rebuild admission timestamps for one durably recorded clock. */
@@ -123,11 +150,7 @@ export class MilestoneTimers {
     const { phase, node, at, startedAt, deadline, target } = event;
     if (!Number.isSafeInteger(at)) throw Error('Invalid milestone timestamp');
     if (phase === 'ready' && node) this.ready.set(node, at);
-    if (phase === 'trial') {
-      if (!node || !event.evidence || !this.running.has(node) || this.expired)
-        throw Error('Unbound trial');
-      this.dispatched.delete(node);
-    }
+    if (phase === 'trial') this.restoreTrial(event);
     if (phase === 'submitted' || phase === 'dispatched' || phase === 'trial') {
       if (
         startedAt === undefined ||
