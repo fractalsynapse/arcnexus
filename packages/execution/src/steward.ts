@@ -1,3 +1,4 @@
+import { testingContext } from './replay-status.js';
 import { completeSequence, recheckSequence } from './sequence-checks.js';
 import { reconcileTesting } from './prediction-repair.js';
 import { sharedProducerEvidence } from './consumer-checkpoint.js';
@@ -44,7 +45,6 @@ import {
 import { taskPlan } from './task-records.js';
 import { retainedSupplierRepair, supplierAssignment } from './supplier-context.js';
 import { predictionRepair, stewardProgress } from './steward-progress.js';
-import { retainedTesting } from './testing-rewind.js';
 import { establishedTestingRed } from './testing-red.js';
 import { retainedEvidence } from './context-evidence.js';
 import { retainStewardHold, reviewedReplyInput, type StewardOutcome } from './hold-context.js';
@@ -394,7 +394,7 @@ async function stewardAssignment(
     ...suppliers,
     ...supplierEvidenceContext(task, milestone),
     ...stewardProgress(history, milestone, task, scope),
-    retainedTesting: retainedTesting(task, scope),
+    ...testingContext(task, milestone, scope, failedCheck),
     inbox: task.inbox,
     answerRequired: task.inbox?.owner === milestone.owner || suppliers.answerRequired,
     failedCheck,

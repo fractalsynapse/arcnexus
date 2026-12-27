@@ -4,6 +4,7 @@ import type { ActivityCheckpoint, TaskSession, TaskOutcome } from './services.js
 import { stopped } from './services.js';
 
 export interface ProbeResolution {
+  deferredReplay?: { head: string; authority: string };
   ordinal: number;
   activation: ActivityCheckpoint;
   log: string;

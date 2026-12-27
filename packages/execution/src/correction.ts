@@ -41,8 +41,9 @@ function probeResolution(tail: TaskEvent[], milestone: string, activity: string)
     if (probe?.activation.milestone === milestone && probe.activation.step === activity)
       return {
         log: probe.log,
-        decision:
-          'This optional probe is diagnostic. Its pass expectation no longer blocks handoff. Recorded predictions still require grouped replay after self-review and a passing candidate.',
+        decision: probe.deferredReplay
+          ? 'The Host returned this exact escalation to Testing. The refused candidate invocation is retired. Follow the current replay status. No regression or candidate result was awarded.'
+          : 'This optional probe is diagnostic. Its pass expectation no longer blocks handoff. Recorded predictions still require grouped replay after self-review and a passing candidate.',
       };
   }
 }

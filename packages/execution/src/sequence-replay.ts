@@ -118,6 +118,11 @@ function grouped(declarations: Prediction[]) {
   return [...routes.values()];
 }
 
+/** Show exactly the same grouped obligations that will run on the original checkpoint. */
+export function replayGroups(task: HostTask, milestone: string, owner: string) {
+  return grouped(recorded(task, milestone, owner));
+}
+
 /** A detached disposable checkout cannot adopt the candidate implementation or update a live ref. */
 export async function replayPredictions(
   task: HostTask,
@@ -127,7 +132,7 @@ export async function replayPredictions(
 ) {
   const { owner, id } = milestone;
   if (task.capture.components[owner]?.activityFlow?.verification?.after !== activity) return;
-  const declarations = grouped(recorded(task, id, owner));
+  const declarations = replayGroups(task, id, owner);
   const base = declarations[0]?.base;
   if (!base) return;
   const head = git(task.worktree!, 'rev-parse', 'HEAD');

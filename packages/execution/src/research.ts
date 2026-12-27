@@ -181,6 +181,7 @@ function researchInput(request: Request, data: Assignment, diagnostic?: string):
       decision: request.decision,
       requestedBy: request.requestedBy,
       candidate: object(data.assignment)?.candidate,
+      replayStatus: object(data.assignment)?.replayStatus,
       diagnostic,
       instructions:
         'Return exactly one JSON object matching the research report schema. Start with { and end with }. Use no Markdown headings, code fences, or explanation outside the object. Provide the detail needed to answer the complete research direction and cite sources you actually consulted. Preserve complete findings, applicability, sources and unresolved questions. Repair malformed responses while retaining the original question and decision.',

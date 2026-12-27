@@ -26,6 +26,9 @@ const declaration = z.strictObject({
 });
 type Declaration = z.infer<typeof declaration>;
 
+export const inapplicableAssignment =
+  'Reconcile inapplicable PostgreSQL evidence before redispatch';
+
 /** Only a trusted Host binding can supply these services. No path belongs to the demand. */
 export interface PostgreSQLBinding {
   declaration?: Declaration;
@@ -156,8 +159,7 @@ export class PrivateCheck {
     supervised?: () => Promise<Exit>,
   ) {
     this.task.journal.assertWriter();
-    if (assignment.id !== this.id)
-      throw new UnavailableCheck('Reconcile inapplicable PostgreSQL evidence before redispatch');
+    if (assignment.id !== this.id) throw new UnavailableCheck(inapplicableAssignment);
     const confirmed = await this.service.assign(structuredClone(assignment));
     if (!isDeepStrictEqual(confirmed, assignment))
       throw new UnavailableCheck('Mismatched PostgreSQL assignment');

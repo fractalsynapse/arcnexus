@@ -1,3 +1,4 @@
+export { escalationReplay } from './replay-status.js';
 import { isolatedTrial, resolveProvisioning } from './provisioning.js';
 import { BuildOutputs } from './build-outputs.js';
 import { recoverIntegration } from './contribution-commit.js';

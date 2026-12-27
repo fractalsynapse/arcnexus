@@ -14,6 +14,7 @@ import {
   prepareContributor,
   requireActivityVerification,
   retainedEvidence,
+  escalationReplay,
   type HostTask,
 } from '../../execution/src/index.js';
 import type { TaskSession } from '../../workflow/src/index.js';
@@ -130,6 +131,7 @@ function directorInput(
       ...actorAssignment(task, assigned, feedback, standing, revision),
       ...(assigned && !revision && !standing && planningInputs(task)),
       ...completedSupplier(task, plan, revision),
+      ...escalationReplay(task, plan, revision?.finding),
       ...(assigned && historicalPendingAssignments(plan, revision?.position)),
     },
     milestone: revision

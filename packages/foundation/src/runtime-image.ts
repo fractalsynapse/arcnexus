@@ -10,6 +10,15 @@ export const isolatedAttemptSchema = z.strictObject({
   execution: z.string().regex(/^[a-f0-9]{64}$/),
   node: z.string().min(1),
   priorDeadline: z.int().positive(),
+  returnToTesting: z
+    .strictObject({
+      authority: trialHead,
+      ordinal: z.int().positive(),
+      log: z.string().min(1),
+      question: z.string().min(1),
+      research: z.string().min(1).optional(),
+    })
+    .optional(),
   startedAt: z.int().positive(),
   taskHead: trialHead,
   head: trialHead,

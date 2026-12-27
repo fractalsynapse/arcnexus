@@ -1,7 +1,7 @@
 import { authorizedTrial } from './isolated-attempt.js';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { Architecture } from '../../architecture/src/index.js';
+import { retainedCapture } from './isolated-attempt.js';
 import type { HostTask } from './index.js';
 import type { ActivityCheckpoint, TaskOutcome } from '../../workflow/src/index.js';
 import type { Milestone } from '../../direction/src/index.js';
@@ -185,17 +185,8 @@ export async function resolveProvisioning(
 function retainedProbe(task: HostTask, log: string) {
   // The trial clock precedes workspace preparation. Inspect the last committed adoption
   // without installing its grants or allowing a caller to select the revision.
-  const observations = task.observations<
-    ObligationFact & { architectureAdoption?: { revision: string } }
-  >();
-  const fact = observations.findLast((e) => e.check?.log === log);
-  const revision = observations.findLast((e) => e.architectureAdoption)?.architectureAdoption
-    ?.revision;
-  const capture =
-    revision && revision !== task.capture.source.revision
-      ? new Architecture().capture(task.config.capture.source.root, revision)
-      : task.capture;
-  return { fact, capture };
+  const fact = task.observations<ObligationFact>().findLast((e) => e.check?.log === log);
+  return { fact, capture: retainedCapture(task) };
 }
 
 /** A stopped probe can return to its caller, never certify an assertion or erase a formal failure. */

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Show the current Testing obligation separately from failed historical replays
+  to stewards, Direction and research. Resume an explicitly identified stale
+  escalation on the verified checkpoint without granting verification credit (#861).
+
 - Share one source export across admission checks. Recheck linked consumers
   against their producer, retain interrupted token usage and bind a fresh
   isolated trial to the verified expired checkpoint (#861).
