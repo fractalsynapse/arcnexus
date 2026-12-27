@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { acceptedPosition } from './milestone-graph.js';
 import type { Capture } from '../../architecture/src/index.js';
 import { reviewKey } from './assembly.js';
@@ -160,6 +161,25 @@ export function recordPosition(
   });
 }
 
+/** A Host acknowledgement consumes one occurrence, even if the next turn stops at the same cursor. */
+function resolvedRequests(events: readonly TaskEvent[]) {
+  const resolved = new Set<TaskEvent>();
+  let ordinal = 0;
+  let request: Extract<TaskEvent, { activation: ActivityCheckpoint }> | undefined;
+  for (const event of events) {
+    if ('activation' in event) {
+      ordinal++;
+      request = event.activation.outcome.kind === 'supplier' ? event : undefined;
+    }
+    if (request && 'capabilityResolution' in event) {
+      const proof = event.capabilityResolution;
+      if (ordinal === proof.ordinal && isDeepStrictEqual(proof.activation, request.activation))
+        resolved.add(request);
+    }
+  }
+  return resolved;
+}
+
 /** A position acknowledges the activities it actually advanced, never an unrelated sibling. */
 function pendingEvents(events: readonly TaskEvent[], committed: number) {
   const plan = events.findLastIndex((entry) => 'plan' in entry);
@@ -181,7 +201,8 @@ function pendingEvents(events: readonly TaskEvent[], committed: number) {
   const tail = events
     .slice(Math.max(plan, committed) + 1)
     .filter((entry) => !handledCandidateFailure(events, entry));
-  return [...retained.values(), ...tail];
+  const resolved = resolvedRequests(events);
+  return [...retained.values(), ...tail].filter((entry) => !resolved.has(entry));
 }
 
 function reopenReview(pending: TaskEvent[], rejected: Set<string>, reviewTree: string) {

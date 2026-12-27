@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { restorePosition } from '../../src/activity-repair.js';
 import type { TaskEvent, TaskSession } from '../../src/index.js';
 import { MilestoneTimers } from '../../src/milestone-timing.js';
 
@@ -46,4 +47,35 @@ test('WFL-16 a repair or a different node cannot revive an expired attempt', asy
         }),
       /Invalid isolated/,
     );
+});
+
+test('WFL-15 a later interruption cannot resurrect a resolved provisioning request', () => {
+  const activation = {
+    milestone: 'printing',
+    owner: 'press',
+    index: 1,
+    step: 'testing',
+    outcome: {
+      kind: 'supplier',
+      owner: 'assets',
+      milestone: 'archive',
+      criterion: 'format',
+      question: 'Is it available?',
+      reason: 'Need the retained input',
+      evidence: [],
+    },
+  } as const;
+  const supplier = { activation };
+  const replay = (ordinal: number) => {
+    const events = [
+      supplier,
+      { capabilityResolution: { activation: structuredClone(activation), ordinal } },
+      structuredClone(supplier),
+    ] satisfies TaskEvent[];
+    return restorePosition(events, new Map(), new Set()).pending.filter((e) => 'activation' in e);
+  };
+  const pending = replay(1);
+  assert.equal(pending.length, 1);
+  assert.notEqual(pending[0], supplier);
+  assert.equal(replay(2).length, 2);
 });
