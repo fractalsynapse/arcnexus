@@ -112,7 +112,11 @@ the same suite selection outside the Host. Keep the test database separate from
 managed project state.
 
 The [ArcNexus test definition](compose.test.yaml) supplies a PostgreSQL service
-and a candidate test runner. Prepare the approved runner toolchain with
+and a candidate test runner. At startup and restart the runner bundles the
+same DB CLI used by deployment and applies the registered migrations to its
+private database. Readiness requires a verified ledger. The setup connection
+exists only for that invocation. Frozen predecessor data stays separate.
+Prepare the approved runner toolchain with
 `docker build -f apps/host/Dockerfile.test-stack -t arcnexus-test-runner .`.
 Map each manifest image name to its local image ID and approve the local
 BuildKit image in the provider's
