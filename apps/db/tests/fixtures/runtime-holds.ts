@@ -85,3 +85,29 @@ function recordSupplier(journal: Journal, model: boolean) {
   journal.record({ activation: { milestone, owner, step, outcome } });
   return outcome;
 }
+
+export type EditCase = 'unchanged' | 'missing' | 'foreign' | 'changed';
+export const change = { node: 'local', branch: '2-milestone-local', head: 'd'.repeat(40) };
+export function localEdit(journal: Journal, parent: string, mode: EditCase) {
+  const scope = { contributionNode: change.node, contributionBranch: change.branch };
+  const before = 'a'.repeat(64),
+    after = 'b'.repeat(64),
+    path = 'docs/report.md';
+  const initial = { path, before, after };
+  journal.record({ ...scope, editIntent: [initial] });
+  journal.record({ ...scope, edits: [initial] });
+  journal.record({
+    ...scope,
+    contributionCheckpoint: { parent, head: change.head },
+    editReceipt: { ...initial, id: 'c'.repeat(64) },
+  });
+  const edit = { path, before: after, after: mode === 'changed' ? before : after };
+  journal.record({ ...scope, editIntent: [edit] });
+  journal.record({ ...scope, edits: [edit] });
+  if (mode !== 'missing')
+    journal.record({
+      ...scope,
+      contributionBranch: mode === 'foreign' ? 'other' : change.branch,
+      editReceipt: { ...edit, id: 'd'.repeat(64) },
+    });
+}

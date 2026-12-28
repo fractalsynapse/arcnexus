@@ -62,8 +62,9 @@ test(
   },
 );
 
-async function runtimeFixture(t: TestContext) {
+async function runtimeFixture(t: TestContext, local = false) {
   const state = await fixture(t);
+  if (local) state.project = 'file://' + state.directory;
   await cutover(state);
   const caller = { remote: state.project, principal: 'owner' };
   const requests = new WorkflowRequests(state.database);
@@ -322,8 +323,8 @@ test('a model hold cannot be replaced by supplier runtime adoption', { skip: !ur
   assert.deepEqual(await requests.read(caller, held.id), held);
 });
 
-async function heldTask(t: TestContext, blocked: holds.Hold = false) {
-  const { caller, owner, requests, setup } = await runtimeFixture(t);
+async function heldTask(t: TestContext, blocked: holds.Hold = false, edit?: holds.EditCase) {
+  const { caller, owner, requests, setup } = await runtimeFixture(t, !!edit);
   const goal = 'Repair the blocked command observer';
   const gate = { id: 'a'.repeat(64), question: goal };
   const checkpoint = { head: 'c'.repeat(40), branch: '2-task' };
@@ -333,6 +334,7 @@ async function heldTask(t: TestContext, blocked: holds.Hold = false) {
   journal.record({ checkpoint: { head: checkpoint.head } });
   journal.record({ gitWorkCheckpoint: { ...checkpoint, remote: caller.remote } });
   journal.record({ confirmed: checkpoint.head });
+  if (edit) holds.localEdit(journal, checkpoint.head, edit);
   const outcome = holds.recordHold(journal, blocked, checkpoint.head, revision);
   journal.finish(outcome);
   journal.close();
@@ -483,3 +485,13 @@ async function rejectUnboundExpiry(
     await assert.rejects(adopt({ ...common, expiration: { ...expiration, ...mismatch } }));
   }
 }
+
+for (const mode of ['unchanged', 'foreign', 'missing', 'changed'] as const)
+  test('Local edit proof ' + mode, { skip: !url }, async (t) => {
+    const { caller, setup, approval } = await heldTask(t, 'failed', mode);
+    const { gate, ...input } = approval;
+    const proof = { ...input, failedTask: true, interruptedContribution: holds.change };
+    const result = setup.adoptTaskRuntime(caller.remote, revision, proof);
+    if (mode === 'unchanged') await result;
+    else await assert.rejects(result, /inactive, confirmed/);
+  });

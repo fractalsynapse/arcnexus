@@ -38,6 +38,23 @@ export const interruptedContribution = `$1 LIKE 'file://%' AND EXISTS (
   SELECT id, fact, fact#>>'{contributionCheckpoint,head}' AS head,
     lag(fact#>>'{contributionCheckpoint,head}') OVER (ORDER BY id) AS prior
   FROM facts WHERE id>saved AND fact ? 'contributionCheckpoint'
+ ), writes AS (
+  SELECT id, fact, lag(id,2) OVER w AS intent, lag(id) OVER w AS applied,
+    lag(fact,2) OVER w AS opening, lag(fact) OVER w AS result, fact->'editReceipt' AS receipt
+  FROM facts WHERE id>saved AND fact ?| ARRAY['editIntent','edits','editReceipt','contributionCheckpoint']
+  WINDOW w AS (ORDER BY id)
+ ), unchanged AS (
+  SELECT unnest(ARRAY[intent,applied]) AS id FROM writes w
+  WHERE NOT fact ? 'contributionCheckpoint'
+    AND fact->>'contributionBranch'=$13::jsonb->>'branch'
+    AND fact->>'contributionNode'=$13::jsonb->>'node'
+    AND receipt->>'id' IS NOT NULL AND receipt->>'path' IS NOT NULL
+    AND receipt->>'before'=receipt->>'after'
+    AND opening->'editIntent'=result->'edits'
+    AND result->'edits'=jsonb_build_array(receipt-'id')
+    AND receipt->>'before'=(SELECT c.fact#>>'{editReceipt,after}' FROM changes c
+      WHERE c.id<w.intent AND c.fact#>>'{editReceipt,path}'=w.receipt->>'path'
+      ORDER BY c.id DESC LIMIT 1)
  ), tip AS (SELECT * FROM changes ORDER BY id DESC LIMIT 1)
  SELECT FROM tip WHERE tip.head=$13::jsonb->>'head' AND tip.fact ? 'editReceipt'
  AND NOT EXISTS (
@@ -46,7 +63,8 @@ export const interruptedContribution = `$1 LIKE 'file://%' AND EXISTS (
      OR (fact ?| ARRAY['edits','editIntent','contributionCheckpoint','dependencyIntent'] AND (
        fact->>'contributionBranch' IS DISTINCT FROM $13::jsonb->>'branch'
        OR fact->>'contributionNode' IS DISTINCT FROM $13::jsonb->>'node'
-       OR change.id>tip.id))))
+       OR (change.id>tip.id AND (fact ?| ARRAY['contributionCheckpoint','dependencyIntent']
+          OR change.id NOT IN (SELECT id FROM unchanged)))))))
  AND NOT EXISTS (
    SELECT FROM changes c WHERE c.head IS NULL OR NOT coalesce(
     CASE WHEN c.fact ? 'dependencyIntent' THEN
@@ -60,7 +78,7 @@ export const interruptedContribution = `$1 LIKE 'file://%' AND EXISTS (
           AND c.fact->'editReceipt' @> (e.fact->'edits'->0)) END,false))
  AND NOT EXISTS (
    SELECT FROM facts e CROSS JOIN LATERAL jsonb_array_elements(coalesce(e.fact->'editIntent',e.fact->'edits')) part
-   WHERE e.id>saved AND NOT EXISTS (SELECT FROM changes c
+   WHERE e.id>saved AND e.id NOT IN (SELECT id FROM unchanged) AND NOT EXISTS (SELECT FROM changes c
      WHERE c.id>e.id AND c.fact->'editReceipt' @> part))
 )`;
 export function contributionProof(value: object) {
