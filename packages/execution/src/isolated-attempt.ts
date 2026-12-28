@@ -168,3 +168,36 @@ function unanswered(
     ? research.length === 1 && research[0]?.id === request.research
     : !research.length;
 }
+
+type Timing = Extract<
+  import('../../workflow/src/index.js').TaskEvent,
+  { milestoneTiming: unknown }
+>['milestoneTiming'];
+
+/** Bind the interrupted research request to the immutable operator decision for this receipt. */
+export function returnedResearch(task: HostTask, clock: Timing) {
+  const probe = clock.probe;
+  if (clock.phase !== 'trial' || !probe?.deferredReplay || !clock.evidence) return;
+  const bytes = task.journal.readArtifact(clock.evidence);
+  if (!bytes) throw Error('Missing isolated recovery proof');
+  const proof = isolatedAttemptSchema.parse(JSON.parse(bytes.toString('utf8')));
+  const request = proof.returnToTesting;
+  const { outcome, milestone } = probe.activation;
+  if (
+    !request ||
+    proof.receipt !== task.journal.stagingReceipt ||
+    proof.execution !== task.taskID ||
+    proof.node !== milestone ||
+    clock.node !== milestone ||
+    clock.startedAt !== proof.startedAt ||
+    clock.priorDeadline !== proof.priorDeadline ||
+    proof.head !== probe.deferredReplay.head ||
+    request.authority !== probe.deferredReplay.authority ||
+    request.ordinal !== probe.ordinal ||
+    request.log !== probe.log ||
+    outcome.kind !== 'escalation' ||
+    request.question !== outcome.question
+  )
+    throw Error('Changed isolated recovery proof');
+  return request.research;
+}

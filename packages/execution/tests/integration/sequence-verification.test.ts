@@ -1,3 +1,4 @@
+import { ResearchInbox, callerRevision, inboxIdentity } from '../../src/research.js';
 import {
   requestAuthority,
   requestActivity,
@@ -237,4 +238,92 @@ test('ARC-25 Direction cannot dismiss another unavailable check or a new baselin
   assert.equal(status()?.candidateObligation?.log, failure);
   task.note({ regressionBaseline: { milestone: milestone.id } });
   assert.equal(status(), undefined);
+});
+
+function recoveryRequest(task: StewardFixture['task'], receipt: string) {
+  const authority = 'c'.repeat(40),
+    head = 'a'.repeat(40),
+    node = milestone.id;
+  const question = 'Who resolves the unavailable baseline?';
+  const returnToTesting = {
+    authority,
+    ordinal: 1,
+    log: 'stopped.log',
+    question,
+    research: 'earlier',
+  };
+  const trial = { node, startedAt: 2, priorDeadline: 1 };
+  const proof = {
+    ...trial,
+    head,
+    taskHead: 'b'.repeat(40),
+    receipt,
+    execution: task.taskID,
+    returnToTesting,
+    approval: 'Restore caller',
+  };
+  const evidence = task.store('isolated-attempt.json', JSON.stringify(proof));
+  const probe = testingProbe(returnToTesting, head);
+  return { milestoneTiming: { ...trial, phase: 'trial', evidence, probe } };
+}
+
+function testingProbe(
+  returnToTesting: { question: string; ordinal: number; authority: string; log: string },
+  head: string,
+) {
+  const { question, authority, log, ordinal } = returnToTesting;
+  const activation = {
+    milestone: milestone.id,
+    owner: milestone.owner,
+    step: 'testing',
+    index: 1,
+    outcome: { kind: 'escalation', question },
+  };
+  return { activation, log, ordinal, deferredReplay: { head, authority } };
+}
+
+function savedResearch(task: StewardFixture['task'], receipt: string) {
+  const caller = { component: milestone.owner, activity: 'implementation' };
+  const data = { milestone: 'revision' };
+  const inbox = inboxIdentity(task, caller, data, callerRevision(task, caller));
+  const target = { component: milestone.owner, activity: 'research' };
+  const request = {
+    id: 'earlier',
+    inbox,
+    requestedBy: caller,
+    target,
+    question: 'What failed?',
+    decision: 'Determine replay route',
+  };
+  const researchRequest = { ...request, id: 'other', question: 'Where is the fixture?' };
+  task.note({ researchRequest: request });
+  task.note(recoveryRequest(task, receipt));
+  task.note({ researchRequest });
+  task.note({
+    researchResult: {
+      request: researchRequest,
+      component: milestone.owner,
+      evidence: 'fixture.md',
+    },
+  });
+  return { caller, data };
+}
+
+test('EX-45 a later caller does not reopen research retired with an earlier escalation', async (t) => {
+  const { task } = scripted(t, 0);
+  const receipt = crypto.randomUUID();
+  t.mock.getter(task.journal, 'stagingReceipt', () => receipt);
+  const { caller, data } = savedResearch(task, receipt);
+  const invoked: string[] = [];
+  const research = new ResearchInbox(
+    task,
+    async (selection, input) => {
+      invoked.push(selection.activity);
+      return input.assignment;
+    },
+    t.signal,
+  );
+  const result = (await research.run(caller, data)) as { researchResults: unknown[] };
+  assert.deepEqual(invoked, ['implementation']);
+  assert.equal(result.researchResults.length, 1);
 });

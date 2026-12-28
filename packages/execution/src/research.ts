@@ -1,3 +1,4 @@
+import { returnedResearch } from './isolated-attempt.js';
 import { withResponseCorrections } from './correction-turns.js';
 import { InvalidAgentResponse } from '../../agent/src/index.js';
 import { createHash } from 'node:crypto';
@@ -61,11 +62,7 @@ export class ResearchInbox {
       return result;
     }
     const inbox = inboxIdentity(this.task, selection, data, callerRevision(this.task, selection));
-    const requests = this.task
-      .observations<Observation>()
-      .flatMap(({ researchRequest }) =>
-        researchRequest?.inbox === inbox ? [researchRequest] : [],
-      );
+    const requests = this.requests(inbox);
     while (true) {
       this.signal.throwIfAborted();
       const results = await this.results(requests, data);
@@ -80,6 +77,23 @@ export class ResearchInbox {
       });
       requests.push(request);
     }
+  }
+
+  /** Retire only a prior occurrence. A new explicit request may reuse its original question. */
+  private requests(inbox: string) {
+    const requests: Request[] = [];
+    type Event = Observation & { milestoneTiming?: Parameters<typeof returnedResearch>[1] };
+    for (const {
+      researchRequest: request,
+      milestoneTiming: clock,
+    } of this.task.observations<Event>()) {
+      if (request?.inbox === inbox) requests.push(request);
+      if (!requests.length || !clock?.probe?.deferredReplay) continue;
+      const id = returnedResearch(this.task, clock);
+      const at = requests.findLastIndex((r) => r.id === id);
+      if (at >= 0) requests.splice(at, 1);
+    }
+    return requests;
   }
 
   /** Load a completed result or finish the last pending request after interruption. */
