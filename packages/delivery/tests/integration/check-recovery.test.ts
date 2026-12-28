@@ -1,3 +1,4 @@
+import { AgentActivityHold } from '../../../agent/src/index.js';
 import {
   requestActivity,
   requestAuthority,
@@ -51,6 +52,7 @@ class CheckScenario {
   failed = true;
   merged = 0;
   opened = 0;
+  replacement?: string | null;
 
   /** Commit a real accepted branch while keeping all tests away from hosted GitHub. */
   constructor(private readonly t: TestContext) {
@@ -144,6 +146,17 @@ class CheckScenario {
   }
 
   /** Return an existing PR and make any accidental duplicate or merge observable. */
+  private async remoteHead(branch: string) {
+    if (branch === 'staging') return this.authority;
+    const saved = this.task
+      .observations<{ checkpoint?: { head: string } }>()
+      .findLast((e) => e.checkpoint)?.checkpoint;
+    if (this.replacement !== undefined && saved && saved.head !== this.head)
+      return this.replacement ?? undefined;
+    return this.head;
+  }
+
+  /** Observe review facts independently of branch publication and CI. */
   private provider() {
     return {
       publication: async () => ({
@@ -153,7 +166,7 @@ class CheckScenario {
         head: this.head,
         commit: null,
       }),
-      remoteHead: async (branch: string) => (branch === 'staging' ? this.authority : this.head),
+      remoteHead: this.remoteHead.bind(this),
       verify: async () => {
         if (this.failed) throw this.failure();
       },
@@ -409,3 +422,27 @@ function publicationPlan(): Plan {
     ],
   };
 }
+
+for (const missing of [true, false])
+  test('recovery retains a changed review branch, missing=' + missing, async (t) => {
+    const scenario = new CheckScenario(t);
+    await scenario.failPublication();
+    scenario.reopen('base');
+    scenario.task.worktree = undefined;
+    scenario.git('checkout', 'staging');
+    scenario.replacement = missing ? null : scenario.authority;
+    const execution = new Execution({} as Architecture, scenario.coordination, scenario.storage);
+    await assert.rejects(
+      execution.prepare(scenario.task, '7', scenario.signal),
+      (error: unknown) => {
+        assert(error instanceof AgentActivityHold);
+        assert(error.evidence.length);
+        assert.deepEqual(JSON.parse(readFileSync(error.evidence[0]!, 'utf8')), {
+          branch: '7-task',
+          expected: scenario.head,
+          observed: scenario.replacement,
+        });
+        return true;
+      },
+    );
+  });

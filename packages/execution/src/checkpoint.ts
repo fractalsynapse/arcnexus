@@ -329,9 +329,14 @@ async function retainReviewedCheckpoint(
   latest: CommitCheckpoint,
   signal: AbortSignal,
 ) {
-  const observed = reviewLease(task)!.head;
-  if ((await taskRepository(task, signal).remoteHead(branch)) !== observed)
-    throw new AgentActivityHold('Open review and branch differ during recovery', []);
+  const expected = reviewLease(task)!.head;
+  const observed = await taskRepository(task, signal).remoteHead(branch);
+  if (observed !== expected) {
+    const record = { branch, expected, observed: observed ?? null };
+    const proof = task.store('review-branch-mismatch.json', JSON.stringify(record));
+    task.note({ reviewBranchMismatch: { ...record, proof } });
+    throw new AgentActivityHold('Open review and branch differ during recovery', [proof]);
+  }
   ensureLocal(task, branch, latest, latest.head);
   if (observed === latest.head) task.note({ confirmed: observed });
 }
