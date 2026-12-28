@@ -1,3 +1,4 @@
+import { reviewLease, validateReviewLease } from './prepared-recovery.js';
 import { currentContribution } from './milestone-workspace.js';
 import { publishTaskProgress } from './task-records.js';
 import { checkpointRecord } from './record-changes.js';
@@ -68,16 +69,9 @@ export function saveCheckpoint(
   return saved;
 }
 
-const deferred = new WeakMap<HostTask, string>();
-
-/** Keep a reopened PR at its observed head while the replacement tree awaits assessment. */
-export function deferReviewUpdates(task: HostTask, head: string) {
-  deferred.set(task, head);
-}
-
 /** Publish only the accepted tip using the original observed ref as the lease. */
 export async function releaseReviewUpdates(task: HostTask, head: string, signal: AbortSignal) {
-  const previous = deferred.get(task);
+  const previous = await validateReviewLease(task, signal);
   if (!previous) return;
   const pending = pendingCheckpoints(task.observations<CheckpointEvent>());
   const latest = pending.at(-1);
@@ -86,7 +80,6 @@ export async function releaseReviewUpdates(task: HostTask, head: string, signal:
     await observeCheckpoint(task, task.branch!, { ...latest, previous }, signal);
     task.note({ confirmed: head });
   }
-  deferred.delete(task);
 }
 
 /** Reconcile all recorded commits in order, observing a prior push before any repeated mutation. */
@@ -98,8 +91,8 @@ export async function reconcileCheckpoint(task: HostTask, signal: AbortSignal) {
   const pending = pendingCheckpoints(events);
   if (pending.length) {
     const latest = pending.at(-1)!;
-    if (deferred.has(task) && !currentContribution(task)) {
-      for (const saved of pending) ensureLocal(task, branch, saved, latest.head);
+    if (reviewLease(task) && !currentContribution(task)) {
+      ensureLocal(task, branch, latest, latest.head);
       return;
     }
     for (const saved of pending) {
@@ -151,7 +144,7 @@ async function observeCheckpoint(
       'Contributor branch changed or is unavailable. Authorize a new head to continue.',
       [],
     );
-  if ((observed || deferred.has(task)) && observed !== saved.head && observed !== saved.previous)
+  if ((observed || reviewLease(task)) && observed !== saved.head && observed !== saved.previous)
     throw new Error(`Remote checkpoint changed for ${branch}`);
   if (observed === saved.head) await ensureObject(task, branch, saved.head, signal);
   ensureLocal(task, branch, saved, latest);
@@ -315,7 +308,7 @@ function checkedWrites(
 /** Only a re-opened review may use a locally checked, still unpublished checkpoint. */
 export function validateWorkspaceHead(task: HostTask, base: string) {
   const events = task.observations<CheckpointEvent>();
-  const expected = deferred.has(task)
+  const expected = reviewLease(task)
     ? events.findLast((e) => e.checkpoint)?.checkpoint?.head
     : events.findLast((e) => e.confirmed)?.confirmed;
   const local = git(task.capture.source.root, 'rev-parse', 'refs/heads/' + task.branch);

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { taskRepository } from './repository.js';
 import { validateCapture, type Architecture, type Capture } from '../../architecture/src/index.js';
-import type { Milestone } from '../../direction/src/index.js';
+import { executesStep, type Milestone } from '../../direction/src/index.js';
 import { mergeCheckpoint } from './prepared-recovery.js';
 import { stagingRepair } from './staging-repair.js';
 import { validateRetainedWork } from './architecture-adoption.js';
@@ -247,7 +247,7 @@ function completedScopes(task: HostTask) {
   const scopes = new Map<string, { milestone: Milestone; activity: string }>();
   for (const milestone of plan?.milestones.slice(0, position?.completed ?? 0) ?? [])
     for (const step of milestone.steps)
-      if (!step.inapplicable && (step.activity !== 'release' || milestone.intent !== undefined))
+      if (executesStep(milestone, step))
         scopes.set(JSON.stringify([milestone.id, step.activity]), {
           milestone,
           activity: step.activity,

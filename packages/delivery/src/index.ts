@@ -2,7 +2,6 @@ export { integrateContribution, hostContribution } from './contribution.js';
 import { DeliveryRecords, gitDraft, verifiedReview } from './collaboration-records.js';
 import type { Context } from 'cordis';
 import {
-  deferReviewUpdates,
   releaseReviewUpdates,
   verifyIsolation,
   boundContributor,
@@ -92,8 +91,10 @@ export async function integrate(
   const task = hostTask(session);
   try {
     const publication = preparePublication(task, candidate, verdict);
-    await releaseReviewUpdates(task, publication.head, signal);
     task.note({ publication });
+    await releaseReviewUpdates(task, publication.head, signal).catch((error: unknown) => {
+      throw new PublicationHold(error instanceof Error ? error.message : String(error));
+    });
     return await deliver(task, publication, signal, publisher);
   } catch (error) {
     return publicationFailure(task, signal, error);
@@ -225,7 +226,6 @@ async function canPrepare(task: HostTask, publication: Publication, observedHead
     throw new PublicationHold(
       `Reconcile the unresolved staging merge before changing its publication: ${publication.branch}`,
     );
-  if (!unresolved && observedHead) deferReviewUpdates(task, observedHead);
   return !unresolved;
 }
 

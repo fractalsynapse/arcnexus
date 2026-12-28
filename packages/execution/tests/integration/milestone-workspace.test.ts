@@ -136,3 +136,33 @@ for (const required of [true, false])
       }
     },
   );
+
+for (const catalog of [true, false])
+  test(
+    'moved-staging catalog revalidation skips only protected work, catalog=' + catalog,
+    async (t) => {
+      const project = new RecoveredProject(t, { check: 'process.exit(1)' });
+      const { task } = project;
+      t.mock.getter(task.journal, 'parallelPublication', () => true);
+      const node = {
+        id: 'stage',
+        owner: 'work',
+        steps: [{ activity: 'implementation', checklist: [] }],
+        criteria: [],
+        ...(catalog && { catalogPaths: ['.arc/architecture/project.yaml'] }),
+      };
+      task.record({
+        plan: {
+          focus: { purpose: 'Assess staging', objectives: [], constraints: [] },
+          milestones: [node],
+        },
+      });
+      task.record({ position: { completed: 1, accepted: ['stage'], activities: {} } });
+      task.note({ stagingPreparation: { revision: task.capture.source.revision } });
+      t.mock.method(task, 'pendingCheck', () => {
+        throw Error('ordinary owner gate selected');
+      });
+      if (catalog) await project.assemble();
+      else await assert.rejects(project.assemble(), /ordinary owner gate selected|Recheck work/);
+    },
+  );

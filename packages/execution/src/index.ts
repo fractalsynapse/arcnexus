@@ -61,12 +61,7 @@ export { Execution, Clarifications, boundContributor, prepareContributor };
 export { siblingInvocation } from './sibling-invocation.js';
 export { guestWorkspace, verifyCheckSandbox, environment } from './check-sandbox.js';
 export { type CheckedEdit, editFingerprint } from './edits.js';
-export {
-  deferReviewUpdates,
-  releaseReviewUpdates,
-  reconcileCheckpoint,
-  saveCheckpoint,
-} from './checkpoint.js';
+export { releaseReviewUpdates, reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 export { citesVerifiedRun, verifiedGoalRun, type VerifiedGoalRun } from './goal-evidence.js';
 export { applicationStorage } from './host-config.js';
 export { InvalidCodexResponse } from './codex.js';

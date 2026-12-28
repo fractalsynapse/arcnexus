@@ -202,12 +202,15 @@ for (const lostPush of [false, true]) {
     const lease = withIntegrationLease(fixture);
     const original = await prepared(fixture);
     let staging: string | undefined;
+    let decided: (() => void) | undefined;
     provider.onVerify = () => {
       if (staging) return;
       staging = fixture.advanceImplementation();
+      decided = beforeCouncil(t, provider, provider.calls.length);
       if (lostPush) provider.lose = 'push';
     };
     const first = await fixture.run();
+    decided?.();
     const result = lostPush ? await resumeCheckpointPush(fixture, provider, first) : first;
     assert(result.kind === 'merged' && staging, JSON.stringify(result));
     assert.equal(provider.opened, 1);

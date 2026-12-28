@@ -26,13 +26,47 @@ interface History {
   stagingPreparation?: { revision: string; preview?: { parent: string; tree: string } };
 }
 
-/** Keep existing PR work bound to either the authorized import or an accepted publication. */
-export async function observePreparedPublication(task: HostTask, signal: AbortSignal) {
+const leases = new WeakMap<HostTask, PublishedPull>();
+
+/** Retain the public review identity separately from the private candidate under assessment. */
+export function reviewLease(task: HostTask) {
+  return leases.get(task);
+}
+
+async function observedPull(task: HostTask, signal: AbortSignal) {
   const provider = taskReview(task, signal);
   const contributor = boundContributor(task);
-  const pull = contributor
-    ? await provider.boundPublication(contributor.pr, task.branch)
-    : await provider.publication(task.branch!);
+  return contributor
+    ? provider.boundPublication(contributor.pr, task.branch)
+    : provider.publication(task.branch!);
+}
+
+/** Recheck the provider binding and staging parent immediately before updating an open review. */
+export async function validateReviewLease(task: HostTask, signal: AbortSignal) {
+  const lease = reviewLease(task);
+  if (!lease) return;
+  const pull = await observedPull(task, signal);
+  if (
+    !pull ||
+    pull.url !== lease.url ||
+    pull.state !== 'open' ||
+    pull.head !== lease.head ||
+    pull.target !== lease.target ||
+    (await taskRepository(task, signal).remoteHead(task.config.base)) !==
+      task.config.capture.source.revision
+  )
+    throw new AgentActivityHold('Open review or staging changed before checkpoint publication', []);
+  return lease.head;
+}
+
+/** Keep existing PR work bound to either the authorized import or an accepted publication. */
+export async function observePreparedPublication(task: HostTask, signal: AbortSignal) {
+  const contributor = boundContributor(task);
+  const pull = await observedPull(task, signal);
+  const history = task.observations<History & { publicationObserved?: { pull?: PublishedPull } }>();
+  const prior = history.findLast((e) => e.publicationObserved?.pull)?.publicationObserved?.pull;
+  if (prior?.state === 'open' && prior.url !== pull?.url)
+    throw new AgentActivityHold('Retained review changed before preparation', []);
   if (!pull) return;
   if (!matchesPreparedPull(task, pull, contributor?.pr)) {
     if (contributor)
@@ -42,6 +76,7 @@ export async function observePreparedPublication(task: HostTask, signal: AbortSi
       );
     throw new Error('An existing pull request must match a retained accepting publication');
   }
+  if (history.some((e) => e.publication)) leases.set(task, { ...pull });
   task.note({ publicationObserved: { branch: task.branch, pull } });
 }
 
@@ -96,17 +131,23 @@ async function observedCheckpoint(
 ) {
   const { root, revision } = task.capture.source;
   const checkpoint = history.findLast((event) => event.checkpoint)?.checkpoint;
-  const confirmed = history.findLast((event) => event.confirmed)?.confirmed;
   const ref = `refs/heads/${task.branch}`;
   const branch = git(root, 'for-each-ref', '--format=%(objectname)', ref);
-  if (!checkpoint || checkpoint.head !== confirmed || branch !== confirmed)
+  const remote = reviewLease(task)?.head ?? history.findLast((e) => e.confirmed)?.confirmed;
+  if (
+    !checkpoint ||
+    !remote ||
+    branch !== checkpoint.head ||
+    (remote !== branch &&
+      (!reviewLease(task) || git(root, 'merge-base', remote, branch) !== remote))
+  )
     throw new Error('Moved staging recovery needs the same secured local checkpoint');
   if (git(root, 'worktree', 'list', '--porcelain').split('\n').includes(`branch ${ref}`))
     throw new Error('Moved staging recovery needs the task worktree removed after its checkpoint');
   if (git(root, 'merge-base', checkpoint.head, revision) !== before)
     throw new Error('Moved staging does not descend from the retained checkpoint base');
   const provider = taskRepository(task, signal);
-  if ((await provider.remoteHead(task.branch!)) !== checkpoint.head)
+  if ((await provider.remoteHead(task.branch!)) !== remote)
     throw new Error('The observed issue branch differs from its secured checkpoint');
   if ((await provider.remoteHead(task.config.base)) !== revision)
     throw new Error('Staging changed while preparing checkpoint recovery');
