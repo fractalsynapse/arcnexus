@@ -28,6 +28,8 @@ const usageSchema = z.object({
   }),
 });
 
+export type NativeTotals = z.output<typeof usageSchema>['total'];
+
 export const turnResult = z.looseObject({
   id: z.string(),
   status: z.enum(['completed', 'failed', 'interrupted']),
@@ -37,7 +39,12 @@ export const turnResult = z.looseObject({
 /** Map one App Server activity to the shared Codex journal while retaining the original payload. */
 export class AppServerEvents {
   private first?: z.output<typeof usageSchema>['last'];
-  private previous?: z.output<typeof usageSchema>['total'] = {};
+  private previous: NativeTotals | undefined = {};
+
+  /** A resumed thread with no observed baseline must report unknown for its first turn. */
+  resume(previous: NativeTotals | undefined) {
+    this.previous = previous;
+  }
   private usage?: z.output<typeof usageSchema>['total'];
 
   /** Emit streaming text for the usual timeline and preserve unknown thread events verbatim. */
@@ -57,11 +64,15 @@ export class AppServerEvents {
       )
         this.first = last;
       this.usage = total;
+      return { type: method, threadId: params.threadId, total, usage: this.report(), native };
     }
     if (method === 'turn/completed') {
       const firstInference = this.first;
       this.first = undefined;
-      return { type: 'turn.completed', usage: this.report(), firstInference, native };
+      const usage = this.report();
+      this.previous = this.usage;
+      this.usage = undefined;
+      return { type: 'turn.completed', usage, firstInference, native };
     }
     return { type: method, native };
   }
@@ -89,13 +100,13 @@ export class AppServerEvents {
   private report() {
     const previous = this.previous,
       current = this.usage;
-    this.previous = current;
-    this.usage = undefined;
     if (!current || !previous) return;
     const delta = (key: keyof typeof current) => {
       const total = current[key],
-        prior = previous?.[key] ?? 0;
-      return total !== undefined && total >= prior ? total - prior : undefined;
+        prior = previous[key] ?? (Object.keys(previous).length ? undefined : 0);
+      return total !== undefined && prior !== undefined && total >= prior
+        ? total - prior
+        : undefined;
     };
     return {
       input_tokens: delta('inputTokens'),

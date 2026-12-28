@@ -4,21 +4,21 @@ Stage: **proposed**. The [interface registry](../../docs/interface/registry.yaml
 records contract authority. The [Database component](../../.arc/architecture/components/database.yaml)
 defines the captured ownership and verification commands.
 
-Database owns analytical view migrations. The DB app provisions restricted
+Data owns analytical view migrations. The DB app provisions restricted
 read-only access to approved relations and functions. Enforce project and
 activity scope independently of submitted SQL. Agent queries have no access
 to application credentials or privileges to mutate records or grant authority.
 
 ## Ownership and public service
 
-When the approved transfer activates, Database owns the canonical ArcNexus
-PostgreSQL migration SQL, ordered series, ledger bootstrap, migration engine and
-migration compatibility evidence. The public Cordis entry binds the service to
-the caller's PostgreSQL connection and exposes typed asynchronous operations to
-apply and verify the canonical series. The service selects the series for both
-operations. Database owns future migration registration and ordering. Each
-applied entry keeps its ID, position, exact evaluated UTF-8 SQL and SHA-256
-identity, including whitespace and interpolated values.
+Domain plugins publish their own schema contributions. The trusted application
+binds these to Database through its public Cordis entry. Database validates the
+complete deployed manifest before touching PostgreSQL. Preserve historical IDs,
+positions, exact evaluated UTF-8 SQL and SHA-256 identities. For new migrations
+require owner-qualified IDs, SQL and explicit prerequisites. Reject duplicate
+registrations, unknown dependencies and cycles. Select ready entries in stable
+ID order after the historical prefix. Setup and readiness use the same immutable
+series. Database owns ordering, ledger bootstrap and transactional execution.
 
 The [DB app](../../apps/db/README.md) composes Database for setup and readiness
 and retains deployment role provisioning, cutover, import rehearsal, runtime
@@ -57,14 +57,10 @@ existing access.
 
 ## Supplier and upgrade obligations
 
-A model steward requests migration work through [Direction](../direction/contract.md#obligations).
-Name this contract, the required behavior, the supported predecessor and upgrade
-compatibility, and the consumer's public check, acceptance criterion and evidence.
-Direction links qualifying accepted Database work or sequences the Database
-assignment before its dependent. Database authors, registers and verifies the
-migration. The consumer verifies its feature through its public entry against the
-upgraded database. For this transfer, DB app composition depends on
-`database-migration-compatibility`.
+The model steward registers and tests its own migrations through the public
+domain contribution. Request a supplier through [Direction](../direction/contract.md#obligations)
+only for a missing foreign capability, such as a new transaction facility.
+Retain the predecessor, consumer check, criterion and evidence on return.
 
 The assembled upgrade check starts with an immutable supported predecessor that
 has migrations pending in the candidate. Record its exact commit, install it

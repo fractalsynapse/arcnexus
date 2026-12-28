@@ -209,3 +209,114 @@ test('CO-25: estimate complete priced work including corrections at each capture
   );
   assert.equal(pricedTurn(new MeasurementScenario(), 'other', 'b', 9, usage).cost.estimate, null);
 });
+
+test('original assignment time spans supplier insertion, restart and a Host change', () => {
+  const scenario = new MeasurementScenario();
+  const plan = (...ids: string[]) => ({ plan: { milestones: ids.map((id) => ({ id })) } });
+  const advance = (completed: number) => ({ position: { completed } });
+  scenario.feed({ hostRuntime: { image: 'a' } }, 0);
+  scenario.feed(plan('shipping', 'invoicing'), 10);
+  scenario.feed(plan('stock', 'shipping', 'invoicing'), 100);
+  scenario.feed(advance(1), 300);
+  scenario.feed({ outcome: { kind: 'blocked' } }, 400);
+  scenario.feed({ hostRuntime: { image: 'b' } }, 600, 2);
+  scenario.feed(advance(2), 800, 2);
+  scenario.feed(advance(3), 900, 3, 2);
+  const ledger = scenario.projection.snapshot(1000).assignments;
+  assert.deepEqual(ledger?.original, ['shipping', 'invoicing']);
+  assert.deepEqual(ledger?.inserted, ['stock']);
+  assert.deepEqual(ledger?.accepted, ['stock', 'shipping']);
+  assert.equal(ledger?.elapsedMs.shipping, 790);
+  assert.equal(ledger?.elapsedMs.stock, 200);
+  assert.equal(ledger?.elapsedMs.invoicing, 200);
+  assert.equal(ledger?.runtimeChanges, 1);
+});
+
+test('CO-25 parallel acceptance tracks the actual dispatched lifetimes and charges delivery to the last finisher', () => {
+  const s = new MeasurementScenario();
+  const clock = (phase: string, node: string, at: number, extra: object = {}) =>
+    s.feed({ milestoneTiming: { phase, node, at, ...extra } }, at);
+  s.feed({ plan: { milestones: [{ id: 'invoice' }, { id: 'ledger' }] } }, 20);
+  clock('dispatched', 'invoice', 70, { startedAt: 10, queuedMs: 50 });
+  clock('dispatched', 'ledger', 140, { startedAt: 140, queuedMs: 120 });
+  s.feed(
+    {
+      position: { completed: 0, accepted: ['ledger'] },
+      milestoneTiming: { node: 'ledger', phase: 'accepted', at: 185, final: false },
+    },
+    185,
+  );
+  const interim = s.projection.snapshot(200).assignments;
+  assert.deepEqual(interim?.accepted, ['ledger']);
+  assert.deepEqual(interim?.elapsedMs, { invoice: 190, ledger: 45 });
+  s.feed(
+    {
+      position: { completed: 2, accepted: ['invoice', 'ledger'] },
+      milestoneTiming: { node: 'invoice', phase: 'accepted', at: 250, final: true },
+    },
+    250,
+  );
+  clock('delivered', 'invoice', 340);
+  const final = s.projection.snapshot(455).assignments;
+  assert.deepEqual(final?.elapsedMs, { invoice: 330, ledger: 45 });
+});
+
+test('restored journal charges old cumulative restarts and new turn increments exactly once', () => {
+  const scenario = new MeasurementScenario();
+  const turn = (activation: string, ordinal: number, tokenCount: number, delta = false) => {
+    scenario.feed({ nativeStarted: { activation, model: 'luna' } }, 0);
+    const event = (entry: object) =>
+      scenario.feed({ nativeEvent: { activation, event: entry } }, 1);
+    event({ type: 'thread.model', model: 'luna', threadId: 'repeat', ordinal });
+    event({
+      type: 'turn.completed',
+      usage: { input_tokens: tokenCount },
+      ...(delta && { usageBasis: 'turn' }),
+    });
+    scenario.feed({ nativeFinished: { activation, durationMs: 1 } }, 2);
+  };
+  turn('a', 1, 100);
+  turn('b', 2, 70);
+  turn('c', 1, 190);
+  turn('d', 1, 300, true);
+  assert.equal(scenario.projection.snapshot().usage.input_tokens.reported, 490);
+});
+
+test('CO-25 interruption recovers only the uncharged increment of the correct thread', () => {
+  const scenario = new MeasurementScenario();
+  sample(scenario, 'a', 'one', 200, 50);
+  sample(scenario, 'b', 'two', 800, 10);
+  sample(scenario, 'c', 'one', 220);
+  sample(scenario, 'd', 'one', 235, 15);
+  const { usage } = scenario.projection.snapshot();
+  assert.equal(usage.input_tokens.reported, 95);
+  assert.equal(usage.cached_input_tokens.reported, 20);
+  assert.equal(usage.output_tokens.reported, 20);
+  assert.equal(usage.reasoning_output_tokens.reported, 20);
+});
+
+function sample(
+  scenario: MeasurementScenario,
+  activation: string,
+  threadId: string,
+  total: number,
+  completed?: number,
+) {
+  scenario.feed({ nativeStarted: { activation, model: 'luna' } }, 0);
+  const send = (event: object) => scenario.feed({ nativeEvent: { activation, event } }, 1);
+  send({ type: 'thread.model', threadId, model: 'luna', ordinal: 1 });
+  for (const n of [total - 1, total])
+    send({
+      type: 'thread/tokenUsage/updated',
+      threadId,
+      total: {
+        inputTokens: n,
+        cachedInputTokens: n - 2,
+        outputTokens: n,
+        reasoningOutputTokens: n - 2,
+      },
+    });
+  if (completed !== undefined)
+    send({ type: 'turn.completed', usageBasis: 'turn', usage: { input_tokens: completed } });
+  scenario.feed({ nativeFinished: { activation, durationMs: 1 } }, 2);
+}

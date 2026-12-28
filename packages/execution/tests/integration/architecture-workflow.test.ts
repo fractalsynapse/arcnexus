@@ -1,3 +1,4 @@
+import { probeFixture } from '../fixtures/runner-probe.js';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,6 +31,7 @@ class ArchitectureDeliveryScenario {
   readonly fixture;
   readonly workflow;
   readonly calls: string[] = [];
+  private probe?: ReturnType<typeof probeFixture>;
 
   /** Substitute agent and delivery ports only; preserve real guide application, Git and Coordination. */
   constructor(
@@ -153,6 +155,11 @@ class ArchitectureDeliveryScenario {
   /** Supply an explicit actor-authored fixture plan through the ordinary Direction port. */
   private plan(): Plan {
     this.calls.push('director');
+    if (this.probe) {
+      const { task } = this.fixture;
+      this.probe.observed.revision = task.capture.source.revision;
+      task.note({ commandAvailability: this.probe.observed });
+    }
     for (const file of this.fixture.proposal.files)
       assert.equal(gitSource(this.fixture.workspace, 'HEAD', file.path), file.content);
     return {
@@ -229,6 +236,8 @@ class ArchitectureDeliveryScenario {
   /** Stand in for inference while retaining the real scoped gate, host writer and branch commits. */
   private observeDrafts(t: TestContext) {
     const { task, workspace } = this.fixture;
+    this.probe = probeFixture(task, t, 'service');
+    const { observed, binding } = this.probe;
     t.mock.method(
       task,
       'activate',
@@ -239,7 +248,18 @@ class ArchitectureDeliveryScenario {
             selection,
             task: { ...input, goal: task.goal, worktree: workspace, evidence: [] },
           },
-          async () => this.stewardDraft(selection, (input.milestone as { id: string }).id),
+          async () => {
+            const evidence = (input.assignment as { runnerAvailability?: unknown })
+              .runnerAvailability;
+            if (selection.component === 'service')
+              assert.deepEqual(evidence, {
+                ...observed,
+                bindings: [binding],
+                purpose: 'Provisioning only. Check results remain required.',
+              });
+            else assert.equal(evidence, undefined);
+            return this.stewardDraft(selection, (input.milestone as { id: string }).id);
+          },
           signal,
         ),
     );

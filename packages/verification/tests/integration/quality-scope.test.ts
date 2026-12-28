@@ -24,7 +24,7 @@ class ScopeVerification {
       revision: 'baseline',
     },
     project: {
-      verifier: { component: 'auditor', activity: 'assessment' },
+      council: [{ component: 'auditor', activity: 'assessment', requiresResults: true }],
       checks: policy.checks,
     },
     components: {},
@@ -96,6 +96,7 @@ class ScopeVerification {
       'activate',
       async (...[, , data]: Parameters<HostTask['activate']>) => ({
         ...(data.assignment as { accepted: Record<string, unknown> }).accepted,
+        feedback: 'Continue validating check scope.',
         criteria: ['works'],
         evidence: [...this.task.evidence],
       }),
@@ -131,3 +132,112 @@ test('valid passing check scope retains independent candidate acceptance', async
   const scenario = new ScopeVerification(context);
   assert.equal((await scenario.run()).kind, 'accepted');
 });
+
+const specialties = ['safety', 'economy', 'quality', 'coverage', 'reuse'];
+
+for (const rejection of [true, false]) {
+  test(
+    'VI-1 parallel council collects every verdict and waits for checks, rejection=' + rejection,
+    async (t) => {
+      const { fixture, task, entries, release } = parallelAssessment(t, rejection);
+      let settled = false;
+      const result = fixture.run().finally(() => {
+        settled = true;
+      });
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const before = entries.slice();
+      release();
+      assert(!settled);
+      const verdict = await result;
+      assert.deepEqual(before, specialties);
+      assert.equal(verdict.kind, rejection ? 'rejected' : 'accepted');
+      if (verdict.kind === 'rejected') assert.equal(verdict.findings.length, 2);
+      assert.equal(
+        task.observations<{ councilAssessment?: unknown }>().filter((o) => o.councilAssessment)
+          .length,
+        specialties.length,
+      );
+    },
+  );
+}
+
+function opinion(assignment: unknown, activity: string, path: string, reject: boolean) {
+  const evidence = [path],
+    feedback = 'Improve ' + activity + ' by documenting its constraints';
+  const { accepted, rejected } = assignment as Record<string, object>;
+  if (reject && ['coverage', 'reuse'].includes(activity))
+    return {
+      ...rejected,
+      feedback,
+      findings: [{ criterion: 'works', owner: 'service', reason: activity, evidence }],
+    };
+  return { ...accepted, feedback, criteria: ['works'], evidence };
+}
+
+function parallelAssessment(
+  t: TestContext,
+  rejection: boolean,
+  needsResults?: string,
+  failing = false,
+) {
+  const fixture = new ScopeVerification(t);
+  const { task } = fixture;
+  const council = specialties.map((activity) => ({ component: 'auditor', activity }));
+  Object.assign(task.capture.project, { council });
+  const evidence = task.store('proof', 'independent observations');
+  const entries: string[] = [];
+  const release = pauseCheck(t, task, failing);
+  t.mock.method(
+    task,
+    'activate',
+    async (...[, member, request]: Parameters<HostTask['activate']>) => {
+      entries.push(member.activity);
+      if (
+        member.activity === needsResults &&
+        (request.assignment as { inProgress?: string }).inProgress
+      )
+        return { kind: 'await-checks' };
+      return opinion(request.assignment, member.activity, evidence, rejection);
+    },
+  );
+  return { fixture, task, entries, release };
+}
+
+test('VI-1 only a reviewer requesting pending evidence resumes after the actual results', async (t) => {
+  const { fixture, task, entries, release } = parallelAssessment(t, false, 'coverage');
+  const waiting = fixture.run();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  release();
+  assert.equal((await waiting).kind, 'accepted');
+  assert.deepEqual(entries, [...specialties, 'coverage']);
+  const events = task.observations<{
+    councilAwaitingResults?: unknown;
+    councilAssessment?: { pending: boolean };
+  }>();
+  assert.equal(events.filter((e) => e.councilAwaitingResults).length, 1);
+  assert.equal(events.filter((e) => e.councilAssessment?.pending === false).length, 1);
+});
+
+test('VI-3a simultaneous command and review failures retain both sources for Direction', async (t) => {
+  const { fixture, entries, release } = parallelAssessment(t, true, undefined, true);
+  const waiting = fixture.run();
+  release();
+  const result = await waiting;
+  assert.equal(result.kind, 'check-failed');
+  assert.deepEqual(entries, specialties);
+  assert(result.kind === 'check-failed' && result.findings?.length === 2);
+});
+
+function pauseCheck(t: TestContext, task: HostTask, failing: boolean) {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const check = task.check.bind(task);
+  t.mock.method(task, 'check', async (...args: Parameters<HostTask['check']>) => {
+    await pending;
+    const actual = await check(...args);
+    return failing ? { ...actual, status: 1 } : actual;
+  });
+  return release;
+}

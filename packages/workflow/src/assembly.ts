@@ -44,6 +44,8 @@ export async function assessCandidate(
     Boolean(input.standing || input.inbox),
   );
   signal.throwIfAborted();
+  if (input.reviewTree && candidate.digest !== input.reviewTree)
+    throw Error('Reassembled guide differs from the approved re-review tree');
   if (rejected.has(reviewKey(candidate)))
     throw new Error('Correction repeated a rejected candidate and its review evidence');
   return recordAssessment(services.verification, session, plan, candidate, signal);

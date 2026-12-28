@@ -1,30 +1,42 @@
+import { investigation, investigativeCommand } from './diagnostic-check.js';
+import { predictionRepair } from './prediction-repair.js';
+import { assertTestingScope, completionScope } from './testing-red.js';
 import { candidateAuthority, guideChecks } from './guide-checks.js';
 import { git } from './git.js';
 import { DependencyFailure, taskCommands } from './task-commands.js';
 import { runSelectedCheck } from './project-tools.js';
 import type { CommandObservation } from './command-checks.js';
 import type { HostTask } from './index.js';
-import { UnavailableCheck, checkResult, type CheckScope, type CheckResult } from './check.js';
+import {
+  unconfirmedPrediction,
+  UnavailableCheck,
+  checkResult,
+  type CheckScope,
+  type CheckResult,
+} from './check.js';
 export type CheckContext = Pick<
   HostTask,
   'artifact' | 'capture' | 'config' | 'note' | 'observations' | 'worktree'
 >;
 
 /** Candidate checks use admitted commands even if the candidate updates the catalog. */
-export function candidateContext(task: HostTask, capture = candidateAuthority(task)): CheckContext {
-  if (task.capture === capture) return task;
+export function candidateContext(
+  task: HostTask,
+  capture = candidateAuthority(task),
+  worktree = task.worktree,
+): CheckContext {
+  if (task.capture === capture && worktree === task.worktree) return task;
   return {
     capture,
     config: task.config,
-    worktree: task.worktree,
+    worktree,
     artifact: task.artifact.bind(task),
     note: task.note.bind(task),
     observations: task.observations.bind(task),
   };
 }
 
-/** Select a single exact command without turning a prefix or an optional check into acceptance. */
-function select(task: HostTask, context: CheckContext, id: string, scope?: CheckScope) {
+function policyGrants(task: HostTask, context: CheckContext, scope?: CheckScope) {
   const { capture, worktree } = context;
   const stage = () => {
     const tree = git(worktree!, 'write-tree');
@@ -34,9 +46,19 @@ function select(task: HostTask, context: CheckContext, id: string, scope?: Check
     return 'guide';
   };
   const selected = scope ? capture.inspectVerification(scope.owner, scope.activity) : undefined;
-  const grants = selected
-    ? { ...selected.grants, scripts: selected.scripts }
-    : capture.inspectChecks(stage());
+  return scope?.activityVerification?.policy === 'amendment' &&
+    scope.expected === 'pass' &&
+    !scope.checkOrigin &&
+    !scope.regression
+    ? task.config.capture.inspectChecks('amendment')
+    : selected
+      ? { ...selected.grants, scripts: selected.scripts }
+      : capture.inspectChecks(stage());
+}
+
+/** Select a single exact command without turning a prefix or an optional check into acceptance. */
+function select(task: HostTask, context: CheckContext, id: string, scope?: CheckScope) {
+  const grants = policyGrants(task, context, scope);
   const { shell } = grants;
   if (!shell.verification.includes(id) && !(scope && shell.optionalChecks?.includes(id)))
     throw new Error('Unavailable verification command: ' + id);
@@ -45,6 +67,13 @@ function select(task: HostTask, context: CheckContext, id: string, scope?: Check
     (scope.activity !== 'testing' || scope.expected !== 'fail' || shell.verification.includes(id))
   )
     throw new Error('Only optional Testing commands may establish a regression');
+  if (
+    shell.supervisedChecks?.includes(id) &&
+    shell.optionalChecks?.includes(id) &&
+    !scope?.regression
+  )
+    throw new Error('Supervised optional checks require a captured regression');
+  if (scope?.regression) assertTestingScope(task, scope.owner);
   return { ...grants, shell: { ...shell, verification: [id], optionalChecks: [] } };
 }
 
@@ -54,11 +83,12 @@ export async function runCheck(
   id: string,
   signal: AbortSignal,
   scope?: CheckScope,
+  context: CheckContext = scope ? task : candidateContext(task),
 ): Promise<CheckResult> {
   signal.throwIfAborted();
-  const context = scope ? task : candidateContext(task);
   const worktree = context.worktree;
   if (!worktree) throw new Error('Missing verification workspace');
+  scope = completionScope(task, id, scope);
   const grants = select(task, context, id, scope);
   if (scope?.regression) task.note({ regressionIntent: { id, scope } });
   const runtime = await taskCommands(task, context, grants, signal, undefined, scope).catch(
@@ -66,7 +96,8 @@ export async function runCheck(
   );
   if ('id' in runtime) return runtime;
   const history = task
-    .observations<{ command?: CommandObservation }>()
+    .observations<{ command?: CommandObservation }>('command')
+    .filter((event) => !investigation(event, context.capture))
     .flatMap(({ command }) => (command?.inputs ? [command] : []));
   const result = await runSelectedCheck(
     context.capture,
@@ -105,7 +136,7 @@ async function recordCheck(
   task.journal.assertWriter();
   if (!event || event.command !== id) throw new Error('Missing command observation: ' + id);
   const check = checkResult(event);
-  await assess(check, event, history, scope);
+  await assess(check, event, history, scope, predictionRepair(task, id, scope));
   const reusedFrom = history.includes(event) ? event.log : undefined;
   recordProof(task, check, scope, reusedFrom);
   return check;
@@ -153,6 +184,8 @@ function unavailable(task: HostTask, id: string, diagnostic: string) {
 /** Attribute Host checks without folding tool calls into the activity gate. */
 function recordProof(task: HostTask, check: CheckResult, scope?: CheckScope, reusedFrom?: string) {
   const { activityVerification, checkOrigin, ...selected } = scope ?? {};
+  if (scope && checkOrigin === 'tool' && investigativeCommand(task.capture, scope, check.id))
+    return task.note({ probeResult: check, scope: selected });
   task.note({ check, scope: scope && selected, activityVerification, checkOrigin, reusedFrom });
 }
 
@@ -161,6 +194,7 @@ async function assess(
   event: CommandObservation,
   history: CommandObservation[],
   scope?: CheckScope,
+  repair?: ReturnType<typeof predictionRepair>,
 ) {
   if (event.inputs.postgresql) {
     const { confirmedContribution } = await import('../../verification/src/index.js');
@@ -173,11 +207,12 @@ async function assess(
     check.status > 0 &&
     !check.diagnostic
   ) {
-    const { confirmedRegression } = await import('../../verification/src/index.js');
-    const regression = confirmedRegression(event, scope.regression, history);
-    if (regression) check.regression = regression;
-    else
-      check.diagnostic =
-        'Expected assertion was not confirmed by the original prediction and complete test report';
+    const { reviewRegression, reviewPredictions } = await import('../../verification/src/index.js');
+    const decision = repair
+      ? reviewPredictions(repair.pending, repair.prior, event, repair.runtime, repair.criteria)
+      : reviewRegression(event, scope.regression, history);
+    check.predictionReview = decision;
+    if (decision.prediction) check.regression = decision.prediction;
+    else check.diagnostic = unconfirmedPrediction;
   }
 }

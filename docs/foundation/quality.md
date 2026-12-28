@@ -42,12 +42,37 @@ computed metadata and duplicate fields are refused before filtering. Every
 maintained suite declares its metadata. Tags describe suites; native selection
 does not claim that a controlled provider fixture was a live model observation.
 
-Before running the optional `owner-tests` operation, ArcNexus checks for
+## Early feedback for stewards
+
+When Shell lists the diagnostic command, run `npm run probe -- <owner>` to
+check owner TypeScript files, immediate static importers and owner TypeScript
+lint. A finding in a foreign consumer identifies a potential supplier. Confirm
+the intended public contract and request the smallest needed change from its
+owner. Indirect consumers and runtime dependencies still need integrated checks.
+
+To investigate one suite, append its literal path. For example,
+`npm run probe -- coordination packages/coordination/tests/unit/child-sessions.test.ts`
+transpiles the project and its child-process fixtures into disposable output
+under `dist/` and runs only that suite. It omits type checking and application
+packaging. A missing service, skipped case or failed test prevents a clean
+result. Use the declared fixture route for service-dependent cases.
+Neither probe can satisfy an expected failure or a passing verification gate.
+
+## Owner checks
+
+Before running the owner test command, ArcNexus checks for
 suites in the steward's current worktree. An owner with no suites gets an
 inapplicability record. It remains a valid component and still needs applicable
 formatting and lint, shared types/build and mandatory assembled verification.
 `npm run check` checks source, tests, fixtures and tooling without emitting;
 `npm run build` cleans generated output and compiles the assembled program.
+Use `npm run test:built -- <owner>` to run suites against a build you just
+verified. CI runs this same stage for each selection. `npm test` still
+prepares its own build in an ordinary checkout. A confined local check can
+consume a read-only output tree from the captured build command in the same
+execution. The Host verifies the tree digest and source, dependencies,
+toolchain and authority identities. A changed snapshot needs a fresh build.
+Managed services build in their own environments.
 These are repository checks, not owner-suite substitutes.
 
 Repository source preparation uses the locked toolchain. Preparing dependencies
@@ -185,3 +210,24 @@ their existing contracts.
 
 For rejected input, assert both the rule ID and message ID. For valid input,
 assert zero diagnostics.
+
+### Hosted baseline
+
+Before ordinary hosted engineering the Host exercises the owners in the
+accepted plan on the clean captured checkout. An optional regression command
+can share its equivalent passing route. Unavailable services, wrong bindings,
+interruption and failed checks block engineering. An owner without suites
+keeps the explicit applicability result. The journal distinguishes these
+observations from regression evidence and candidate checks.
+
+Use complementary `--tag` and `--exclude-tag` selections when suites owned by
+one component need different environments. Untagged additions run in the
+default selection. The Host workflow suite requires both a trusted sandbox
+supervisor and a private PostgreSQL fixture. Require every selected case to
+run on that route.
+
+Validate the entire catalog when provisioning the deployment. For checks
+that create sandboxes, bind both supervised modes in the approved launcher
+configuration and the matching activity definitions. Preserve direct user
+namespace denial. A successful run outside the Host does not qualify the
+worker. Revalidate when inputs change.

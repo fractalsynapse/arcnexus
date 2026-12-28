@@ -1,12 +1,18 @@
+import { activityHistory } from './analytical-history.js';
 /** Keep the original migration byte-identical when replacing the projection in an existing store. */
-function verificationView(verb: 'CREATE' | 'CREATE OR REPLACE', command: string, inputs: string) {
+function verificationView(
+  verb: 'CREATE' | 'CREATE OR REPLACE',
+  command: string,
+  inputs: string,
+  source = 'arcnexus_analytics.observations',
+) {
   return `${verb} VIEW arcnexus_analytics.verification WITH (security_barrier) AS
       SELECT run, sequence, recorded_at, ${command} AS command,
              event#>'{check,args}' AS arguments, event#>>'{check,status}' AS status,
              event#>>'{check,log}' AS log, ${inputs} AS inputs,
              (event#>>'{check,durationMs}')::numeric AS duration_ms,
              event ? 'reusedFrom' AS reused
-      FROM arcnexus_analytics.observations WHERE event ? 'check';`;
+      FROM ${source} WHERE event ? 'check';`;
 }
 
 const executable = "event#>>'{check,command}'";
@@ -66,11 +72,7 @@ export const executionHistoryMigration = {
 /** Current check IDs contain the submitted command. Historical IDs named operations. */
 export const verificationInputsMigration = {
   id: 'database/verification-inputs',
-  sql: verificationView(
-    'CREATE OR REPLACE',
-    `CASE WHEN event#>'{check,inputs}' IS NOT NULL THEN COALESCE(event#>>'{check,id}', ${executable}) ELSE ${executable} END`,
-    `COALESCE(event#>'{check,inputs}', ${historicalInput})`,
-  ),
+  sql: verificationInputs(),
 };
 
 /** Keep the original view's columns, join semantics, grants and security barrier. */
@@ -119,4 +121,24 @@ export const outcomeFieldsMigration = {
  COMMENT ON COLUMN arcnexus_analytics.observations.event IS 'Complete original journal event. Prefer scalar fields for summaries';
  COMMENT ON COLUMN arcnexus_analytics.observations.outcome_kind IS 'Recorded outcome at this sequence, null when absent';
  COMMENT ON COLUMN arcnexus_analytics.receipts.outcome IS 'Complete workflow outcome document, distinct from journal events';`,
+};
+
+function verificationInputs(source?: string) {
+  return verificationView(
+    'CREATE OR REPLACE',
+    `CASE WHEN event#>'{check,inputs}' IS NOT NULL THEN COALESCE(event#>>'{check,id}', ${executable}) ELSE ${executable} END`,
+    `COALESCE(event#>'{check,inputs}', ${historicalInput})`,
+    source,
+  );
+}
+
+/** Keep analytical filters inside the scoped barrier so PostgreSQL can use partial indexes. */
+export const historyLookupMigration = {
+  id: 'database/history-lookup',
+  sql: `
+ CREATE INDEX journal_outcomes ON ${events} (run,project,id) WHERE content::jsonb#>>'{outcome,kind}' IS NOT NULL;
+ CREATE INDEX journal_turns ON ${events} (project,run) WHERE content::jsonb#>>'{nativeEvent,event,type}'='turn.completed';
+ CREATE INDEX journal_checks ON ${events} (project,run,id) WHERE content::jsonb ? 'check';
+ ${activityHistory(scopedEvents + ' AS activity').join('\n')}
+ ${verificationInputs(scopedEvents + ' AS checks')}`,
 };

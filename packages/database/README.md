@@ -1,7 +1,13 @@
 # PostgreSQL migration ownership
 
-The approved transfer places the canonical PostgreSQL SQL, ordered series,
-ledger bootstrap and migration engine behind Database's public Cordis service.
+Each model owner publishes its PostgreSQL schema in its public
+`src/migrations.ts` entry. The [DB app](../../apps/db/src/index.ts) binds those
+contributions to Database. Include an owner-qualified stable ID, SQL and a
+`requires` list of migration IDs in each new entry. Use an empty list for an
+independent addition. Setup rejects missing, cyclic or duplicate registrations
+before connecting. Deployed entries retain their original SQL, digest and order.
+New entries follow the deployed prefix in stable prerequisite order.
+
 The [Database contract](contract.md) defines apply and read-only verification,
 including the advisory lock, ledger digest checks and rollback. The existing
 setup and readiness paths serve deployment callers through the DB app switch.
@@ -46,7 +52,7 @@ The clarification records every position, ID, byte length and digest and gives
 the full operator artifact path. After the composition switch, the DB app setup
 delegates to Database, so recording its SQL observes the candidate again.
 Compare the candidate's ordered SQL and bootstrap placement to the immutable
-capture using the retained [fingerprint assertions](tests/baseline.ts).
+capture using the retained [fingerprint assertions](src/history.ts).
 
 ## Historical migration fixture
 
@@ -68,7 +74,7 @@ and inputs.
 
 Fixture apply uses the same ledger bootstrap, advisory lock and transaction as
 canonical apply. Deployment setup and readiness continue to select the full
-canonical series through `databasePlugin(connection)`.
+canonical series through `databasePlugin(connection, platformMigrations)`.
 
 Direction sequences `database-historical-migration-fixture` before the paused
 DB app assignment and retains the accepted `database-migration-compatibility`
@@ -104,7 +110,7 @@ registered connections and drops the database.
 
 The [Database compatibility suite](tests/integration/migration-compatibility.test.ts)
 exercises Database's public Cordis entries against isolated PostgreSQL. Its
-[pre-write fingerprints](tests/baseline.ts) come from the original manifest
+[pre-write fingerprints](src/history.ts) come from the original manifest
 described above and remain independent of the fixture and candidate series.
 
 For the `database-migration-proof-public-boundary` supplier contribution, retain
@@ -114,7 +120,7 @@ zero skips for Architecture's assembled review.
 `database-migration-compatibility` supplies the DB app composition milestone.
 Compile the Database service and use the
 [declared Database checks](../../.arc/architecture/components/database.yaml)
-to compare all 24 ordered entries and the separate bootstrap, including
+to compare the ordered historical entries and the separate bootstrap, including
 interpolated SQL. On isolated PostgreSQL, demonstrate fresh apply, read-only
 verification, repeated apply with identical ledger and retained state, and
 digest refusal that rolls back earlier work from the same invocation. The
@@ -130,10 +136,3 @@ verify exact retained values and workflow position. Compare the ledger and
 retained-state signatures again after repeat apply. Follow the predecessor's
 rollout requirements and retain refusal evidence for inadmissible state where
 a drain is required. Independent review and staging verification remain required.
-
-Model stewards request migration work through
-[Direction](../direction/contract.md#obligations) using the
-[contract's supplier and upgrade obligations](contract.md#supplier-and-upgrade-obligations).
-The request names the observable change, supported predecessor, public
-consumer check, criterion and evidence. Direction links qualifying Database
-work or sequences the Database assignment before the consumer.

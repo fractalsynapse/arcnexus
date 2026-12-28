@@ -135,3 +135,13 @@ export const historySearchMigration = {
     $$;
   `,
 };
+
+/** Match the Host's exact membership lookup without indexing unrelated journal payloads. */
+export const artifactLookupMigration = {
+  id: 'coordination/artifact-lookup',
+  sql: `
+    CREATE INDEX journal_artifacts ON arcnexus_coordination.events
+    USING hash (arcnexus_coordination.json_extract(content, '$.artifact'))
+    WHERE arcnexus_coordination.json_extract(content, '$.artifact') IS NOT NULL;
+  `,
+};

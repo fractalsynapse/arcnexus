@@ -1,7 +1,9 @@
+x-verification-database: postgres
 services:
   postgres:
     image: postgres:18.7-bookworm
     user: '999:999'
+    working_dir: /tmp
     environment:
       POSTGRES_USER: arcnexus
       POSTGRES_DB: arcnexus
@@ -32,7 +34,10 @@ services:
       - /bin/sh
       - -ec
       - |
+        rm -f /tmp/arc-tests-ready
         cp -a /candidate/. /workspace/
+        node_modules/.bin/esbuild apps/db/src/cli.ts --bundle --packages=external --platform=node --format=esm --outfile=node_modules/.cache/arc-migrate.mjs
+        ARC_DATABASE_URL="$ARC_TEST_DATABASE_URL" node node_modules/.cache/arc-migrate.mjs migrate
         touch /tmp/arc-tests-ready
         exec sleep infinity
     healthcheck:

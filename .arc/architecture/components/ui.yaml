@@ -4,6 +4,7 @@ purpose: |
   UI owns reusable browser layouts, controls, displays and interaction state through public
   plugins. Keep view behavior accessible across input methods and viewport sizes. Web
   composes resources. UI cannot start trusted work or determine approval policy.
+  Own PostgreSQL migrations and continuity for user preferences.
 objectives:
   - measure: The web frame and its controls are reusable through the UI plugin's public entry.
   - measure: One selected theme supplies the site background and default presentation across registered workspaces.
@@ -12,7 +13,26 @@ constraints:
   - failure: A second implementation of a shared display or layout is authored for fixture use.
 owns:
   - packages/ui
+dependencies:
+  provides: [browser-controls]
+  requires:
+    - capability: migration-engine
+  validation: [web-app]
+  services: [postgres]
 activityFlow:
+  include: [documentation, refactoring, correction, migration]
+  verification:
+    after: review
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -20,7 +40,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -54,9 +74,10 @@ activities:
     instructions: |-
       Describe the component contract, accessible names, keyboard behavior, responsive
       states and emitted decisions.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -69,22 +90,15 @@ activities:
     instructions: |-
       Exercise rendered controls with pointer and keyboard. Check focus, disabled behavior,
       empty and error states, narrow layouts and multiple consumers.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
@@ -93,20 +107,14 @@ activities:
     instructions: |-
       Implement reusable behavior in the shared control. Keep caller decisions explicit,
       preserve focus and clean up listeners on disposal.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
@@ -115,9 +123,10 @@ activities:
     instructions: |-
       Check keyboard and pointer parity, visual overflow, late updates and reuse without
       project-specific policy.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

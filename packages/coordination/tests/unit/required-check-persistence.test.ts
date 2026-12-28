@@ -257,3 +257,47 @@ async function observePending(
     provider: input.provider,
   });
 }
+
+test('CO-32 independent milestones may verify the same command without releasing each other', async (t) => {
+  const url = process.env.ARC_TEST_DATABASE_URL;
+  if (!url) return t.skip('Requires isolated PostgreSQL');
+  const fixture = new RequiredCheckFixture(url);
+  t.after(() => fixture.close());
+  await fixture.open();
+  const { owner, journal } = await fixture.admit('Two API contributions');
+  const create = (milestone: string) => ({ ...assignment(owner.request, journal), milestone });
+  const [left, right] = [create('a'.repeat(64)), create('b'.repeat(64))] as const;
+  const api = fixture.requests;
+  await Promise.all([left, right].map((input) => api.assignRequiredCheck(owner, input)));
+  await assert.rejects(
+    api.assignRequiredCheck(owner, create(left.milestone)),
+    /pending required check/,
+  );
+  await finishSibling(api, owner, left, right);
+  const history = await api.claimedRequiredChecks(owner);
+  assert.deepEqual(
+    history.filter((entry) => entry.assignment.id === left.id),
+    [{ assignment: left, result: null, released: false }],
+  );
+});
+
+async function finishSibling(
+  api: WorkflowRequests,
+  owner: Parameters<WorkflowRequests['completeRequiredCheck']>[0],
+  left: CheckAssignment,
+  right: CheckAssignment,
+) {
+  const result = {
+    assignment: right,
+    outcome: { kind: 'passed' as const, exit: 0 },
+    artifacts: ['right.log'],
+  };
+  await assert.rejects(
+    api.completeRequiredCheck(owner, {
+      ...result,
+      assignment: { ...right, milestone: left.milestone },
+    }),
+    /mismatched/,
+  );
+  await api.completeRequiredCheck(owner, result);
+}

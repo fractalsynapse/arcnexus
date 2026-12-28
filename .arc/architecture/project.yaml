@@ -1,6 +1,10 @@
 id: arcnexus
 remote: https://github.com/fractalsynapse/arcnexus.git
 knowledgeRoot: .arc
+requireBehavior: true
+milestoneTiming:
+  targetMinutes: 15
+  hardMinutes: 30
 contractRegistry: docs/interface/registry.yaml
 planTemplate: .arc/architecture/plan-template.md
 application: cli-app
@@ -20,9 +24,12 @@ delivery:
 director:
   component: direction
   activity: planning
-verifier:
-  component: reviewer
-  activity: assessment
+council:
+  - { component: reviewer, activity: security }
+  - { component: reviewer, activity: performance }
+  - { component: reviewer, activity: code-quality }
+  - { component: reviewer, activity: test-coverage }
+  - { component: reviewer, activity: extensibility }
 architect:
   component: architecture
   activity: updating
@@ -33,8 +40,34 @@ architect:
 planner:
   component: planner
   activity: planning
+contributionFamilies:
+  refactoring:
+    purpose: Preserve observable behavior. Characterize it in Testing, change structure, then compare the result with that characterization.
+    sequence: [testing, implementation, review]
+  migration:
+    regression: required
+    purpose: Evolve this domain's schema with documented intent. Preserve history and exercise the immutable predecessor, ledger and upgraded reader with real PostgreSQL.
+    sequence: [testing, implementation, review]
+  documentation:
+    purpose: Update owned documentation without changing product behavior, executable policy or contract obligations.
+    sequence: [documentation, review]
+  amendment:
+    contractOnly: true
+    purpose: Verify only the approved contract patch and its registry entry. No other writes. Apply the captured amendment checks after separate self-review.
+    sequence: [implementation, review]
+  infrastructure:
+    regression: required
+    purpose: Establish a service or build capability. Define its environment and readiness, prove isolation and failure handling, then implement it.
+    sequence: [documentation, testing, implementation, review]
+  correction:
+    regression: required
+    purpose: Correct a specific demonstrated gap with unchanged documented intent. Reproduce the defect and repair it within the accepted scope.
+    sequence: [testing, implementation, review]
 checks:
   environment: host
+  amendment:
+    - command: npm run check:specification
+      git: inventory
   guide:
     - command: arcnexus architecture check-ownership
       git: inventory
@@ -57,10 +90,20 @@ checks:
   production:
     - npm test
 capabilities:
+  buildOutput:
+    command: npm run build
+    directory: dist
+    consumers: [npm test]
   defaults: [basic]
+  ownerProbes:
+    npm run probe: npm run probe -- {owner}
   hints:
+    - commands: [npm run probe]
+      text: 'Run the exact command in diagnostics for owner lint and type errors including direct consumers. Append one owned .test.ts path to run just that suite instead. Request the smallest failing foreign fixture from its owner. Probes never satisfy verification.'
+    - commands: [arc-survey, arc-sql]
+      text: 'Run arc-survey --summary | arc-sql for historical activity and usage by component. See arc-survey --help for scoped queries.'
     - commands: [arc-compare]
-      text: 'Pipe [{key, expected, actual, reference}] to arc-compare --report for counts and source-linked comparisons.'
+      text: 'Pipe [{key, expected, actual, reference}] to arc-compare --exceptions for all counts and source-linked mismatch and unknown rows, or use --report for all comparisons.'
     - commands: [arc-sql, jq]
       text: 'For mixed evidence, pipe arc-sql "SELECT …" into jq in one call. Select the original reference with each value and return decisions and exceptions together.'
   applicability:
@@ -73,6 +116,7 @@ capabilities:
       bash: 5.2.15(1)-release
       commands:
         - arcnexus architecture check-ownership
+        - npm run check:specification
         - arc-research archive
         - arc-question
         - arc-edit
@@ -80,6 +124,7 @@ capabilities:
         - arc-escalate
         - ls
         - npm run format:check
+        - npm run probe
         - npm run lint
         - npm test
         - git log
@@ -89,11 +134,6 @@ capabilities:
         - npm run check
         - arc-research request
         - arc-supplier
-        - arc-stack down
-        - arc-stack logs
-        - arc-stack restart
-        - arc-stack status
-        - arc-stack up
         - rg
         - sha256sum
         - git diff
@@ -109,15 +149,39 @@ capabilities:
         - jq
         - bash
         - printf
+        - echo
+        - grep
+        - tr
+        - paste
+        - comm
+        - cmp
+        - diff
+        - basename
+        - dirname
+        - realpath
+        - readlink
+        - stat
+        - du
+        - date
+        - test
+        - 'true'
+        - 'false'
+        - seq
+        - tac
+        - rev
+        - fold
         - arc-sql
         - node
-      scripts: [arc-compare]
+      scripts: [arc-compare, arc-survey]
       services:
         - tests
         - postgres
+      diagnostics:
+        tests: [node --version, npm --version]
+        postgres: [pg_isready -U arcnexus, postgres --version]
   groups:
     analysis:
-      commands: [node, arc-compare]
+      commands: [node, arc-compare, arc-survey]
     basic:
       commands:
         - pwd
@@ -132,6 +196,27 @@ capabilities:
         - jq
         - bash
         - printf
+        - echo
+        - grep
+        - tr
+        - paste
+        - comm
+        - cmp
+        - diff
+        - basename
+        - dirname
+        - realpath
+        - readlink
+        - stat
+        - du
+        - date
+        - test
+        - 'true'
+        - 'false'
+        - seq
+        - tac
+        - rev
+        - fold
         - arc-sql
     source:
       commands:
@@ -151,24 +236,19 @@ capabilities:
     quality:
       commands:
         - npm run format:check
+        - npm run probe
         - npm run lint
         - npm run check
         - npm run build
         - npm test
     hosted:
       commands:
+        - npm run probe
         - npm run format:check
         - npm run lint
         - npm run check
         - npm run build
         - npm run test:hosted-delivery
-    stack:
-      commands:
-        - arc-stack up
-        - arc-stack status
-        - arc-stack logs
-        - arc-stack restart
-        - arc-stack down
     editing:
       include: [coordination]
       commands:
@@ -176,6 +256,7 @@ capabilities:
     testing:
       commands:
         - npm run format:check
+        - npm run probe
         - npm run lint
         - npm run build
         - npm test

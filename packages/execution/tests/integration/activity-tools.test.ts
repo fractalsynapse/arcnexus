@@ -12,7 +12,7 @@ export const suite = {
 test('ARC-13 project clients cannot select individual handlers', () => {
   assert.deepEqual(
     architecture.projectToolBindings.map((tool) => tool.name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
   assert(!('operationTool' in architecture));
 });

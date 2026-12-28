@@ -15,7 +15,7 @@ import {
 } from '../../../architecture/src/index.js';
 import { GitHub } from '../../../collaboration/src/index.js';
 import { Coordination, Journal } from '../../../coordination/src/index.js';
-import { HostTask } from '../../src/index.js';
+import { HostTask, editFingerprint, saveCheckpoint, reconcileCheckpoint } from '../../src/index.js';
 import { git } from '../../src/git.js';
 
 /** Supply a complete committed generic architecture, real approval gate and real checkpoint journal. */
@@ -32,12 +32,12 @@ export class AdoptionFixture {
   /** Prepare an exactly approved operation/activity update without using the repository's own policy. */
   constructor(
     context: TestContext,
-    kind: 'check' | 'checkpoint' = 'check',
+    kind: 'check' | 'checkpoint' | 'sequence' | 'amendment' = 'check',
     command = 'cat src/service.txt',
     private readonly verifyArchitect = false,
     private readonly staged = false,
   ) {
-    this.prepare(kind === 'checkpoint');
+    this.prepare(kind === 'checkpoint', kind === 'sequence', kind === 'amendment');
     const capture = this.architecture.capture(this.workspace);
     this.parent = this.admit(capture);
     const journal = this.parent.journal.child('Deliver a useful guide', 'delivery');
@@ -114,6 +114,20 @@ export class AdoptionFixture {
     });
   }
 
+  /** Save and confirm a service edit through the production checkpoint boundary. */
+  async commitImplementation(path: string, signal: AbortSignal) {
+    const { task, workspace } = this;
+    task.edits('service', 'implementation', [
+      {
+        path,
+        expected: editFingerprint(workspace, task.capture, 'service', path),
+        content: 'Implemented prerequisite',
+      },
+    ]);
+    saveCheckpoint(task);
+    await reconcileCheckpoint(task, signal);
+  }
+
   /** Add an ordinary committed candidate edit for unauthorized-authority and ownership scenarios. */
   commit(path: string, text: string) {
     this.write(path, text);
@@ -131,13 +145,13 @@ export class AdoptionFixture {
   }
 
   /** Build a complete architecture rooted in one real Git repository, with ownership for every file. */
-  private prepare(checkpoint: boolean) {
+  private prepare(checkpoint: boolean, sequence: boolean, amendment: boolean) {
     mkdirSync(this.workspace);
     git(this.workspace, 'init', '-b', '10-task');
     git(this.workspace, 'config', 'user.name', 'Adoption fixture');
     git(this.workspace, 'config', 'user.email', 'fixture@example.invalid');
     git(this.workspace, 'remote', 'add', 'origin', 'https://github.com/example/fixture.git');
-    for (const [path, content] of Object.entries(definitions(checkpoint)))
+    for (const [path, content] of Object.entries(definitions(checkpoint, sequence, amendment)))
       this.write(path, content);
     this.write('src/service.txt', 'Original implementation');
     const contracts = [this.contract, this.dependent].map((file) => {
@@ -227,6 +241,17 @@ export class AdoptionFixture {
     command: string,
   ) {
     const component = this.task.capture.components[owner]!;
+    if (component.activityFlow.verification)
+      return {
+        path: '.arc/architecture/components/' + owner + '.yaml',
+        content: stringify({
+          ...component,
+          activityFlow: {
+            ...component.activityFlow,
+            verification: { after: 'review', commands: [command] },
+          },
+        }),
+      };
     const entry = { ...component.activities[name], shell, verification: [command] };
     return {
       path: '.arc/architecture/components/' + owner + '.yaml',
@@ -252,20 +277,45 @@ const activity = {
   standards: [],
 };
 
-function definitions(checkpoint: boolean): Record<string, string> {
+const amendmentFlow = {
+  verification: { after: 'review', commands: ['cat src/service.txt'] },
+  sequences: {
+    clarify: {
+      contractOnly: true,
+      purpose: 'Clarify',
+      sequence: ['implementation', 'review'],
+    },
+  },
+};
+
+function componentDefinition(checkpoint: boolean, sequence: boolean, amendment: boolean) {
+  const commands = [{ command: 'npm test -- {owner}', service: 'tests' }];
   const implementation = {
     ...activity,
     shell: { commands: checkpoint ? ['arc-edit', 'npm test'] : ['arc-edit'] },
-    verification: checkpoint ? [{ command: 'npm test -- {owner}', service: 'tests' }] : [],
+    verification: checkpoint ? commands : [],
   };
-  const component = (id: string, purpose: string, owns: string[]) =>
+  return (id: string, purpose: string, owns: string[]) =>
     stringify({
       id,
       purpose,
       owns,
-      activityFlow: { sequence: ['documentation', 'implementation', 'review'], requested: [] },
+      activityFlow: {
+        sequence: ['documentation', 'implementation', 'review'],
+        requested: [],
+        ...(amendment && id === 'service' && amendmentFlow),
+        ...(sequence && id === 'client' && { verification: { after: 'review', commands } }),
+      },
       activities: { documentation: activity, implementation, review: activity },
     });
+}
+
+function definitions(
+  checkpoint: boolean,
+  sequence: boolean,
+  amendment: boolean,
+): Record<string, string> {
+  const component = componentDefinition(checkpoint, sequence, amendment);
   return {
     ...base,
     '.arc/architecture/components/service.yaml': component('service', 'Provide the service', [
@@ -284,9 +334,9 @@ const base = {
     contractRegistry: 'registry.yaml',
     planTemplate: '.arc/architecture/plan.md',
     director: { component: 'architecture', activity: 'updating' },
-    verifier: { component: 'architecture', activity: 'updating' },
+    council: [{ component: 'architecture', activity: 'independent' }],
     architect: { component: 'architecture', activity: 'updating' },
-    checks: { environment: 'host', acceptance: [] },
+    checks: { environment: 'host', amendment: ['cat registry.yaml'], acceptance: [] },
     capabilities: {
       environments: {
         host: {
@@ -307,8 +357,8 @@ const base = {
     id: 'architecture',
     purpose: 'Maintain approved guides',
     owns: ['.arc', 'registry.yaml', 'AGENTS.md'],
-    activityFlow: { sequence: [], requested: [] },
-    activities: { updating: activity },
+    activityFlow: { sequence: ['documentation'], requested: [] },
+    activities: { updating: activity, documentation: activity, independent: activity },
   }),
   '.arc/architecture/standards/service-guide.yaml': stringify({
     id: 'service-guide',

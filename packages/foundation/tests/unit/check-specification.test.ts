@@ -71,7 +71,7 @@ class SpecificationFixture {
         checks: { environment: 'host', acceptance: [] },
         contractRegistry: '.arc/contracts.yaml',
         director: { component: 'project', activity: 'inspect' },
-        verifier: { component: 'project', activity: 'inspect' },
+        council: [{ component: 'project', activity: 'independent' }],
       }),
     );
     this.write('.arc/architecture/roles/inspector.yaml', stringify({ id: 'inspector' }));
@@ -92,6 +92,9 @@ class SpecificationFixture {
       owns,
       activityFlow: { sequence: id === 'project' ? [] : ['inspect'], requested: [] },
       activities: {
+        ...(id === 'project' && {
+          independent: { ...inspect, profile: 'fixture', shell: { commands: [] } },
+        }),
         inspect:
           id === 'project'
             ? { ...inspect, profile: 'fixture', shell: { commands } }

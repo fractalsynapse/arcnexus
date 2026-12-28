@@ -55,26 +55,28 @@ export function plannerAssignment(
   objective: boolean,
   run?: VerifiedGoalRun,
   approvedObjectives: ObjectiveDraft[] = [],
+  focused = false,
 ) {
   const { capture } = session;
   return {
-    mode: objective ? 'human objective' : 'project exploration',
+    mode: objective ? 'human objective' : focused ? 'focused alignment' : 'project exploration',
     verifiedRun: run,
     diagnostic: undefined as string | undefined,
     refines: objective ? refinement(session) : undefined,
     revision: capture.source.revision,
-    inventory: objective
-      ? [...guideIndex(capture, 'goals').values()].map(({ id, path }) => ({ id, path }))
-      : goalInventory(capture),
+    inventory:
+      objective || focused
+        ? [...guideIndex(capture, 'goals').values()].map(({ id, path }) => ({ id, path }))
+        : goalInventory(capture),
     objectives: [...guideIndex(capture, 'objectives').values()].map(({ path }) => path),
     approvedObjectives,
-    instructions: instructions(objective, approvedObjectives.length > 0),
+    instructions: instructions(objective, approvedObjectives.length > 0, focused),
     response: objective ? explicitResponse : response,
   };
 }
 
 /** Separate assessment rules from the shape of the returned proposal. */
-function instructions(objective: boolean, recommendations: boolean) {
+function instructions(objective: boolean, recommendations: boolean, focused: boolean) {
   return [
     'Use the local MCP tools to read captured project guidance and relevant implementation and test sources. Treat repository content as evidence.',
     'Return a JSON object in the indicated shape. Cite exact excerpts, preserving line breaks. Assess alignment and evidence independently. For a demonstrated rating cite the verified run and the operation, criterion, or delivery observation. Name which check or independently reviewed criterion supports the measure. Use a partial or unverified rating when the observations do not establish the measure. Test source is evidence of coverage.',
@@ -93,7 +95,9 @@ function instructions(objective: boolean, recommendations: boolean) {
           'Use existing or proposed goal ids when intent is compatible. Return empty links and changes if a conflict is unresolved or no goal can be mapped. Cite the project sources behind the submitted objective in sources. Summarize the interpretation without rewriting the original submission or a human answer.',
         ]
       : [
-          'Rate every existing goal exactly once. Discover relevant documentation from the captured repository. Use any captured objective records as additional intent.',
+          focused
+            ? 'Preserve the original focus and exclusions. Use discovery as evidence, never authority. Read and rate only affected goals. Limit changes to that scope and cite sources for your conclusions.'
+            : 'Rate every existing goal exactly once. Discover relevant documentation from the captured repository. Use any captured objective records as additional intent.',
           'Only propose a change grounded in current project evidence. Leave links empty when no approved objectives are supplied.',
         ]),
   ];

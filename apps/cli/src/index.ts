@@ -90,6 +90,11 @@ async function runPlatform(
   rest: string[],
   json: boolean,
 ) {
+  if (verb === 'concurrency') {
+    if (rest.length) throw Error('Usage: arcnexus platform concurrency [positive-integer]');
+    const { projectConcurrency } = await import('./platform-inspect.js');
+    return projectConcurrency(component, json);
+  }
   if (verb && verb !== 'inspect') {
     const { runPlatformWorkflow } = await import('./platform-workflow.js');
     return runPlatformWorkflow(verb, component ? [component, ...rest] : rest, json);

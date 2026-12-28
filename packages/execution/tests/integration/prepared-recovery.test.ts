@@ -54,7 +54,7 @@ function assertCapture(fixture: PreparedRecoveryFixture, staging: string) {
   assert(probe.input.includes('revision: ' + staging));
   assert.deepEqual(
     probe.tools.map((tool: { name: string }) => tool.name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
   assert.deepEqual(probe.index.commands, ['arc-edit', 'arc-question', 'ls']);
   assert.equal(probe.args[probe.args.indexOf('--model') + 1], resumed.capture.profiles.work!.model);

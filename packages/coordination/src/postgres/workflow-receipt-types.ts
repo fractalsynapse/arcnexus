@@ -29,6 +29,7 @@ export interface WorkflowReceipt {
 }
 
 export interface ClaimedReceipt extends WorkflowReceipt {
+  submittedAt: number | null;
   principal: string;
   reply: string | null;
   documentationDirectories: string[] | null;

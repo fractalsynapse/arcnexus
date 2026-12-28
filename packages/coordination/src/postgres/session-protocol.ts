@@ -2,6 +2,9 @@ import { readSync, writeSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
 import type { JournalRow } from '../journal-store.js';
 
+// Keep project inventories distinct from every independent hosted receipt.
+export const receiptRounds = 'hosted-receipt:';
+
 export type SessionRequest =
   | {
       kind: 'open';
@@ -13,7 +16,7 @@ export type SessionRequest =
   | { kind: 'query'; sql: string; values: Array<string | number | null> }
   | { kind: 'close' };
 
-export type SessionResult = { rows: JournalRow[]; changes: number };
+export type SessionResult = { rows: JournalRow[]; changes: number; databaseMs?: number };
 export type SessionReply = { ok: true; result: SessionResult } | { ok: false; error: string };
 
 export function sendFrame(fd: number, value: SessionRequest | SessionReply) {
@@ -26,11 +29,12 @@ export function sendFrame(fd: number, value: SessionRequest | SessionReply) {
 export function readReply(fd: number): SessionReply {
   const bytes = Buffer.allocUnsafe(64 * 1024);
   const decoder = new StringDecoder('utf8');
-  let text = '';
+  const chunks: string[] = [];
   for (;;) {
     const received = readSync(fd, bytes, 0, bytes.length, null);
     if (!received) throw new Error('PostgreSQL writer session disconnected');
-    text += decoder.write(bytes.subarray(0, received));
-    if (text.endsWith('\n')) return JSON.parse(text) as SessionReply;
+    const chunk = decoder.write(bytes.subarray(0, received));
+    chunks.push(chunk);
+    if (chunk.endsWith('\n')) return JSON.parse(chunks.join('')) as SessionReply;
   }
 }

@@ -1,3 +1,4 @@
+import { platformMigrations } from '../../../../apps/db/src/index.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Context } from 'cordis';
@@ -27,7 +28,7 @@ test(
     const context = new Context();
     await context.use(isolatedPostgresPlugin(t));
     const { database } = context.isolatedPostgres;
-    await context.use(databasePlugin(database));
+    await context.use(databasePlugin(database, platformMigrations));
     await context.database.apply();
     await context.database.verify();
     await context.use(capacityPlugin(database));

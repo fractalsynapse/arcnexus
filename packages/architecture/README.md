@@ -12,6 +12,27 @@ exact file contents, including any registry digest amendment, before human revie
 Approval binds those exact bytes and intent. Unknown approval remains pending;
 changed proposals and baselines require renewed review.
 
+## Assess coverage and retained obligations
+
+General optimization receives grouped role and standard bindings and repeated
+passage locations from the captured project. Use `arc-survey --help` when
+granted. For example, `arc-survey --summary | arc-sql` returns reported usage,
+timing and completeness counts. Compare these with current component bindings.
+Treat unmetered work and missing rates as unknown. Inspect repeated check inputs,
+return events and the original executions before attributing savings.
+
+The Host records dispositions separately from the catalog. Addressed findings
+map to improve, open questions to investigate, implementation requests to
+escalate and measured comparisons to observe. Document a decision to retain
+current behavior with evidence in coverage. Entries without evidence or
+findings need investigation. Unreported components remain unassessed.
+
+Approval previews locate text removed from each resolved activity in its new
+instructions. Matching lines are leads for review. Check their scope, conditions
+and exceptions, including retry and supplier paths. Check paraphrases against
+the original obligations even when no literal match remains. Record effects
+only after comparing equivalent work that used the approved change.
+
 A Markdown standard remains prose when it shares a directory with its YAML
 definition. Validate the definitions and their referenced documents together
 against the complete proposed catalog before review.

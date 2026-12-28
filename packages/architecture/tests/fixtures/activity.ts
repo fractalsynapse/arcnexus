@@ -16,6 +16,7 @@ interface Options {
   verification?: (string | { command: string; fixture: 'postgresql' })[];
   bash?: string;
   services?: string[];
+  diagnostics?: Record<string, string[]>;
   optionalChecks?: (
     string | { command: string; service: string } | { command: string; git: 'inventory' }
   )[];
@@ -43,8 +44,8 @@ export function prepare(
   project: OwnershipProject,
   options: Options = { commands: ['npm test'], verification: ['npm test -- {owner}'] },
 ) {
-  const { commands, resources = [], services, optionalChecks, restartService } = options;
-  const bash = options.bash ?? '5.2.15(1)-release';
+  const { commands, resources = [], optionalChecks, restartService } = options;
+
   for (const [path, text] of Object.entries(options.files ?? {})) project.write(path, text);
   const scripts = Object.keys(options.scripts ?? {});
   for (const [name, source] of Object.entries(options.scripts ?? {}))
@@ -55,7 +56,7 @@ export function prepare(
     checks: { environment: 'host', acceptance: [] },
     capabilities: {
       applicability: options.applicability,
-      environments: { host: { bash, commands, scripts, services, fixtures: options.fixtures } },
+      environments: { host: testEnvironment(options, scripts) },
       groups: {},
       resources,
     },
@@ -64,11 +65,18 @@ export function prepare(
     ...mapping,
     shell: { commands: [...commands, ...scripts], optionalChecks, restartService },
     data: { resources },
+    service: options.diagnostics ? Object.keys(options.diagnostics) : undefined,
     verification: options.verification ?? [],
   });
   return commit(project);
 }
 
+function testEnvironment(
+  { bash = '5.2.15(1)-release', commands, services, diagnostics, fixtures }: Options,
+  scripts: string[],
+) {
+  return { bash, commands, scripts, services, diagnostics, fixtures };
+}
 function writeComponents(
   project: OwnershipProject,
   { paired, research, assignedActivity }: Options,

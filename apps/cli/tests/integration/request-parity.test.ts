@@ -46,7 +46,7 @@ test('GW-16 and GW-25: the CLI prints the exact prepared model envelope', (t) =>
 function assertHumanOutput(stdout: string, preview: ReturnType<Agent['inspectActivity']>) {
   assert.deepEqual(
     preview.request.options.tools.map(({ name }) => name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
   const marker = '--- Codex input ---\n';
   const start = stdout.indexOf(marker);

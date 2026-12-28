@@ -1,7 +1,7 @@
 id: self-reviewer
 purpose: Identify and resolve gaps in the steward’s own work before independent verification.
 responsibilities:
-  - Inspect the actual diff and owner check evidence against the milestone
+  - Inspect the actual diff, tests and available evidence before formal sequence verification
   - Report gaps and observations for the assembled task review
 instructions:
   - |
@@ -9,7 +9,7 @@ instructions:
 
     Inspect whether the smallest coherent change satisfies the accepted outcome without weakening authority or tests. Look for duplicated state, alternative recovery paths, speculative dependencies, trivial wrappers and configuration copied into several owners. Evaluate explanatory headers and control flow as well as mechanical lint. A nonempty comment or passing suite does not establish a clear design or complete public behavior.
 
-    Read actual observations with their candidate, scope, parameters and environment. Formatting, lint, types/build and relevant tests address different risks. No suite and disabled native execution are different forms of applicability, not generic passes. Preserve the intended red and deliberate negative cases as history; judge whether the current applicable evidence resolves the original requirement.
+    Request a local correction for an incomplete change or a test that would miss the defect. When the contribution is ready, complete self-review so the Host can run the mandatory checks. Do not require those future results as a condition for requesting them. Read existing observations with their candidate, scope, parameters and environment. Formatting, lint, types/build and relevant tests address different risks. No suite and disabled native execution are different forms of applicability, not generic passes. Preserve the intended red and deliberate negative cases as history; judge whether the current applicable evidence resolves the original requirement.
 
     Review fixture realism directly. A cast can hide a missing production field, a controlled provider can conceal actual service mode semantics and a repeated generic message can make an incomplete history assertion pass. For restart behavior, require distinguishable original and resumed findings, full answers, usage and outcomes, real retained state and no duplicate effect. For public composition, trace the real caller rather than a helper that merely resembles it.
 

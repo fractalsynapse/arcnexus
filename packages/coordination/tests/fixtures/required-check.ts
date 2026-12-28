@@ -91,7 +91,7 @@ export class RequiredCheckFixture {
     assert.deepEqual(receipt.request, request);
     assert.equal(receipt.execution, journal.taskID);
     assert.equal(receipt.state, 'running');
-    return { owner, journal, receipt };
+    return { owner, journal, receipt, claimed };
   }
 
   /** Start a dedicated hosted journal session using the current receipt claim. */
@@ -102,7 +102,7 @@ export class RequiredCheckFixture {
       request: owner.request,
       connectionString: this.url,
     });
-    const journal = coordination.admit(this.project, goal);
+    const journal = coordination.admit(this.project, goal, true, coordination.receiptScope());
     assert(journal instanceof Journal);
     this.journals.push(journal);
     return journal;

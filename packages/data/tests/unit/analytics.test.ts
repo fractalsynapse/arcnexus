@@ -15,6 +15,7 @@ const relations = [
 ];
 const denied = [
   'SELECT * FROM secrets',
+  "SELECT convert_from(contents,'UTF8') FROM secrets",
   'WITH RECURSIVE x AS (SELECT 1) SELECT * FROM x',
   'WITH a AS (SELECT * FROM b), b AS (SELECT 1) SELECT * FROM a',
   'SELECT * FROM (WITH x AS (SELECT 1) SELECT * FROM x) a JOIN x ON true',
@@ -93,6 +94,7 @@ test('DATA-2 exposes and accepts analytical expressions and scoped read-only CTE
     'SELECT row_number() OVER (ORDER BY component), count(*) FILTER (WHERE component IS NOT NULL) FROM activities GROUP BY component',
     "SELECT date_trunc('day', timestamp '2026-01-01') + interval '1 day', ARRAY[1,2], jsonb_build_object('x',1)",
     'SELECT 1 UNION ALL SELECT 2',
+    "SELECT convert_from(contents,'UTF8') FROM activities WHERE text_content",
   ])
     assert.equal(await query({ action: 'sql', exec }), exec);
 });

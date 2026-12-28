@@ -1,3 +1,4 @@
+export { agentCapacityChannel, projectAgentLimit } from './catalog.js';
 import type { Context } from 'cordis';
 import type { Client } from 'pg';
 import { z } from 'zod';

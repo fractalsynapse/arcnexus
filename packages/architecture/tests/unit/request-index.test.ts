@@ -100,7 +100,7 @@ test('a custom requested activity gets the existing typed report and a sequence 
   assert.match(JSON.stringify(options.outputSchema), /local.*findings.*empty array/i);
   assert.deepEqual(
     options.tools.map(({ name }) => name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
 });
 
@@ -177,7 +177,7 @@ test('continued requests retain only applicable sources and carry exact task cha
   assert.ok(!JSON.stringify(next).includes('taskChanges'));
   const current = JSON.parse(delta.split('\n')[1]!);
   assert.equal(current.activity, 'work');
-  assert.deepEqual(current.currentCapabilities, ['shell', 'data']);
+  assert.deepEqual(current.currentCapabilities, ['shell', 'data', 'service']);
   assert.deepEqual(current.newOrChangedCapabilities, {});
   assert.deepEqual(current.taskChanges, [
     { path: ['assignment', 'removed'], remove: true },
@@ -405,7 +405,7 @@ test('the final section states the exact captured grants', () => {
   const { value } = decodedSection(input, 'Activity grants');
   const { shell, bash, resources } = source.inspect('acting', 'work').grants;
   assert(input.endsWith(JSON.stringify(value)));
-  assert.deepEqual(value, { shell: { ...shell, bash }, data: { resources } });
+  assert.deepEqual(value, { shell: { ...shell, bash }, data: { resources }, service: {} });
 });
 
 test('command hints precede Task only when all captured commands and resources apply', () => {
@@ -444,4 +444,52 @@ test('catalog rejects unavailable command hints even when no activity would disp
   ] as const) {
     assert.throws(() => requestAuthority(acting, {}, { hints: [hint] }), reason);
   }
+});
+
+test('investigation and instruction sources stay distinct across a continuation', () => {
+  const request = (workspaceRevision: string) =>
+    new Architecture().request(
+      capture,
+      { component: 'acting', activity: 'work' },
+      { investigation: { workspaceRevision } },
+    );
+  const initial = request('first');
+  const { input } = initial.request;
+  assert.partialDeepStrictEqual(decodedSection(input, 'Actor and project').value, {
+    instructionAuthority: { revision: capture.source.revision },
+  });
+  assert.ok(input.includes('\n\nassignment:'));
+  assert.match(input, /workspaceRevision: first/);
+  assert.match(
+    request('next').continuation!.after(initial.continuation!),
+    /workspaceRevision.*next/,
+  );
+});
+
+test('requested reports pin each stage and its evidence to the captured task', () => {
+  const stage = { id: 'restart', question: 'Does the cursor survive?', evidence: ['journal/9'] };
+  const render = (lifecycle: (typeof stage)[]) =>
+    new Architecture().request(
+      requestCapture(),
+      { component: 'acting', activity: 'compare' },
+      { lifecycle },
+    ).request;
+  const request = render([stage]);
+  assert.ok(request.input.includes(stage.question));
+  assert.partialDeepStrictEqual(request.options.outputSchema, {
+    properties: {
+      lifecycle: {
+        additionalProperties: false,
+        required: ['restart'],
+        properties: {
+          restart: {
+            required: ['conclusion', 'evidence', 'basis'],
+            properties: { evidence: { enum: stage.evidence } },
+          },
+        },
+      },
+    },
+  });
+  assert.throws(() => render([stage, stage]), /duplicate research stage/);
+  assert.throws(() => render([{ ...stage, evidence: [] }]), /Invalid/);
 });

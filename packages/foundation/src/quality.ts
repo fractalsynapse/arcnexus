@@ -24,6 +24,12 @@ export class Quality {
   /** Resolve all discovery and tool configuration relative to one project, independent of process cwd. */
   constructor(private readonly root: string) {}
 
+  /** Diagnose this owner and immediate consumers without building unrelated suites. */
+  async impact(owner: string) {
+    const { impact } = await import('./impact.js');
+    return impact(this.root, this.components(), owner);
+  }
+
   /** Compare actual Team decisions without evaluating executable tool configuration in the host. */
   validateOwnership(captured: readonly { id: string; owns: readonly string[] }[]) {
     const current = this.components();
@@ -77,7 +83,7 @@ export class Quality {
   }
 
   /** Read identities and ownership only; Team remains the canonical scope resolver. */
-  private components(): { id: string; owns: string[] }[] {
+  components(): { id: string; owns: string[] }[] {
     return globSync('.arc/architecture/components/*.yaml', { cwd: this.root }).map((path) =>
       parse(readFileSync(resolve(this.root, path), 'utf8')),
     );
@@ -108,7 +114,8 @@ export class Quality {
   }
 
   /** Use the same ESLint API/configuration as the CLI and preserve diagnostic severity without quotas. */
-  private async lint(files: string[]) {
+  async lint(files: string[]) {
+    if (!files.length) return 0;
     const eslint = new (await import('eslint')).ESLint({ cwd: this.root });
     const results = await eslint.lintFiles(files.map((path) => resolve(this.root, path)));
     const output = (await eslint.loadFormatter()).format(results);

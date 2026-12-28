@@ -1,3 +1,5 @@
+import { AgentActivityHold } from '../../agent/src/index.js';
+import type { AgentAdmission } from '../../coordination/src/index.js';
 import type { Context } from 'cordis';
 import { appendFileSync } from 'node:fs';
 import { posix } from 'node:path';
@@ -15,6 +17,20 @@ import {
 
 export type { AppServerNotification } from './app-server-events.js';
 
+/** Retain a provider's terminal refusal independently of transport and validation failures. */
+export class ProviderRefusal extends Error {
+  readonly name = 'ProviderRefusal';
+
+  /** Identify the exact refused turn without copying its prompt into diagnostic summaries. */
+  constructor(
+    message: string,
+    readonly turn: string,
+    readonly activation: string,
+  ) {
+    super(message);
+  }
+}
+
 export interface AppServerPort {
   request(method: string, params: Record<string, unknown>): Promise<unknown>;
   subscribe(
@@ -30,11 +46,17 @@ export const appServerThreadIdentity = z.object({ thread: identity, model: z.str
 
 /** Bind every activation to the exact credential-free environment selected by the trusted launcher. */
 export class AppServerHarness implements CodexHarness {
+  /** Share only the project-bound capacity stream with the dispatcher. */
+  get agentLimits() {
+    return this.admission?.limits;
+  }
+
   /** Bind activations to the environment admitted by the trusted launcher. */
   constructor(
     private readonly server: AppServerPort,
     private readonly environmentId: string,
     readonly mcpSocketDirectory?: string,
+    private readonly admission?: AgentAdmission,
   ) {
     if (!environmentId) throw new Error('An explicit App Server worker environment is required');
   }
@@ -49,7 +71,7 @@ export class AppServerHarness implements CodexHarness {
     }
   }
 
-  /** Allocate a disposable thread for compatible turns within one contribution or correction loop. */
+  /** Retain a scoped relay over compatible turns and recover the native milestone when needed. */
   conversation(relay = false): CodexConversation {
     let current: Awaited<ReturnType<typeof this.startThread>> | undefined;
     let binding: string | undefined;
@@ -59,14 +81,17 @@ export class AppServerHarness implements CodexHarness {
     return {
       activate: async (activation) => {
         activation.signal.throwIfAborted();
-        const key = JSON.stringify([activityBinding(activation.view, relay), activation.tools.url]);
+        const key = conversationKey(activation, relay);
         if (closed || (binding && binding !== key))
           throw new Error('The correction is outside the active conversation binding');
         binding = key;
         recordStderr(activation);
-        current ??= await this.startThread(activation);
-        const confirm = this.confirmTurn(activation, current, history);
-        return new AppServerTurn(this.server, current.thread.id, activation, events, confirm).run();
+        return this.admit(activation.signal, async (signal) => {
+          const turn = { ...activation, signal };
+          current ??= await this.startThread(turn, events);
+          const confirm = this.confirmTurn(turn, current, history);
+          return new AppServerTurn(this.server, current.thread.id, turn, events, confirm).run();
+        });
       },
       close: async () => {
         closed = true;
@@ -76,6 +101,11 @@ export class AppServerHarness implements CodexHarness {
         await this.server.request('thread/unsubscribe', { threadId });
       },
     };
+  }
+
+  /** Limit hosted inference independently of the lifetime of its conversation. */
+  private admit<T>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>) {
+    return this.admission ? this.admission.run(signal, work) : work(signal);
   }
 
   /** Verify the Launcher readback on each managed turn, even when only the effort changes. */
@@ -115,22 +145,61 @@ export class AppServerHarness implements CodexHarness {
   }
 
   /** Apply the captured model, explicit remote workspace and only the activity's bound tools. */
-  private async startThread({ view, tools }: CodexActivation) {
+  private async startThread(
+    { view, tools, continuity, log, signal }: CodexActivation,
+    events: AppServerEvents,
+  ) {
     const { options } = view.request;
     const cwd = options.workingDirectory;
     if (!posix.isAbsolute(cwd)) throw new Error('App Server requires an absolute worker path');
-    return appServerThreadIdentity.parse(
-      await this.server.request('thread/start', {
-        ...appServerThreadParameters(
-          this.environmentId,
-          cwd,
-          options.model,
-          options.webSearchMode,
-          tools.url,
-        ),
-      }),
+    const binding = appServerThreadParameters(
+      this.environmentId,
+      cwd,
+      options.model,
+      options.webSearchMode,
+      tools.url,
     );
+    if (!this.admission || !continuity)
+      return appServerThreadIdentity.parse(await this.server.request('thread/start', binding));
+    if (continuity.expected) events.resume(continuity.previous);
+    return this.resume(binding, continuity, signal, log);
   }
+
+  /** Journal the exact native identity before the first or resumed turn. */
+  private async resume(
+    binding: ReturnType<typeof appServerThreadParameters>,
+    continuity: NonNullable<CodexActivation['continuity']>,
+    signal: AbortSignal,
+    log: string,
+  ) {
+    const { key, expected, bind } = continuity;
+    try {
+      const result = appServerThreadIdentity.parse(
+        await this.server.request('thread/start', {
+          ...binding,
+          ephemeral: false,
+          continuity: { key, expected },
+        }),
+      );
+      try {
+        if (expected && result.thread.id !== expected)
+          throw Error('Original native thread unavailable');
+        bind(result.thread.id);
+        return result;
+      } catch (error) {
+        await this.server.request('thread/unsubscribe', { threadId: result.thread.id });
+        throw error;
+      }
+    } catch (error) {
+      signal.throwIfAborted();
+      const reason = 'Milestone conversation held: ' + (error as Error).message;
+      throw new AgentActivityHold(reason, [log]);
+    }
+  }
+}
+
+function conversationKey({ view, tools, continuity }: CodexActivation, relay: boolean) {
+  return JSON.stringify([activityBinding(view, relay), tools.url, continuity?.key]);
 }
 
 function recordStderr(activation: CodexActivation) {
@@ -308,6 +377,15 @@ class AppServerTurn {
   /** Fail closed after terminal cleanup when evidence or native execution failed. */
   private answer(result: CompletedTurn) {
     if (this.observationFailure !== undefined) throw this.observationFailure;
+    const message = result.error?.message;
+    if (
+      result.status === 'failed' &&
+      message &&
+      /^Invalid prompt: your prompt was flagged as potentially violating our usage policy\./i.test(
+        message,
+      )
+    )
+      throw new ProviderRefusal(message, result.id, this.activation.log);
     if (result.status !== 'completed')
       throw new Error(
         result.error?.message ?? `Codex turn ${result.status}; evidence: ${this.activation.log}`,
@@ -327,12 +405,13 @@ export function appServerHarnessPlugin(
   server: AppServerPort,
   environment: string,
   mcpSocketDirectory?: string,
+  admission?: AgentAdmission,
 ) {
   return {
     apply(context: Context) {
       context.provide(
         'codexHarness',
-        new AppServerHarness(server, environment, mcpSocketDirectory),
+        new AppServerHarness(server, environment, mcpSocketDirectory, admission),
       );
     },
   };

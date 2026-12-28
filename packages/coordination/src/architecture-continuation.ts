@@ -4,6 +4,7 @@ export interface ArchitectureContinuation {
   baseline: string;
   proposal: string;
   afterRun: number;
+  reviewTree?: string;
   scopeReceipt?: string | null;
   reconcileStaging?: true;
 }

@@ -2,6 +2,155 @@
 
 ## [Unreleased]
 
+- Keep hosted strategy reuse within the originating operator, pause deferred
+  admissions for retry, serialize verification decisions, release completed
+  services, check private dependencies and merged activities, and reconcile
+  earlier staging effects before requiring council approval for a new landing (#861).
+
+- Preserve unconsumed answers during deferred admission, bind changed behavior
+  to accountable writers and acceptance, share Director context across revisions,
+  overlap independent engineering with checks and report elapsed time separately
+  from owner effort (#861).
+
+- Show stewards and the Director downstream acceptance and dependency paths
+  before changes and when resolving supplier requests (#861).
+
+- Show the current Testing obligation separately from failed historical replays
+  to stewards, Direction and research. Resume an explicitly identified stale
+  escalation on the verified checkpoint without granting verification credit (#861).
+
+- Share one source export across admission checks. Recheck linked consumers
+  against their producer, retain interrupted token usage and bind a fresh
+  isolated trial to the verified expired checkpoint (#861).
+
+- Keep optional milestone investigations separate from formal checks, including
+  after worker recovery. Retain diagnostics and predictions for review while
+  requiring independent baseline replay and candidate verification.
+
+- Show service-bound inputs alongside the owner's exact checks. Resolve a
+  misclassified provisioning request at the same cursor, preserve confirmed
+  contribution work and charge resumed threads only for new tokens. Report
+  committed lines per file and minute alongside files per minute (#861).
+
+- Finish each protected amendment within its own milestone. Verify the exact
+  approved contract and registry change after self-review, defer Reflection on
+  interruptions and report net files changed per elapsed minute (#861).
+
+- Show stewards the Host’s verified test environment for their component when
+  drafting protected changes. Keep drafts read-only and require the same checks
+  before acceptance (#861).
+
+- Restrict protected drafts to document tools even when the ordinary activity
+  controls services. Request delegation reviews in Reflection only when
+  handoffs occurred (#861).
+
+- Build linked owner contributions from the paused requester’s confirmed
+  checkpoint. Keep the combined source private until the requester verifies
+  it and integrates the result into the task branch (#861).
+
+- Keep compiled output read-only between matching local checks. Use
+  `npm run test:built -- <owner>` to run selected suites after a build.
+  Enforce behavioral predictions before implementation and require a
+  cited Reflection proposal for each handoff (#861).
+
+- Create the task branch before Director strategy. Keep checked milestone
+  work in separate worktrees, reconcile interrupted merges and require
+  integration and Reflection before closing each milestone (#861).
+
+- Integrate staging automatically after the exact council decision, required CI
+  and provider checks. Preserve isolated environment validation and all
+  main and release approvals (#861).
+
+- Run the five independent council activities alongside candidate checks.
+  Bind each verdict and Architect feedback to the evidence it saw. Wait for
+  unanimous approval and a passing checklist before staging (#861).
+
+- Let the Director select reusable contribution sequences. Carry the
+  steward’s opening strategy through corrections and self-review (#861).
+
+- Record assertion predictions before implementation. Replay the owner’s tests
+  on the original checkpoint after self-review and require the corrected
+  candidate to pass independently (#861).
+
+- Run mandatory component checks after self-review and keep earlier
+  development checks optional. Inspect and edit sequence verification
+  separately from agent grants (#861).
+
+- Restore the native steward thread and its current tools on a replacement
+  managed worker. Keep Reflection on the engineering conversation and hold
+  work when the original identity cannot be recovered (#861).
+
+- Retain the original submission time on new workflow receipts. Track
+  milestone deadlines through supplier waits, interruption and staging
+  delivery and report ready time separately (#861).
+
+- Expose scoped development service discovery, status, diagnostics, logs,
+  restart and rebuild through the Service MCP tool. The Launcher retains
+  the Compose manifest, Docker access and project selection (#861).
+
+- Read or change the project agent limit in Project settings, over the API or
+  with `arcnexus platform concurrency` (#861).
+
+- Validate milestone graphs and distinguish available capabilities, delivery
+  dependencies, affected consumers, services and exclusive resources (#861).
+
+- Domain owners contribute PostgreSQL migrations through the DB app. Database
+  verifies the historical series and orders new prerequisites before setup (#861).
+- Preserve focused objective discovery through goal alignment and repairs while keeping full inventory checks for open exploration (#861).
+- Recover supervised verification results across provider loss, preserve baseline evidence separately and support a supervised Linux Launcher connection (#861).
+- Allow complementary test selections so Host workflow checks can use a supervised sandbox with private PostgreSQL while other Host suites retain Compose (#861).
+- Check tool and provider availability at hosted admission. Run owner baseline suites separately during infrastructure qualification. Keep independent protected drafts and per-owner review (#861).
+- Let stewards diagnose owner and consumer errors or run a single owned test suite in confinement. Keep these observations outside acceptance. Allow approved contract-only work to retain owner checks and review without ordinary edits, and show case-level verification decisions across restart (#861).
+- Reconcile a mistaken Testing pass expectation only against independently confirmed failures and require a fresh exact recheck before advancing (#861).
+- Stage approved supervised verification routes before dependent activities and recover linked supplier pauses at the affected check without reordering accepted work (#861).
+- Report provider refusals separately, stop abandoned shell commands while draining trusted effects and support direct SQL decoding of authorized text evidence (#861).
+- Scope verification to its assignment, probe hosted capabilities before work and report supplier time and interruption causes across resumes (#861).
+- Plan regression coverage per criterion, identify automatic Host checks and coalesce adjacent identical passing requests within one steward reply (#861).
+- Reconcile unconfirmed Testing predictions across a directly approved verification change only after the current alternate check confirms the same prediction (#861).
+- Route isolated changes to verification bindings and grants through explicit architecture review while keeping automatic local approval limited to eligible drafts (#861).
+- Resolve captured assignment graphs against the exact goal and source before binding steward activities (#861).
+- Prepare linked supplier source inventories during producer turns, carry forward scoped checkpoint summaries and confirmed producer regressions, and overlap declared independent build and managed verification pairs (#861).
+- Clarify that arc-expect executes the regression and refuse a contradictory duplicate in the same Bash call while preserving independent passing checks (#861, #809).
+- Advance ready, predeclared supplier requests and reuse verified checkpoint evidence and executable probes when their inputs still match (#861, #809).
+- Validate protected drafts in isolated local runs and offer personal review before remote staging integration (#861).
+- Measure Host phases and PostgreSQL calls, stream incremental history, defer paused milestone Reflection and reject blocked supplier chains before work begins (#861, #809).
+- Index exact Host evidence lookups to avoid reparsing the full PostgreSQL journal for each artifact (#861).
+- Keep failed optional Testing attempts in history when the same prediction is confirmed through a different supervised command and both commands remain required in Implementation (#861, #809).
+- Revalidate the confirmed Testing prediction when completing the same milestone after recovery (#861, #809).
+- Reject contradictory Node test totals and incomplete plans when confirming a predicted failure (#861, #809).
+- Preserve the order of supervisor diagnostics and test output so strict TAP verification sees the actual report (#861, #809).
+- Show the supervised regression route for completed supplier requests and support verified recovery of a repeated planning hold (#861, #809).
+- Keep later approved catalog bindings when an earlier contract assignment resumes after a supplier checkpoint (#861, #809).
+- Preserve unchanged catalog bytes with exact replacement proposals and support approved runtime repair before a failed task retries (#861, #809).
+- Let Direction request separate steward and human review of existing project and component catalog files during a task (#861, #809).
+- Bind supervised verification to approved activity or project commands and isolate PostgreSQL fixtures from nested commands (#861, #809).
+- Allow an operator-approved Host replacement to recover a supplier blocked before activation at its confirmed work checkpoint (#861).
+- Restore the approved task contract revision after supplier edits so detached producer checks retain their original authority (#861).
+- Require separate steward approval for registered contract changes in task plans and verify a paused requester’s confirmed checkpoint before linked supplier work (#861).
+- Preserve partial Compose output and environment evidence for interrupted owner checks and clarify supplier planning and verification guidance (#861).
+
+- Survey Architect bindings and scoped SQL history, separate assessment decisions from inventory and locate retained instructions per affected activity (#861).
+
+- Give independent guide reviewers access to their active delivery evidence and support operator-approved re-review of the unchanged rejected checkpoint (#861).
+
+- Offer echo and common text, path, condition and comparison commands to activities with basic Shell access (#861).
+
+- Index project history for analytical joins, align Testing instructions with checked edits, and preserve approved Host authority across Architect delivery and checkpoint recovery (#861).
+
+- Support an operator-bound offline verification guest for project checks that exercise production sandbox creation (#861).
+
+- Provision lockfile-matched Chromium for confined browser tests and keep CLI ownership diagnostics inside the Git fixture (#861).
+
+- Confirm predicted failures from complete managed test reports, protect production files during Testing and support approved Host recovery at a waiting task checkpoint (#861).
+
+- Bind managed Codex threads to the Launcher’s assigned checkout while keeping Bash inside its virtual workspace (#861).
+
+- Lead project tool replies with a verifiable activation-local reference to the exact result, including diagnostics (#861).
+
+- Require a separate supported conclusion for each assigned research lifecycle stage before returning or archiving a report (#861).
+
+- Distinguish the instruction revision, inspected checkout and recorded task admission, and reject duplicate acceptance claims (#861).
+
 - Run declared PostgreSQL checks against disposable private servers, retain results on the original receipt and lend the waiting activity’s slot to queued work (#821).
 
 - Fence required checks on the original PostgreSQL receipt and verify isolated database commands through a private socket when explicitly bound by the Host (#821, #835).

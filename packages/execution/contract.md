@@ -4,7 +4,9 @@ Stage: **locked**. See the [registry](../../docs/interface/registry.yaml) for au
 
 ## Obligations
 
-Run one active Host claim and one activation at a time per execution. Project-exclusive invocations retain their sequential child path. A registered
+Run one active Host claim per execution. A milestone permits one activation
+at a time. Independent milestones and reviewers may overlap within shared
+project capacity. Preserve dependent goal ordering. A registered
 launcher may start the trusted Host composition inside a project-specific
 container under the approved gateway deployment. Resolve the assigned image
 from trusted deployment configuration. Record its exact identity and use it
@@ -12,9 +14,11 @@ for recovery unless an approved runtime adoption replaces it. Preserve native
 confinement and one fenced writer per execution. Concurrent tasks use isolated worktrees, process trees, writable runtime paths and provider sessions. Shared credentials may only be used through a provider-supported mechanism that protects concurrent session state and credential refresh. Enforce the claimed execution on checked edits, evidence, remote effects and cleanup.
 The caller, imported project files and installed toolchain cannot grant new
 capabilities or select an unapproved runtime. Prepare one
-issue-linked task branch from its recorded staging base and one private worktree
-per attempt before any steward milestone runs, using the issue selected by
-Direction, except when binding an existing contributor branch as described below.
+issue-linked task integration branch from recorded staging before engineering
+direction, except for the explicit contributor binding below. Give each
+milestone a distinct checked worktree and branch from the accepted task head.
+Preserve each original base, local write receipts and branch identity through
+interruptions. Refuse uncertain, foreign and diverged work before activation.
 Initial Architect drafting uses captured read-only source before a
 delivery branch exists. After initial approval, write and commit the exact
 Architect batch under the shared issue before an assignment starts. Subsequent
@@ -25,12 +29,12 @@ inside the requesting execution. Resolve the requested activity by its declared
 ID through the same inbox dispatcher and enforce the captured read-only grants.
 Retain the requester position, exact question, decision and complete typed
 reply with evidence. Director requests cannot grant new capabilities. The
-execution provider controls built-in web access. All milestones contribute in
-order to the same branch. Record each activation outcome,
-attribution and evidence. Commit checked changes and push a work-linked checkpoint
-through Collaboration's Git repository service before advancing. An unchanged activation records an event. Assemble one candidate by snapshotting the
-goal worktree. Refuse a stale edit, mismatched worktree or ownership conflict and
-retain enough evidence to diagnose it.
+execution provider controls built-in web access. Record each activation, attribution and evidence. Save
+checked changes on the milestone branch before advancement. Only verified
+milestones integrate into the task branch under the original writer fence
+and expected parent. Publish task checkpoints through Collaboration. Preserve
+both parents, route conflicts to the originating steward and never grant
+foreign write authority. Assemble the exact verified integration tree.
 
 A pre-dispatch staging recovery under Delivery's contract can advance the
 engineering base of the retained receipt. Validate the exact current staging
@@ -44,12 +48,15 @@ the worker itself, and candidate files cannot grant runtime or write authority.
 
 Use the architecture-model request builder for both inspection and Codex activation.
 The captured activity selects the harness and grants. Local MCP exposes only
-`shell` and `data` to agents. Use exactly the same tools through the managed
+`shell`, `data` and `service` to agents. Use exactly the same tools through the managed
 relay. Bind grants to each authenticated activation and rebind on every turn.
 The operator gateway remains separate. Direct harness shell access stays disabled.
 Only the trusted composition supplies parser adapters. Discovery takes only
 `action: index`. Parser calls take only the action identifier and a nonblank
-`exec` string. Shell starts with `bash` and Data with `sql`. Retain complete
+`exec` string. Shell starts with `bash`, Data with `sql` and Service with `docker`.
+The [Service broker](../service/contract.md) receives only scoped verbs
+and exact diagnostic vectors. The agent cannot supply the project identity,
+manifest, credentials, working directory or daemon endpoint. Retain complete
 results or readable evidence references, original diagnostics and distinct
 refused, failed, interrupted and successful outcomes.
 
@@ -218,11 +225,11 @@ commit and its message before advancing the existing branch or activity cursor.
 | EX-8 | Cancellation during a running operation stops the process group, leaves no orphan, and produces one terminal event and one terminal state. |
 | EX-9 | An activation with no observable progress is reported as stalled with its last evidence; no budget ever terminates healthy work. |
 | EX-10 | Record the submitted invocation, resolved command, working directory, authority, parser, runtime, service and input identities, exit, duration, complete output and error, effects and log path. Distinguish skipped checks. |
-| EX-11 | All milestones use one issue branch and one clean worktree per attempt. Retry reconstructs it from the verified checkpoint. A worktree bound to a different task or base is refused before activation. |
+| EX-11 | The central task checkout and independent milestone branches remain isolated during concurrent checked edits. Retry retains exact node identity and verified checkpoints. Missing receipts, changed refs, owner mismatches and foreign worktrees fail closed. |
 | EX-12 | `snapshot` distinguishes staged, unstaged and untracked changes, and reverting a working file does not hide a staged edit. |
 | EX-13 | Two sequential owners contribute authorized edits to the same worktree and one candidate retains both attributions. |
 | EX-14 | An attempted edit across owner scope or against stale content is refused before it changes the worktree. Prior successful files and refusal evidence survive, and the steward can correct the refused request without rewriting those files. |
-| EX-16 | Local and managed activations expose exactly shell and data. Refuse and record invalid fields, unsupported actions, unmet prerequisites and out-of-scope commands or queries before invocation. Rebinding cannot leak earlier grants. Only mediated Bash is available. Built-in web access follows provider policy. |
+| EX-16 | Local and managed activations expose exactly shell, data and service. Refuse and record invalid fields, unsupported actions, unmet prerequisites and out-of-scope commands or queries before invocation. Rebinding cannot leak earlier grants. Only mediated Bash is available. Built-in web access follows provider policy. |
 | EX-17 | Restart reads the retained position without a separate recovery service or host process. A completed checkpoint survives worktree cleanup. An identical checked edit request returns its retained receipt without repeating the write. |
 | EX-18 | Each activation records its resolved profile/model/settings. A profile change during a task requires an approved model adoption boundary and cannot be inferred from usage measurements or a model request. Historical activations retain their actual profile. |
 | EX-20 | Planning a step under one activity and attempting it after a later bucket has opened is refused, and the refusal names the open earlier items; reordering the same plan into canonical buckets runs unchanged. |
@@ -251,6 +258,7 @@ commit and its message before advancing the existing branch or activity cursor.
 | EX-42 | Absent or unmatched declarations, caller-supplied paths and unavailable bindings cannot enable a fixture. This amendment enables no activity grants. |
 | EX-43 | Retain preparation, process, interruption and cleanup observations through the existing evidence path. Distinguish intended regression, successful check, setup failure, skipped and unavailable execution. Reconcile uncertain effects before continuation. |
 | EX-44 | Exercise the public runner with real PostgreSQL in confinement before activation. Unknown or changed fixture provenance or execution inputs preclude reuse. Verification independently judges applicability. |
+| EX-45 | Bind every managed engineering milestone and its read-only Reflection to one durable native thread. On worker replacement the trusted Launcher must recover that exact thread under the same account and receipt and confirm its new workspace and current relay before any turn. A missing, busy, incompatible or ambiguous binding holds the milestone without renewing its deadline. Director and independent assessments cannot join a steward conversation. |
 
 ## Deferred
 

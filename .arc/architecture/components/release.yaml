@@ -19,7 +19,26 @@ owns:
   - CHANGELOG.md
   - docs/release
   - .arc/research/release
+dependencies:
+  provides: [release-policy]
+  requires:
+    - capability: guarded-integration
+  build: [delivery]
+  exclusive: [publication-policy]
 activityFlow:
+  include: [documentation, refactoring, correction, amendment]
+  verification:
+    after: review
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -27,7 +46,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -61,9 +80,10 @@ activities:
     instructions: |-
       State candidate provenance, required checks, approval points, release notes and
       recovery. Mark unimplemented operations as future work.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -76,22 +96,15 @@ activities:
     instructions: |-
       Exercise workflows and release metadata against accepted, stale, failed and uncertain
       provider states. Verify maintainer-only effects without publishing.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -104,20 +117,14 @@ activities:
       Keep release records and required check selection bound to the verified commit. Route
       admitted incidents through Workflow and preserve the separate corrective release
       decision.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -129,9 +136,10 @@ activities:
     instructions: |-
       Verify source, checks, release notes and authorization agree. A staging correction
       alone cannot establish a recovered production release.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

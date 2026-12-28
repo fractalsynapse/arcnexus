@@ -1,3 +1,4 @@
+import { serviceScope } from './contribution-context.js';
 import { join } from 'node:path';
 import { z } from 'zod';
 import {
@@ -12,6 +13,10 @@ export const postgresSocket = 'private-check.sock';
 export const postgresRequest = z.strictObject({
   action: z.enum(['prepare', 'dispose']),
   assignment: requiredCheckAssignment,
+  milestone: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
 });
 
 /** No Host or model argument selects a mount source. */
@@ -33,14 +38,20 @@ export function postgresClient(control: string, image: string) {
     async prepare(assignment: RequiredCheckAssignment, signal: AbortSignal) {
       const fixture = z
         .string()
-        .parse(await providerRequest(channel, { action: 'prepare', assignment }, signal));
+        .parse(
+          await providerRequest(
+            channel,
+            { action: 'prepare', assignment, milestone: serviceScope() },
+            signal,
+          ),
+        );
       return { fixture, socket: join(control, fixtureKey(assignment), 'pg', '.s.PGSQL.5432') };
     },
     async dispose(assignment: RequiredCheckAssignment) {
       z.null().parse(
         await providerRequest(
           channel,
-          { action: 'dispose', assignment },
+          { action: 'dispose', assignment, milestone: serviceScope() },
           new AbortController().signal,
         ),
       );

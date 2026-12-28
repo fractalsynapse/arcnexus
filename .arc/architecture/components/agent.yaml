@@ -14,7 +14,26 @@ constraints:
 owns:
   - packages/agent
   - .arc/research/agent
+dependencies:
+  provides: [activation]
+  requires:
+    - capability: activity-authority
+  build: [architecture]
+  validation: [execution]
 activityFlow:
+  include: [documentation, refactoring, correction, amendment]
+  verification:
+    after: review
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -22,7 +41,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -55,9 +74,10 @@ activities:
     conversation: engineering
     instructions: |-
       Follow an option and a refused operation from the catalog to the active turn.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -70,22 +90,15 @@ activities:
     instructions: |-
       Compare public inspection with the request intercepted at the provider. Exercise empty
       grants, changed roles, absent activities and read-only review.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -97,20 +110,14 @@ activities:
     instructions: |-
       Resolve the selected actor once. Carry the same request and options to the adapter and
       attribute observations to the correct turn. Rebind grants on continuation.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -122,9 +129,10 @@ activities:
     instructions: |-
       Look for a second prompt builder, stale grants or tests that compare a builder with
       itself.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

@@ -26,7 +26,26 @@ export function escalationDecision(
   const answers = (end < 0 ? tail : tail.slice(0, end)).flatMap((event) =>
     'feedback' in event && event.feedback.kind === 'answer' ? [event.feedback] : [],
   );
-  return { request: request.feedback, answers };
+  return {
+    request: request.feedback,
+    answers,
+    investigation: probeResolution(tail, milestone, activity),
+  };
+}
+
+/** Explain why the recorded probe no longer needs a corrective pass before handoff. */
+function probeResolution(tail: TaskEvent[], milestone: string, activity: string) {
+  for (const e of tail) {
+    if (!('milestoneTiming' in e)) continue;
+    const probe = e.milestoneTiming.probe;
+    if (probe?.activation.milestone === milestone && probe.activation.step === activity)
+      return {
+        log: probe.log,
+        decision: probe.deferredReplay
+          ? 'The Host returned this exact escalation to Testing. The refused candidate invocation is retired. Follow the current replay status. No regression or candidate result was awarded.'
+          : 'This optional probe is diagnostic. Its pass expectation no longer blocks handoff. Recorded predictions still require grouped replay after self-review and a passing candidate.',
+      };
+  }
 }
 
 /** Recover the specific feedback that first introduced this milestone into the admitted plan. */

@@ -10,7 +10,22 @@ constraints:
 owns:
   - packages/shell
   - .arc/research/shell
+dependencies:
+  provides: [authorized-shell]
+  validation: [execution]
 activityFlow:
+  include: [documentation, refactoring, correction, amendment]
+  verification:
+    after: review
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -18,7 +33,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -48,9 +63,10 @@ activities:
     instructions: Explain discovery, native semantics and refusal evidence.
     profile: gpt-sol
     conversation: engineering
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, testing]
     data:
       resources:
         - execution_evidence
@@ -61,49 +77,39 @@ activities:
     instructions: Compare confined results with native Bash and exercise refused effects.
     profile: gpt-sol
     conversation: engineering
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, testing, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run build
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
     instructions: Keep runtime enforcement with Execution and validate every command in a composition.
     profile: gpt-sol
     conversation: engineering
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, testing, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run build
-      - npm test -- {owner}
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
     instructions: Trace grants through nested commands and check retained refusals.
     profile: gpt-sol
     conversation: engineering
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, testing]
     data:
       resources:
         - execution_evidence

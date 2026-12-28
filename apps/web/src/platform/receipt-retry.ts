@@ -6,7 +6,7 @@ import { useExecution } from './execution-scope.js';
 export function ReceiptRetry() {
   const { receipt, exact } = useExecution();
   const { pending, error, perform } = useCommandAction();
-  if (receipt?.state !== 'finished' || !receipt.retryable || !exact) return null;
+  if (!receipt?.retryable || !exact) return null;
   return h(
     'div',
     null,

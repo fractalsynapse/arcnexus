@@ -25,7 +25,7 @@ export function amendArchitectureRegistry(capture: Capture, files: ContentPatch[
   document.setIn(['authority', 'approvedBase'], capture.source.revision);
   document.setIn(
     ['authority', 'approvalRecord'],
-    `Exact proposal intent ${intent}; human approval is required and recorded in Coordination before host application.`,
+    `Exact proposal intent ${intent}; see Coordination for the exact application authority.`,
   );
   const content = document.toString();
   return [...files.filter((file) => file.path !== path), { path, before, content }];
@@ -50,11 +50,11 @@ function amendEntry(
   entry.set('digest', digest);
   entry.set('scenarios', acceptanceScenarios(change.content).length);
   if (entry.get('stage') === 'locked') {
-    entry.set('acceptedBy', document.getIn(['authority', 'lockOwner']) ?? 'human architect');
+    entry.set('acceptedBy', 'Trusted Host under recorded Coordination authority');
     entry.set('acceptedAt', new Date().toISOString().slice(0, 10));
     entry.set(
       'approvalRecord',
-      `Exact proposal intent ${intent}; foreground human approval recorded in Coordination.`,
+      `Exact proposal intent ${intent}; see Coordination for the recorded decision.`,
     );
   }
   return true;
@@ -66,7 +66,7 @@ function rememberEntry(document: Document, entry: YAMLMap, capture: Capture, int
   const previous = {
     ...before,
     revision: capture.source.revision,
-    note: `Replaced by human-reviewed proposal intent ${intent}.`,
+    note: `Replaced by proposal intent ${intent}.`,
   };
   const history = entry.get('history', true);
   if (isSeq(history)) history.add(previous);

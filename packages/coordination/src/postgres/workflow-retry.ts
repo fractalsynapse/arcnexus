@@ -18,7 +18,7 @@ import { workflowRequestStore } from './workflow-run-lanes.js';
 export type RetryCaller = { remote: string; principal: string };
 export type RetryCheckpoint =
   | ({ receipt: WorkflowReceipt } & (
-      | { kind: 'staging' | 'activity' }
+      | { kind: 'staging' | 'activity' | 'admission' }
       | { kind: 'architecture'; continuation: ArchitectureContinuation }
     ))
   | PolicyCheckpoint;
@@ -27,8 +27,10 @@ const newestExecution = `NOT EXISTS (SELECT 1 FROM ${workflowRequestStore} succe
   WHERE successor.project=workflow_requests.project AND successor.execution=workflow_requests.execution
     AND successor.ordinal>workflow_requests.ordinal AND NOT successor.documentation_only)`;
 
-const selectable = `project=$1 AND principal=$2 AND id=$3 AND version=$4::bigint
-  AND state='finished' AND gate IS NULL AND NOT documentation_only`;
+const versioned = `project=$1 AND principal=$2 AND id=$3 AND version=$4::bigint AND NOT documentation_only`;
+const selectable = `${versioned} AND state='finished' AND gate IS NULL`;
+const deferred = `${versioned} AND state='waiting' AND gate IS NOT NULL AND reply IS NOT NULL
+  AND worker IS NULL AND NOT cancellation AND outcome->>'kind'='blocked'`;
 
 const reconcileRetained = `CASE WHEN (${retainedStagingEffect})
   THEN continuation || '{"reconcileStaging":true}'::jsonb ELSE continuation - 'reconcileStaging' END`;
@@ -37,30 +39,56 @@ const retryOutcome = `(outcome->>'kind'='failed' OR
   (outcome->>'kind'='round' AND outcome->>'completed'='false'
     AND outcome->'goals'->-1->'outcome'->>'kind'='failed'))`;
 
+export const rejectedGuide = 'Independent review rejected the exact approved guide.';
+const reviewOutcome = `(request->>'command'='architecture_update' AND NOT cancellation AND outcome->>'kind'='blocked' AND outcome->>'reason'='${rejectedGuide}' AND NOT (${retainedStagingEffect}))`;
 const legacyAppServerDisconnect = 'Codex App Server disconnected';
 const architectureRetryOutcome = `(${retryOutcome} OR
   (request->>'command'='architecture_update' AND (
     outcome->>'kind'='invalid' OR (NOT cancellation
       AND outcome->>'kind'='cancelled' AND outcome->>'reason'='${legacyAppServerDisconnect}'))))`;
 
+async function heldAdmission(
+  database: Client,
+  caller: RetryCaller,
+  receipt: WorkflowReceipt,
+): Promise<RetryCheckpoint | undefined> {
+  const result = await database.query(
+    `SELECT 1 FROM ${workflowRequestStore} WHERE ${deferred}`,
+    selection(caller, receipt),
+  );
+  if (result.rowCount) return { kind: 'admission', receipt };
+}
+
 /** Verify the selected receipt has an owned checkpoint that its current Host can restore. */
 export async function readRetryCheckpoint(
   database: Client,
   caller: RetryCaller,
   receipt: WorkflowReceipt,
+  review = false,
 ): Promise<RetryCheckpoint | undefined> {
+  if (receipt.state === 'waiting' && !review) return heldAdmission(database, caller, receipt);
   if (receipt.state !== 'finished' || receipt.gate) return;
+  return finishedCheckpoint(database, caller, receipt, review);
+}
+
+async function finishedCheckpoint(
+  database: Client,
+  caller: RetryCaller,
+  receipt: WorkflowReceipt,
+  review: boolean,
+): Promise<RetryCheckpoint | undefined> {
   const policy = await missingPolicyCheckpoint(database, caller, receipt);
   if (policy) return policy;
   if (receipt.reconcilable) return { kind: 'staging', receipt };
   if (!receipt.execution) return;
-  const result = await database.query<{ command: string; outcomeKind: string }>(
+  const {
+    rows: [selected],
+  } = await database.query<{ command: string; outcomeKind: string }>(
     `SELECT request->>'command' AS command, outcome->>'kind' AS "outcomeKind"
        FROM ${workflowRequestStore}
-     WHERE ${selectable} AND ${newestExecution} AND ${architectureRetryOutcome}`,
+     WHERE ${selectable} AND ${newestExecution} AND ${review ? reviewOutcome : architectureRetryOutcome}`,
     selection(caller, receipt),
   );
-  const selected = result.rows[0];
   if (!selected?.command) return;
   if (selected.command === 'architecture_update') {
     const { continuation, delivery } = await architecturePosition(
@@ -79,12 +107,34 @@ export async function queueRetry(
   database: Client,
   caller: RetryCaller,
   checkpoint: RetryCheckpoint,
+  reviewTree?: string,
+) {
+  if (checkpoint.kind === 'admission') return retryAdmission(database, caller, checkpoint.receipt);
+  return queueDelivery(database, caller, checkpoint, reviewTree);
+}
+
+async function retryAdmission(database: Client, caller: RetryCaller, receipt: WorkflowReceipt) {
+  const { rows } = await database.query<WorkflowReceipt>(
+    `UPDATE ${workflowRequestStore} SET state='queued',outcome=NULL WHERE ${deferred} RETURNING ${workflowReceiptColumns}`,
+    selection(caller, receipt),
+  );
+  return rows[0];
+}
+
+async function queueDelivery(
+  database: Client,
+  caller: RetryCaller,
+  checkpoint: RetryCheckpoint,
+  reviewTree?: string,
 ) {
   if (checkpoint.kind === 'staging-policy')
     return queuePolicyRecovery(database, caller, checkpoint);
   const continuation =
-    checkpoint.kind === 'architecture' ? JSON.stringify(checkpoint.continuation) : null;
-  const outcome = checkpoint.kind === 'architecture' ? architectureRetryOutcome : retryOutcome;
+    checkpoint.kind === 'architecture'
+      ? JSON.stringify({ ...checkpoint.continuation, reviewTree })
+      : null;
+  const ordinary = checkpoint.kind === 'architecture' ? architectureRetryOutcome : retryOutcome;
+  const outcome = reviewTree ? reviewOutcome : ordinary;
   const gate =
     checkpoint.kind === 'staging' ? pendingStagingRetry : newestExecution + ' AND ' + outcome;
   const retained = checkpoint.kind === 'staging' ? reconcileRetained : 'continuation';
@@ -167,8 +217,7 @@ function approvedArchitecture(events: readonly { observation: unknown; run: numb
     const kind = event?.outcome?.kind;
     // A failed preflight on a later admission has no newer delivery checkpoint.
     const preservesCheckpoint = kind === 'invalid' && delivery && afterRun !== undefined;
-    const workerExited = kind === 'cancelled' && workerExitReason(event?.outcome?.reason);
-    if (kind === 'failed' || workerExited) afterRun = run;
+    if (resumable(kind, event?.outcome?.reason)) afterRun = run;
     else if (kind && kind !== 'blocked' && !preservesCheckpoint) {
       delivery = undefined;
       afterRun = undefined;
@@ -180,4 +229,12 @@ function approvedArchitecture(events: readonly { observation: unknown; run: numb
 /** Recognize the former disconnect diagnostic in retained terminal observations. */
 function workerExitReason(reason: string | undefined) {
   return reason === hostedWriterExited || reason === legacyAppServerDisconnect;
+}
+
+function resumable(kind?: string, reason?: string) {
+  return (
+    kind === 'failed' ||
+    (kind === 'cancelled' && workerExitReason(reason)) ||
+    (kind === 'blocked' && reason === rejectedGuide)
+  );
 }

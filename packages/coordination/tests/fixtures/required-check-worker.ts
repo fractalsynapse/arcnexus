@@ -15,12 +15,18 @@ async function run() {
     (await requests.claim({ ...owner, revision: 'required-check-test-candidate' }))?.id,
     request,
   );
-  const journal = hostedProjectCoordination({
+  const coordination = hostedProjectCoordination({
     project: remote,
     worker,
     request,
     connectionString: url,
-  }).admit(remote, 'Exclusive required-check parent');
+  });
+  const journal = coordination.admit(
+    remote,
+    'Exclusive required-check parent',
+    true,
+    coordination.receiptScope(),
+  );
   assert(journal instanceof Journal);
   await requests.bind(owner, request, journal.taskID);
   await contribute(requests, owner, journal);

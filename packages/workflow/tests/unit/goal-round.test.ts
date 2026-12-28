@@ -199,6 +199,7 @@ class RoundScenario {
   private admit(input: TaskInput): TaskSession {
     this.admissions.push(input);
     const capture = {
+      project: {},
       source: { paths: ['fixture.ts'], read: () => 'Observable requirement covered' },
       components: {
         checkpoint: { id: 'checkpoint', owns: [], activities: { testing: { profile: 'profile' } } },

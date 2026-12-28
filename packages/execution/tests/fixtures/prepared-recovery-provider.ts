@@ -52,7 +52,7 @@ class PreparedRecoveryProvider {
       name: 'shell',
       arguments: { action: 'bash', exec },
     });
-    return JSON.parse(reply.content[0].text).stdout;
+    return JSON.parse(reply.content[1].text).stdout;
   }
 
   /** Capture the complete actual request and available tools independently of effect replies. */
@@ -65,7 +65,7 @@ class PreparedRecoveryProvider {
       name: 'shell',
       arguments: { action: 'index' },
     });
-    const index = JSON.parse(discovery.content[0].text);
+    const index = JSON.parse(discovery.content[1].text);
     this.emit({
       type: 'fixture.prepared',
       input,

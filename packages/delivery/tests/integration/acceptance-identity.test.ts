@@ -66,3 +66,17 @@ for (const change of ['base', 'capture', 'acceptance', 'required'] as const) {
     },
   );
 }
+
+test('PRJ-19 an accepting response without the Host council decision cannot reach Git', async (t) => {
+  const fixture = new RecoveredAssessment(t);
+  const candidate = await fixture.assemble();
+  const verdict = await fixture.run(candidate);
+  assert(verdict.kind === 'accepted');
+  const task = fixture.task;
+  const observations = task.observations.bind(task);
+  t.mock.method(task, 'observations', () =>
+    observations<{ councilDecision?: unknown }>().filter((entry) => !entry.councilDecision),
+  );
+  t.mock.method(task, 'commit', () => assert.fail('Unconfirmed acceptance reached commit'));
+  await assert.rejects(integrate(task, candidate, verdict, t.signal), /council decision/);
+});

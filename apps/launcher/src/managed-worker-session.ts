@@ -5,16 +5,19 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import {
+  guestWorkspace,
   appServerThreadIdentity,
   appServerThreadParameters,
   type AppServerConnection,
 } from '../../../packages/execution/src/app-server.js';
+import { continuity, milestoneThread, type ThreadLineage } from './milestone-thread.js';
 import { relayManagedTools } from './managed-tool-relay.js';
 
 const call = z.strictObject({ id: z.int().positive(), method: z.string(), params: z.unknown() });
 const identity = z.object({ id: z.string().min(1) });
 const completedTurn = z.object({ turn: identity.extend({ status: z.string() }) });
 const threadStart = z.object({
+  continuity: continuity.optional(),
   cwd: z.string(),
   model: z.string().min(1),
   config: z.object({
@@ -44,24 +47,32 @@ interface WorkspaceScope {
 
 interface WorkerScope extends WorkspaceScope {
   environment: string;
+  lineage?: ThreadLineage;
   tools: string;
 }
 
 /** Validate the small input that can affect the launcher-owned thread. */
 export function workerThreadInput(value: unknown, { root, storage }: WorkspaceScope) {
-  const { cwd, model, config } = threadStart.parse(value);
+  const { cwd: requested, model, config, continuity } = threadStart.parse(value);
+  // Bash sees a virtual mount. The executor must use its own verified checkout.
+  const cwd = requested === guestWorkspace ? root : requested;
   const relative = posix.relative(storage, cwd);
-  const materialized = /^[a-f0-9]{64}\/runs\/\d+\/(?:worktree|measure-worktree|discovery-[\w-]+)$/;
-  if (cwd !== root && (posix.normalize(cwd) !== cwd || !materialized.test(relative)))
+  const materialized =
+    /^[a-f0-9]{64}\/runs\/\d+\/(?:worktree|measure-worktree|milestone-[a-f0-9]{64}|discovery-[\w-]+)$/;
+  if (
+    cwd !== root &&
+    (!posix.isAbsolute(cwd) || posix.normalize(cwd) !== cwd || !materialized.test(relative))
+  )
     throw new Error('Managed Codex activity is outside its assigned workspace');
   const endpoint = new URL(config.mcp_servers.arcnexus.url);
   if (endpoint.href !== 'http://127.0.0.1' + endpoint.pathname)
     throw new Error('Managed Codex tools require a scoped local capability');
   z.uuid().parse(endpoint.pathname.slice(1));
-  return { cwd, model, toolPath: endpoint.pathname, webSearch: config.web_search };
+  return { cwd, model, continuity, toolPath: endpoint.pathname, webSearch: config.web_search };
 }
 
 type WorkerThread = {
+  toolPath: string;
   model: string;
   id: string;
   relay: Awaited<ReturnType<typeof relayManagedTools>>;
@@ -176,8 +187,8 @@ export class ManagedWorkerSession {
   /** Bind the activity's tools and force Codex to use exactly this worker's environment. */
   private async openThread(params: unknown) {
     await this.ready;
-    this.requireIdle();
-    const { cwd, model, toolPath, webSearch } = workerThreadInput(params, this.scope);
+    const { cwd, model, toolPath, webSearch, continuity } = workerThreadInput(params, this.scope);
+    this.requireIdle(toolPath);
     const relay = await relayManagedTools(this.scope.tools, toolPath);
     try {
       const binding = appServerThreadParameters(
@@ -187,16 +198,15 @@ export class ManagedWorkerSession {
         webSearch,
         relay.url,
       );
-      const result = appServerThreadIdentity.parse(
-        await this.server.request('thread/start', binding),
-      );
-      const id = result.thread.id;
-      const detach = this.server.subscribe(
-        id,
-        (event) => this.observe(event),
-        () => this.socket.destroy(),
-      );
-      this.threads.set(id, { id, model, relay, detach, terminal: new AbortController() });
+      const { result, release } = continuity
+        ? await milestoneThread(this.server, binding, this.scope.lineage, continuity)
+        : {
+            result: appServerThreadIdentity.parse(
+              await this.server.request('thread/start', binding),
+            ),
+            release: undefined,
+          };
+      this.attach(result.thread.id, model, toolPath, relay, release);
       return result;
     } catch (error) {
       relay.close();
@@ -204,10 +214,36 @@ export class ManagedWorkerSession {
     }
   }
 
-  /** Park completed threads while another contribution uses the worker. */
-  private requireIdle() {
+  /** Release ownership of a durable thread only after the native session is detached. */
+  private attach(
+    id: string,
+    model: string,
+    toolPath: string,
+    relay: WorkerThread['relay'],
+    release?: () => void,
+  ) {
+    const detach = this.server.subscribe(
+      id,
+      (event) => this.observe(event),
+      () => this.socket.destroy(),
+    );
+    this.threads.set(id, {
+      toolPath,
+      id,
+      model,
+      relay,
+      detach: () => {
+        detach();
+        release?.();
+      },
+      terminal: new AbortController(),
+    });
+  }
+
+  /** Prevent two active threads from sharing the same capability endpoint. */
+  private requireIdle(toolPath: string) {
     for (const entry of this.threads.values())
-      if (entry.turn && !entry.terminal.signal.aborted)
+      if (entry.toolPath === toolPath && entry.turn && !entry.terminal.signal.aborted)
         throw new Error('The worker already owns an active turn');
   }
 
@@ -234,7 +270,7 @@ export class ManagedWorkerSession {
   private async beginTurn(value: unknown) {
     const params = turnStart.parse(value);
     const active = this.requireThread(params.threadId);
-    this.requireIdle();
+    this.requireIdle(active.toolPath);
     if (active.turn && active.completed !== active.turn)
       throw new Error('Only a completed turn can receive a correction');
     const model = await this.configure(active.id, params.model ?? active.model, params.effort);

@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import type { JournalReader } from './journal-store.js';
+import type { JournalReader, JournalStore } from './journal-store.js';
 import { textDigest as digest } from '../../foundation/src/index.js';
 import type { JournalEvent } from './journal-types.js';
 
@@ -247,4 +247,43 @@ export function cycleIdentity(database: JournalReader, key: string) {
   const completed =
     outcome?.kind === 'planned' || outcome?.kind === 'merged' || outcome?.kind === 'refined';
   return completed ? digest(JSON.stringify([key, Number(row.id)])) : String(row.task_id);
+}
+
+const samePrincipal = `AND EXISTS (
+         SELECT 1 FROM arcnexus_coordination.workflow_requests prior
+         JOIN arcnexus_coordination.workflow_requests caller
+           ON caller.project=prior.project AND caller.principal=prior.principal
+         WHERE prior.project=r.project AND prior.id=r.request_id AND caller.id=?
+       )`;
+
+/** Read only accepted graph records for a different, inactive top-level receipt in this project. */
+export function priorGraph(reader: JournalStore, goal: string, current: string) {
+  const relation = (table: 'events' | 'runs') =>
+    reader.stagingReceipt
+      ? `(SELECT * FROM arcnexus_coordination.${table} WHERE project=current_setting('arcnexus.project'))`
+      : table;
+  const runs = relation('runs');
+  const receipt = reader.stagingReceipt;
+  const key = receipt ? 'request_id' : 'task_id';
+  const rows = reader
+    .prepare(
+      `
+   WITH accepted AS (
+      SELECT e.id,e.content,r.task_id,r.${key} AS origin FROM ${runs} r JOIN ${relation('events')} e ON e.run=r.id
+      WHERE r.goal_id=? AND r.goal=? AND r.${key}<>? AND r.parent_id IS NULL
+        ${receipt ? samePrincipal : ''}
+        AND json_extract(e.content,'$.graph.identity') IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM ${runs} other WHERE other.${key}=r.${key} AND other.active=1)
+   )
+   SELECT task_id,origin,content FROM accepted
+   WHERE origin=(SELECT origin FROM accepted WHERE id=(SELECT max(id) FROM accepted))
+   ORDER BY id`,
+    )
+    .all(digest(goal), goal, receipt ?? current, ...(receipt ? [receipt] : []));
+  if (!rows.length) return;
+  return {
+    task: String(rows[0]!.task_id),
+    ...(receipt && { receipt: String(rows[0]!.origin) }),
+    records: rows.map(({ content }) => JSON.parse(String(content)) as unknown),
+  };
 }

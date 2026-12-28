@@ -133,7 +133,7 @@ export class ForeignHandoffScenario {
       },
       checks: { environment: 'host', acceptance: [] },
       director: { component: 'guidance', activity: 'planning' },
-      verifier: { component: 'guidance', activity: 'review' },
+      council: [{ component: 'guidance', activity: 'review' }],
     });
     this.writeDefinitions();
     git(this.workspace, 'add', '.');
@@ -250,6 +250,7 @@ export class ForeignHandoffScenario {
       await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
       assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), [
         'data',
+        'service',
         'shell',
       ]);
       await this.act(client);

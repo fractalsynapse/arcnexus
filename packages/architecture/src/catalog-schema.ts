@@ -1,3 +1,4 @@
+import { diagnostics } from '../../service/src/browser.js';
 import { z } from 'zod';
 import { parseDocument } from 'yaml';
 import type { ArchitectureFamily } from './file-draft.js';
@@ -6,12 +7,17 @@ import { modelCapability } from './profile-capabilities.js';
 import { stackServiceName } from '../../foundation/src/runtime-image.js';
 const name = z.string().trim().nonempty();
 export const names = z.array(name);
-export const serviceCheck = z.strictObject({ command: name, service: stackServiceName });
+export const serviceCheck = z.strictObject({
+  command: name,
+  service: stackServiceName,
+  parallelWith: name.optional(),
+});
 const fixture = z.literal('postgresql');
 export const checks = z.array(
   z.union([
     name,
     serviceCheck,
+    z.strictObject({ command: name, supervised: z.literal(true), fixture: fixture.optional() }),
     z.strictObject({ command: name, fixture }),
     z.strictObject({ command: name, git: z.literal('inventory') }),
   ]),
@@ -23,6 +29,7 @@ export const environment = z.strictObject({
   scripts: names,
   fixtures: z.array(fixture).optional(),
   services: z.array(stackServiceName).optional(),
+  diagnostics: diagnostics.optional(),
 });
 export const activityCapabilities = z.strictObject({
   environment: z.string(),
@@ -30,6 +37,12 @@ export const activityCapabilities = z.strictObject({
     optionalChecks: checks.optional(),
     restartService: stackServiceName.optional(),
   }),
+  service: z
+    .union([
+      z.array(stackServiceName),
+      z.strictObject({ observe: z.array(stackServiceName).nonempty() }),
+    ])
+    .optional(),
   data: z.strictObject({ resources: names }),
   verification: checks,
 });
@@ -65,19 +78,51 @@ export const operationApplicability = [
 ] as const;
 export const componentOwnership = definition.extend({ owns: lines });
 
+const regression = z.literal('required').optional();
+
+export const contributionFamilies = z.record(
+  id,
+  z.strictObject({
+    regression,
+    contractOnly: z.literal(true).optional(),
+    purpose: text.trim().min(1),
+    sequence: z.array(id).nonempty(),
+  }),
+);
+
 /** One component owns both its ordered assignments and separately requested activities. */
 export const componentActivityFlow = z.strictObject({
-  sequence: z.array(id),
-  sequences: z
-    .record(id, z.strictObject({ purpose: text.trim().min(1), sequence: z.array(id).nonempty() }))
+  verification: z
+    .strictObject({
+      after: id,
+      commands: checks.nonempty(),
+      regression,
+      optionalDuring: z.array(id).optional(),
+    })
     .optional(),
+  sequence: z.array(id),
+  include: z.array(id).optional(),
+  sequences: contributionFamilies.optional(),
   requested: z.array(id),
   reflection: id.optional(),
 });
 
 export type ComponentActivityFlow = z.output<typeof componentActivityFlow>;
 
+const unique = (items: string[]) => new Set(items).size === items.length;
+const references = z.array(id).refine(unique, 'Duplicate dependency reference');
+const dependencies = z.strictObject({
+  provides: references.optional(),
+  delivers: references.optional(),
+  requires: z.array(z.strictObject({ capability: id, when: references.optional() })).optional(),
+  services: z.array(stackServiceName).refine(unique, 'Duplicate service').optional(),
+  build: references.optional(),
+  validation: references.optional(),
+  exclusive: references.optional(),
+});
+
 const component = componentOwnership.extend({
+  dependencies: dependencies.optional(),
   purpose: text,
   summary: text.optional(),
   constraints: z.array(z.unknown()).optional(),
@@ -114,12 +159,16 @@ export function validateModel(
 
 interface Flow {
   activityFlow: ComponentActivityFlow;
-  activities: Record<string, { purpose?: string }>;
+  activities: Record<
+    string,
+    { purpose?: string; environment: string; verification: z.output<typeof checks> }
+  >;
 }
 
 export function validateFlow({ activityFlow, activities }: Flow, context: z.RefinementCtx) {
   const seen = new Set<string>();
   validateContributions(activityFlow, activities, context);
+  validateSequenceChecks(activityFlow, activities, context);
   for (const field of ['sequence', 'requested'] as const) {
     for (const [index, name] of activityFlow[field].entries()) {
       const entry = Object.hasOwn(activities, name) ? activities[name] : undefined;
@@ -151,7 +200,27 @@ const currentComponent = component
     activityFlow: componentActivityFlow,
     activities: z.record(id, activity.superRefine(validateModel)),
   })
-  .superRefine(validateFlow);
+  .superRefine(validateFlow)
+  .superRefine(({ activityFlow, dependencies }, context) => {
+    const sequences = new Set([
+      'default',
+      ...(activityFlow.include ?? []),
+      ...Object.keys(activityFlow.sequences ?? {}),
+    ]);
+    const capabilities = new Set<string>();
+    for (const { capability, when } of dependencies?.requires ?? []) {
+      if (
+        capabilities.has(capability) ||
+        (when && (!when.length || when.some((name) => !sequences.has(name))))
+      )
+        context.addIssue({
+          code: 'custom',
+          path: ['dependencies', 'requires'],
+          message: 'Duplicate requirement or unavailable sequence for ' + capability,
+        });
+      capabilities.add(capability);
+    }
+  });
 
 const profile = definition.extend({
   model: text,
@@ -222,10 +291,12 @@ export function definitionIssues(family: ArchitectureFamily, expected: string, c
 /** Check membership separately for each named contribution, allowing shared activities. */
 function validateContributions(
   activityFlow: ComponentActivityFlow,
-  activities: object,
+  activities: Flow['activities'],
   context: z.RefinementCtx,
 ) {
   for (const [type, flow] of Object.entries(activityFlow.sequences ?? {})) {
+    if (flow.contractOnly)
+      validateCoverage(activityFlow.sequence, flow.sequence, activities, context, type);
     const members = new Set(activityFlow.requested);
     if (activityFlow.reflection) members.add(activityFlow.reflection);
     for (const [index, name] of flow.sequence.entries()) {
@@ -239,4 +310,61 @@ function validateContributions(
       members.add(name);
     }
   }
+}
+
+/** Omitting an agent turn cannot drop or rebind a required check. */
+function validateCoverage(
+  original: string[],
+  selected: string[],
+  activities: Flow['activities'],
+  context: z.RefinementCtx,
+  type: string,
+) {
+  const inputs = (sequence: string[]) =>
+    sequence.flatMap((name) => {
+      const activity = activities[name];
+      return (
+        activity?.verification.map((check) => JSON.stringify([activity.environment, check])) ?? []
+      );
+    });
+  const kept = new Set(inputs(selected));
+  for (const required of new Set(inputs(original)))
+    if (!kept.has(required))
+      context.addIssue({
+        code: 'custom',
+        path: ['activityFlow', 'sequences', type],
+        message: 'Contract-only work must retain required verification ' + required,
+      });
+}
+
+/** A shorter contribution cannot omit final review or introduce hidden intermediate checks. */
+function validateSequenceChecks(
+  flow: ComponentActivityFlow,
+  activities: Flow['activities'],
+  context: z.RefinementCtx,
+) {
+  const gate = flow.verification;
+  if (!gate) return;
+  const sequences = [flow.sequence, ...Object.values(flow.sequences ?? {}).map((s) => s.sequence)];
+  const issue = (message: string) =>
+    context.addIssue({ code: 'custom', path: ['activityFlow', 'verification'], message });
+  if (sequences.some((s) => s.at(-1) !== gate.after))
+    issue('All contributions require terminal self-review ' + gate.after);
+  for (const definition of [
+    { sequence: flow.sequence, regression: gate.regression },
+    ...Object.values(flow.sequences ?? {}),
+  ]) {
+    if (
+      definition.regression &&
+      (!definition.sequence.includes('testing') ||
+        definition.sequence.indexOf('testing') >= definition.sequence.indexOf('implementation'))
+    )
+      issue('Behavioral development requires Testing before Implementation');
+  }
+  const members = new Set(sequences.flat());
+  for (const name of gate.optionalDuring ?? [])
+    if (!members.has(name)) issue('Invalid optional check activity ' + name);
+  for (const name of members)
+    if (activities[name]?.verification.length)
+      issue('Move mandatory checks from ' + name + ' to sequence verification');
 }

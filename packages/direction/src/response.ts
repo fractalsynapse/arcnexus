@@ -1,3 +1,4 @@
+import { orderMilestones } from './graph.js';
 import { citesVerifiedRun } from '../../execution/src/index.js';
 import { InvalidAgentResponse } from '../../agent/src/index.js';
 import { revisionCitation, type Capture } from '../../architecture/src/index.js';
@@ -28,28 +29,28 @@ export function decodeDirectorResponse(
 ): DirectionResult {
   if (!capture || !assignmentPlanning(capture))
     return decodeAdmittedDirectorResponse(response, standing);
-  return decodeResponse(
-    response,
-    standing,
-    (plan) => {
-      permittedFields(plan, 'plan', ['focus', 'milestones']);
-      permittedFields(plan.focus as Record<string, unknown>, 'plan.focus', [
-        'purpose',
-        'objectives',
-        'constraints',
-      ]);
-      const milestones: Milestone[] = [];
-      list(plan.milestones, 'plan.milestones', (value, path) => {
-        milestones.push(bindAssignment(capture, value, path));
-      });
-      const bound = { focus: plan.focus as Plan['focus'], milestones };
-      return directorBoundary(() => {
-        validatePlan(capture, bound);
-        return bound;
-      });
-    },
-    true,
-  );
+  return decodeResponse(response, standing, (plan) => bindGraph(capture, plan), true);
+}
+
+function bindGraph(capture: Capture, plan: Record<string, unknown>) {
+  permittedFields(plan, 'plan', ['focus', 'milestones']);
+  permittedFields(plan.focus as Record<string, unknown>, 'plan.focus', [
+    'purpose',
+    'objectives',
+    'constraints',
+  ]);
+  const milestones: Milestone[] = [];
+  list(plan.milestones, 'plan.milestones', (value, path) => {
+    milestones.push(bindAssignment(capture, value, path));
+  });
+  return directorBoundary(() => {
+    const bound = {
+      focus: plan.focus as Plan['focus'],
+      milestones: orderMilestones(milestones),
+    };
+    validatePlan(capture, bound);
+    return bound;
+  });
 }
 
 /** Decode the Host-normalized response at the Workflow boundary. */
@@ -163,13 +164,47 @@ function step(value: unknown, path: string, historical = true): void {
 
 function bindAssignment(capture: Capture, value: unknown, path: string) {
   const entry = mapping(value, path);
-  permittedFields(entry, path, ['id', 'owner', 'intent', 'criteria', 'dependsOn', 'contribution']);
+  permittedFields(entry, path, [
+    'id',
+    'owner',
+    'intent',
+    'criteria',
+    'dependsOn',
+    'contribution',
+    'contract',
+    'catalogPaths',
+    'checkpointFrom',
+    'behavior',
+  ]);
   ownership(entry, path, true);
+  if (capture.project.requireBehavior && entry.behavior === undefined)
+    throw new DirectorResponseError(
+      path + '.behavior: describe the observable transition and accountable effects',
+    );
   assignmentFields(entry, path);
   return directorBoundary(() => bindAssignmentSequence(capture, entry as unknown as Assignment));
 }
 
 function assignmentFields(entry: Record<string, unknown>, path: string) {
+  if (entry.behavior !== undefined) {
+    const scope = path + '.behavior';
+    const behavior = mapping(entry.behavior, scope);
+    permittedFields(behavior, scope, ['before', 'action', 'after', 'effects']);
+    for (const key of ['before', 'action', 'after']) {
+      const value = behavior[key];
+      string(value, scope + '.' + key);
+      if (!value.trim()) throw new DirectorResponseError(scope + '.' + key + ': empty behavior');
+    }
+    list(behavior.effects, scope + '.effects', (value, location) => {
+      const effect = mapping(value, location);
+      const keys = ['capability', 'writer', 'criterion'];
+      permittedFields(effect, location, keys);
+      for (const key of keys) string(effect[key], location + '.' + key);
+    });
+  }
+  if (entry.catalogPaths !== undefined) list(entry.catalogPaths, path + '.catalogPaths', string);
+  for (const key of ['contract', 'checkpointFrom'])
+    if (entry[key] !== undefined) string(entry[key], path + '.' + key);
   if (entry.contribution !== undefined) string(entry.contribution, `${path}.contribution`);
   string(entry.intent, `${path}.intent`);
   list(entry.dependsOn, `${path}.dependsOn`, string);
@@ -185,11 +220,45 @@ function permittedFields(entry: Record<string, unknown>, path: string, fields: r
 export interface RevisionRequest {
   acceptedPlan: string;
   retainedEvidence: string;
-  position: { completed: number; activities: Readonly<Record<string, number>> };
+  position: {
+    completed: number;
+    accepted?: readonly string[];
+    activities: Readonly<Record<string, number>>;
+  };
   finding: RevisionFeedback;
 }
 
 type RevisionMilestone = Pick<Milestone, 'id' | 'steps' | 'intent' | 'dependsOn'>;
+
+/** Advance the exact predeclared supplier only when its complete assignment is runnable now. */
+export function linkedRevision(
+  capture: Capture,
+  accepted: Plan,
+  request: RevisionRequest,
+): DirectionResult | undefined {
+  const {
+    finding,
+    position: { completed, activities },
+  } = request;
+  if (finding.kind !== 'supplier' || accepted.milestones[completed]?.id !== finding.requester)
+    return;
+  const milestones = [...accepted.milestones];
+  const index = milestones.findIndex(
+    (m) => m.id === finding.milestone && m.checkpointFrom === finding.requester,
+  );
+  const supplier = milestones[index];
+  if (!supplier || index <= completed || !supplier.intent || activities[supplier.id]) return;
+  milestones.splice(index, 1);
+  milestones.splice(completed, 0, supplier);
+  const plan = { ...accepted, milestones };
+  try {
+    validateRevisionPlan(capture, accepted, plan, request, completed, activities);
+    return { kind: 'plan', plan };
+  } catch (error) {
+    if (!(error instanceof DirectorResponseError)) throw error;
+    return;
+  }
+}
 
 /** Reconstruct and validate a pending-only proposal without mutating accepted inputs. */
 export function decodeRevisionResponse(
@@ -204,7 +273,11 @@ export function decodeRevisionResponse(
   if (assignmentPlanning(capture)) permittedFields(value, 'response', ['kind', 'plan']);
   const proposed = pendingMilestones(value.plan, accepted, capture);
   const { completed, activities: positions } = request.position;
-  const plan = reconstructPlan(accepted, proposed, completed, positions);
+  const proposedPlan = reconstructPlan(accepted, proposed, request.position);
+  const plan = directorBoundary(() => ({
+    ...proposedPlan,
+    milestones: orderMilestones(proposedPlan.milestones),
+  }));
   validateRevisionPlan(capture, accepted, plan, request, completed, positions);
   return { kind: 'plan', plan };
 }
@@ -258,17 +331,25 @@ function reviseAssignment(
   };
 }
 
+function closedNodes(plan: Plan, completed: number, accepted?: readonly string[]) {
+  const prefix = plan.milestones.slice(0, completed);
+  if (!accepted) return prefix;
+  const done = plan.milestones.filter((node) => accepted.includes(node.id));
+  if (done.length !== accepted.length || prefix.some((n) => !done.includes(n)))
+    throw new DirectorResponseError('Inconsistent completed milestone identities');
+  return done;
+}
+
 /** Rebuild the trusted plan while preserving completed milestones and Step prefixes. */
 function reconstructPlan(
   accepted: Plan,
   proposed: readonly RevisionMilestone[],
-  completed: number,
-  positions: Readonly<Record<string, number>>,
+  { completed, activities: positions, accepted: done }: RevisionRequest['position'],
 ): Plan {
   if (!Number.isInteger(completed) || completed < 0 || completed > accepted.milestones.length)
     throw new DirectorResponseError('position.completed: outside accepted milestone sequence');
   validatePositions(positions, accepted);
-  const prefix = accepted.milestones.slice(0, completed);
+  const prefix = closedNodes(accepted, completed, done);
   const ids = new Set<string>();
   const milestones = [...prefix];
   for (const candidate of proposed) {
@@ -283,7 +364,7 @@ function reconstructPlan(
     );
   }
   for (const original of accepted.milestones.slice(completed))
-    if (!ids.has(original.id))
+    if (!done?.includes(original.id) && !ids.has(original.id))
       throw new DirectorResponseError(
         `plan.milestones: missing pending accepted milestone ${original.id}`,
       );
@@ -325,6 +406,7 @@ function validateRevisionPlan(
         completed,
         new Map(Object.entries(positions)),
         capture,
+        new Set(request.position.accepted),
       )
     )
       throw new Error(

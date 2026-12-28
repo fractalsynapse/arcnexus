@@ -134,3 +134,20 @@ export function workingTreePaths(root: string, regularFilesOnly = false) {
     })
     .sort();
 }
+
+/** Resolve immutable blob identities without reading the active writer's checkout. */
+export async function capturedBlobs(root: string, revision: string, signal: AbortSignal) {
+  const listing = await isolatedGit(
+    root,
+    [...readOptions, 'ls-tree', '-rz', '--end-of-options', revision],
+    signal,
+  );
+  const blobs = new Map<string, string>();
+  for (const entry of listing.split('\0')) {
+    const split = entry.indexOf('\t');
+    const [mode, type, hash] = entry.slice(0, split).split(' ');
+    if (type === 'blob' && hash && (mode === '100644' || mode === '100755'))
+      blobs.set(entry.slice(split + 1), hash);
+  }
+  return blobs;
+}

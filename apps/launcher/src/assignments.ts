@@ -42,7 +42,7 @@ async function withManagedWorkers(
   return withCodexAccount(executable, home, async (account) => {
     if ((await account.mode()) !== 'chatgpt')
       throw new Error('Sign in to the launcher-owned Codex account before connecting');
-    const workers = new ManagedWorkers(account.connection);
+    const workers = new ManagedWorkers(account.connection, home);
     const lost = () => lifetime.abort(workers.signal.reason);
     workers.signal.addEventListener('abort', lost, { once: true });
     try {

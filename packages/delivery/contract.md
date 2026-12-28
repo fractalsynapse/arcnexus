@@ -5,14 +5,19 @@ Stage: **locked**. See the [registry](../../docs/interface/registry.yaml) for au
 ## Obligations
 
 Consume one assembled candidate, its retained engineering base and the
-accepting verification verdict. Match the exact candidate tree, source
+accepting verification verdict and its recorded unanimous council decision.
+Automatically guard and integrate both shared and isolated staging under PRJ-19. Match the exact candidate tree, source
 revision, base, applicable checks and review evidence before an effect.
 Retain one stable work record and one stable review record. An authorized
 contributor import keeps its original issue and pull request or review
 record, provenance and exact head authorization. Execution may push checked
 checkpoints to the work branch through the Git repository service. Checkpoint
 availability confers no publication authority. Preserve milestone
-attribution from the single worktree.
+attribution from each independently verified worktree. Join contributions
+only at the recorded task parent. Retain both parents and the exact
+prospective tree. A change to the target head invalidates the pending merge.
+Revalidate affected evidence before a conditional update and journal intent
+before changing the ref. Preserve conflicts for the originating steward.
 
 Under the repository-scoped fenced integration lease, authorize one durable
 dispatch through the admitted repository merge adapter. Bind the intent to the
@@ -124,7 +129,7 @@ follow-up. Keep publication and documentation outcomes separate.
 
 | ID | Observation |
 | --- | --- |
-| DE-1 | A candidate without an accepting verdict cannot be captured; the refusal names the missing verdict. |
+| DE-1 | A candidate without its exact unanimous council decision or matching accepted verification cannot be captured. Recheck applicable authority, CI, repository review and isolation before staging. |
 | DE-2 | `capture` records the retained assembly base as the publication parent. A regression built from the **actual production assembled record**, not an assignment-shaped fixture, proves it; a fixture that hides the real record shape fails this scenario. |
 | DE-3 | Publishing from the architectural authority revision or from a verification checkout is refused with the three identities distinguished. |
 | DE-4 | Delivery retains one work and review record and all applicable checks and review. Guarded Git lands the exact prepared commit. Native GitHub lands the exact retained PR intent under the verified writer policy. Both verify the reviewed tree, expected sole parent and required landed checks. |
@@ -135,7 +140,7 @@ follow-up. Keep publication and documentation outcomes separate.
 | DE-13 | Delivery cannot widen the candidate: an edit attempted during publication is refused by the checked-edit path. |
 | DE-14 | Staging integration uses one delivery path and derives its status from retained observations and provider facts. |
 | DE-15 | The delivery record holds ids and digests only; no Git object content is duplicated into the store, and the store survives a repository garbage collection unchanged. |
-| DE-16 | Two sequential owners retain attribution in one candidate and one review record, with a shared work branch. |
+| DE-16 | Independent milestones merge into one task branch with both parents and attributable checkpoints. Conflicts, stale verification and uncertain effects cannot overwrite sibling work. Recover the exact recorded integration before repeating effects. |
 | DE-17 | Uncertain publication is reconciled before retry. A publication-discovered engineering defect returns for accountable repair, then refreshed affected checks and independent review. The original work and review records are reused without editing a candidate during publication. |
 | DE-18 | On each adapter, two candidates prepared against the same staging head cannot both publish under that basis. After the first lands, the second keeps its work and review records and supplies fresh affected checks and an applicable independent verdict against the new head. A lost response creates no duplicate effect. |
 | DE-19 | An authorized contributor candidate retains its original work and review records and uses the same verification and fencing. A matched source guard and target update are enforced in one transaction before verifying the landed commit and checks. |

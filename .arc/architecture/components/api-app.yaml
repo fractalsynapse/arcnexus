@@ -10,7 +10,27 @@ constraints:
   - failure: The gateway creates a task lane, reinterprets approvals, or queries another project's journal.
 owns:
   - apps/api
+dependencies:
+  provides: [operator-api]
+  requires:
+    - capability: project-resources
+  build: [platform]
+  validation: [web-app]
 activityFlow:
+  include: [documentation, refactoring, correction]
+  verification:
+    after: review
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - command: npm test -- {owner}
+        service: tests
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -18,7 +38,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -52,9 +72,10 @@ activities:
     instructions: |-
       Describe request parameters, authorization scope, response status, cursor and retry
       semantics at the HTTP boundary.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -67,24 +88,15 @@ activities:
     instructions: |-
       Exercise the real router with distinct projects. Compare owner results and failures,
       resume a stream at its cursor and detach a reader while execution continues.
+    service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, quality, stack, escalation]
+      include: [source, changes, editing, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - command: npm test -- {owner}
-          service: tests
-      restartService: tests
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
@@ -93,22 +105,14 @@ activities:
     instructions: |-
       Decode once, invoke the bound operation and map the typed result. Dispose
       subscriptions on cancellation. Leave task cancellation to the explicit operation.
+    service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, quality, stack, escalation]
-      restartService: tests
+      include: [source, changes, editing, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - command: npm test -- {owner}
-        service: tests
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
@@ -117,9 +121,10 @@ activities:
     instructions: |-
       Check for project crossover, invented state transitions, leaked server details and
       stale stream listeners.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

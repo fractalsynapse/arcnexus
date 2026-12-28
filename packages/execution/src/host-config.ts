@@ -21,6 +21,12 @@ import type { CodexHarness } from './codex-harness.js';
 import { git } from './git.js';
 
 export interface HostConfig {
+  localExploration?: {
+    isolatedAttempt?: import('../../foundation/src/runtime-image.js').IsolatedAttempt;
+    remote: string;
+    directory: string;
+    storage: string;
+  };
   postgresql?: import('./postgresql.js').PostgreSQLBinding;
   capture: Capture;
   planning?: import('../../workflow/src/index.js').TaskInput['planning'];
@@ -31,6 +37,7 @@ export interface HostConfig {
   projectTools?: import('./project-turns.js').TaskActivation;
   base: string;
   fresh: boolean;
+  focusedRecommendation?: boolean;
   documentationDirectories?: string[];
   stagingRecovery?: import('../../coordination/src/index.js').StagingRecovery;
   contributor?: import('../../workflow/src/index.js').TaskInput['contributor'];
@@ -56,6 +63,28 @@ export function preflight(
 ): HostConfig {
   const { project, source } = capture;
   const base = stagingBranch(project);
+  const common = verifiedCheckout(source, storage, freshCapture);
+  const fresh =
+    freshCapture ||
+    admittedBase ||
+    git(source.root, 'ls-remote', '--exit-code', 'origin', `refs/heads/${base}`).split('\t')[0] ===
+      source.revision;
+  if (!project.checks?.acceptance?.length) throw new Error('Missing captured acceptance checks');
+  validateRepository(source.remote);
+  if (!freshCapture) verifyNativeGuidance(capture, source.root);
+  return {
+    localExploration: exploration(source, storage),
+    capture,
+    common,
+    executable: binding(project.bindings, common),
+    base,
+    fresh,
+    storage,
+  };
+}
+
+/** Resolve the clean Git checkout before granting a task its storage. */
+function verifiedCheckout(source: Capture['source'], storage: string, freshCapture: boolean) {
   if (storage === source.root || storage.startsWith(source.root + '/'))
     throw new Error('Application storage must be outside the project');
   const common = realpathSync(
@@ -65,15 +94,49 @@ export function preflight(
     throw new Error('Task admission requires a clean working tree');
   if (!freshCapture && git(source.root, 'rev-parse', 'HEAD') !== source.revision)
     throw new Error('The source revision changed during admission');
-  const fresh =
-    freshCapture ||
-    admittedBase ||
-    git(source.root, 'ls-remote', '--exit-code', 'origin', `refs/heads/${base}`).split('\t')[0] ===
-      source.revision;
-  if (!project.checks?.acceptance?.length) throw new Error('Missing captured acceptance checks');
-  validateRepository(source.remote);
-  if (!freshCapture) verifyNativeGuidance(capture, source.root);
-  return { capture, common, executable: binding(project.bindings, common), base, fresh, storage };
+  return common;
+}
+
+/** Read only the launcher-supplied isolated assignment. */
+function exploration(source: Capture['source'], storage: string) {
+  const file = process.env.ARC_HOST_ASSIGNMENT_FILE;
+  const assigned =
+    file && process.env.ARC_ISOLATED_REVIEW === '1'
+      ? (JSON.parse(readFileSync(file, 'utf8')) as HostConfig['localExploration'] & {
+          localExploration?: boolean;
+        })
+      : undefined;
+  const localExploration =
+    assigned?.localExploration === true
+      ? {
+          remote: assigned.remote,
+          directory: assigned.directory,
+          storage: assigned.storage,
+          ...(assigned.isolatedAttempt && { isolatedAttempt: assigned.isolatedAttempt }),
+        }
+      : undefined;
+  if (localExploration) assertLocalIsolation(localExploration, source, storage);
+  return localExploration;
+}
+
+/** Require both a trusted disposable assignment and its actual fetch and push destinations. */
+export function assertLocalIsolation(
+  binding: NonNullable<HostConfig['localExploration']>,
+  source: Capture['source'],
+  storage: string,
+) {
+  const { remote, directory } = binding;
+  if (
+    source.remote !== remote ||
+    source.root !== directory ||
+    binding.storage !== storage ||
+    realpathSync(directory) !== directory ||
+    realpathSync(storage) !== storage ||
+    !directBareRepository(remote) ||
+    git(directory, 'remote', 'get-url', '--all', 'origin') !== remote ||
+    git(directory, 'remote', 'get-url', '--push', '--all', 'origin') !== remote
+  )
+    throw new Error('Local exploration isolation changed');
 }
 
 function validateRepository(remote: string) {

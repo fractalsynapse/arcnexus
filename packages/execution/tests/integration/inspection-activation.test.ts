@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Agent } from '../../../agent/src/index.js';
-import { Execution, type HostTask } from '../../src/index.js';
+import { Execution, investigationIdentity, type HostTask } from '../../src/index.js';
 import { GitHub } from '../../../collaboration/src/index.js';
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,7 +38,7 @@ function assertTools(view: AgentInspection, probe: Probe) {
   assert.equal(probe.refusals.length, view.activity === 'testing' ? 3 : 2);
   assert.ok(probe.refusals.every(({ isError }) => isError));
   if (probe.refusals[2])
-    assert.match(probe.refusals[2].content[0]!.text, /captured owners: reviewer/);
+    assert.match(probe.refusals[2].content[1]!.text, /captured owners: reviewer/);
 }
 
 /** Assert effective native invocation policy and visible guidance without claiming harness interpretation. */
@@ -102,11 +102,21 @@ function enrichment(task: HostTask) {
   };
 }
 
+/** This fixture admits and checks out the same commit before activation. */
+function inspectedIdentity(task: HostTask) {
+  const { taskID } = task;
+  const revision = task.capture.source.revision;
+  return investigationIdentity({ taskID, workspaceRevision: revision }, [
+    { taskID, revision, reference: 'journal:' + taskID },
+  ]);
+}
+
 /** Compose identical enriched task inputs while preserving the independent reviewer diff. */
 function liveContext(task: HostTask, enriched: ReturnType<typeof enrichment>, review = false) {
   const supplied = context(task, review);
   return {
     ...supplied,
+    investigation: inspectedIdentity(task),
     assignment: enriched.assignment,
     evidence: [...supplied.evidence, ...enriched.evidence],
   };
@@ -123,7 +133,7 @@ function assertSelected(
   assert.equal(view.actor, actor);
   assert.deepEqual(view.placeholders, []);
   const tools = view.request.options.tools.map(({ name }) => name);
-  assert.deepEqual(tools, ['shell', 'data']);
+  assert.deepEqual(tools, ['shell', 'data', 'service']);
   const section = view.request.input.split('## Activity grants\n')[1]!.split('\n\n## ')[0]!;
   assert.deepEqual(parse(section.slice(section.indexOf('\n\n') + 2)).shell.commands, names);
   assert.equal(view.request.options.webSearchMode, web);
@@ -408,6 +418,7 @@ function returningContext(
   const evidence = [...new Set([...direct, ...before.slice(start)])];
   return {
     ...data,
+    investigation: inspectedIdentity(task),
     assignment: {
       ...data.assignment,
       clarifications: [{ question: 'Which exact context survives?', answer }],

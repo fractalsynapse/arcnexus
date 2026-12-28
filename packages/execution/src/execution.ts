@@ -1,4 +1,5 @@
-import { Agent } from '../../agent/src/index.js';
+import { validateAvailability } from './architecture-adoption.js';
+import { Agent, AgentActivityHold } from '../../agent/src/index.js';
 import { foregroundTools } from './foreground-tools.js';
 import { architectInvocation } from '../../architecture/src/index.js';
 import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
@@ -136,19 +137,11 @@ export class Execution {
           config.capture.source.remote,
           input.goal,
           fresh,
-          this.receiptScope(scope, input.continuation),
+          this.coordination.receiptScope(scope, input.continuation),
           Boolean(
             input.architecture || input.scope === 'refine' || input.planning === 'recommendation',
           ),
         );
-  }
-
-  /** Retain the logical root identity when an authorized retry uses a new transport receipt. */
-  private receiptScope(scope?: string, continuation?: TaskInput['continuation']) {
-    const current = this.coordination.exclusiveReceipt;
-    if (!current) return scope;
-    const receipt = continuation ? continuation.scopeReceipt : current;
-    return receipt ? JSON.stringify([receipt, scope]) : scope;
   }
 
   /** Capture current staging for assessments while retaining ordinary task admission checks. */
@@ -167,6 +160,7 @@ export class Execution {
     verifyContinuation(input.continuation, selected, !refresh);
     return {
       ...preflight(selected, this.storage, fresh, this.coordination.independentHosted),
+      focusedRecommendation: input.focusedRecommendation,
       documentationDirectories: input.documentationDirectories,
       stagingRecovery: input.stagingRecovery,
       contributor: input.contributor,
@@ -233,6 +227,13 @@ export class Execution {
       return prepareStagingRecovery(task, this.architecture, issue, signal);
     await task.setupWorkspace(issue, signal);
     if (task.guide) await refreshArchitecture(task, task.guide.proposal.id, signal, false);
+    else {
+      const prior = task
+        .observations<{ architectureAdoption?: { id: string } }>()
+        .findLast((event) => event.architectureAdoption)?.architectureAdoption;
+      if (prior) await refreshArchitecture(task, prior.id, signal);
+      else if (task.journal.stagingReceipt) await admitHostedTools(task, signal);
+    }
   }
 
   /** Reuse the retained issue branch when staging advances before hosted integration. */
@@ -332,6 +333,25 @@ export class Execution {
       evidence: [log],
       ownerEvidenceDigest: ownerEvidenceDigest(task.ownerReviewChecks(), digest),
     };
+  }
+}
+
+/** Check provisioned tools and providers here. Baseline suites belong to infrastructure qualification. */
+async function admitHostedTools(task: HostTask, signal: AbortSignal) {
+  try {
+    await validateAvailability(task, task.capture, signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    const reason = error instanceof Error ? error.message : String(error);
+    task.note({
+      capabilityPrerequisite: {
+        execution: task.taskID,
+        revision: task.capture.source.revision,
+        runtime: task.config.runtime,
+        reason,
+      },
+    });
+    throw new AgentActivityHold('Hosted capability prerequisite: ' + reason, task.evidence);
   }
 }
 

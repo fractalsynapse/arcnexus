@@ -1,5 +1,6 @@
+import { component, flowFixture, dependencyDraft } from '../fixtures/component-flow.js';
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import type { Page } from 'playwright';
 import { parse, stringify } from 'yaml';
 import { chooseOption } from '../fixtures/browser-select.js';
@@ -10,7 +11,6 @@ export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] 
 const entry = { id: 'engineer', path: '.arc/architecture/roles/engineer.yaml' };
 const source = '# Review fixture\nid: engineer\npurpose: Review changes\n';
 
-const component = { id: 'service', path: '.arc/architecture/components/service.yaml' };
 const componentSource = `# Component review fixture
 id: service
 kind:   plugin
@@ -90,19 +90,27 @@ test('historical component instructions remain readable in the shared YAML viewe
   assert.equal(await page.getByRole('combobox', { name: 'Participation' }).count(), 0);
 });
 
-test('a component saves its ordered and requested activities with exact IDs and Markdown instructions', async (t) => {
+async function saveComponent(
+  t: TestContext,
+  componentDraft: unknown,
+  edit: (page: Page) => Promise<void>,
+) {
   const { application, page } = await browserPage(t);
   await responses(page);
-  const path = await fileRoute(page, 'components', component, stringify(flowFixture()));
+  const path = await fileRoute(page, 'components', component, stringify(componentDraft));
   const submissions = await draftRoutes(page);
   await page.goto(new URL(path, application.url).href);
   await page.getByRole('checkbox', { name: 'Edit' }).check();
-  await editActivityFlow(page);
+  await edit(page);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.waitForURL('**/architect/');
   assert.equal(submissions.length, 1);
   const { draft } = submissions[0] as { draft: { content: string } };
-  const saved = parse(draft.content) as ReturnType<typeof flowFixture>;
+  return parse(draft.content);
+}
+
+test('a component saves its ordered and requested activities with exact IDs and Markdown instructions', async (t) => {
+  const saved = await saveComponent(t, flowFixture(), editActivityFlow);
   assert.deepEqual(saved.activityFlow, {
     sequence: ['index-audit', 'review'],
     requested: ['research', 'dependency-survey'],
@@ -111,34 +119,6 @@ test('a component saves its ordered and requested activities with exact IDs and 
   assert.equal(saved.activities['dependency-survey'].purpose, 'Describe upstream dependencies.');
   assert.equal(Object.hasOwn(saved.activities, 'project-planning'), true);
 });
-
-function flowFixture() {
-  const activity = (fields?: { instructions?: string; purpose?: string }) => ({
-    role: 'engineer',
-    profile: 'gpt-sol',
-    instructions: 'Read the service.',
-    environment: 'host',
-    shell: {},
-    data: { resources: [] },
-    verification: [],
-    standards: [],
-    ...fields,
-  });
-  return {
-    id: component.id,
-    kind: 'plugin',
-    purpose: 'Describes one service.',
-    owns: ['packages/service'],
-    activityFlow: { sequence: ['review', 'index-audit'], requested: ['research'] },
-    activities: {
-      review: activity(),
-      'index-audit': activity({ instructions: '## Audit\n\nKeep the exact IDs.' }),
-      research: activity({ purpose: 'Gather evidence for implementation.' }),
-      'dependency-survey': activity(),
-      'project-planning': activity(),
-    },
-  };
-}
 
 async function editActivityFlow(page: Page) {
   const sequence = page.getByRole('list', { name: 'Milestone sequence' });
@@ -465,3 +445,19 @@ async function draftRoutes(page: Page, pending?: Promise<void>) {
   });
   return requests;
 }
+
+test('component dependencies and named sequences share the Form and Raw draft', async (t) => {
+  const { draft, requires } = dependencyDraft();
+  const raw = await saveComponent(t, draft, async (page) => {
+    await page.getByRole('tab', { name: 'Validation', exact: true }).click();
+    await page.getByLabel('Validation item 1', { exact: true }).fill('shipping');
+    await page.getByLabel('Narrow activities item 1', { exact: true }).fill('index-audit');
+    await page.locator('summary').filter({ hasText: 'Review' }).click();
+    await page.getByRole('tab', { name: 'Bindings', exact: true }).click();
+    await page.getByLabel('Observed services item 1', { exact: true }).fill('archive');
+    await page.getByRole('tab', { name: 'Raw', exact: true }).click();
+  });
+  assert.deepEqual(raw.dependencies, { requires, validation: ['shipping'] });
+  assert.deepEqual(raw.activityFlow.sequences.narrow.sequence, ['index-audit', 'review']);
+  assert.deepEqual(raw.activities.review.service, { observe: ['archive'] });
+});

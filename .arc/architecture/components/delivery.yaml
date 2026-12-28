@@ -13,7 +13,27 @@ constraints:
 owns:
   - packages/delivery
   - .arc/research/delivery
+dependencies:
+  provides: [guarded-integration]
+  requires:
+    - capability: work-tracker
+  build: [collaboration]
+  validation: [workflow]
+  exclusive: [publication-policy]
 activityFlow:
+  include: [documentation, refactoring, correction, infrastructure, amendment]
+  verification:
+    after: review
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -21,7 +41,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -55,9 +75,10 @@ activities:
     instructions: |-
       Distinguish pre-landing repair, unknown publication, pending checks, confirmed failed
       staging checks and verified delivery with pending bookkeeping.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -71,22 +92,15 @@ activities:
       Move the base before publication and lose the response after a successful merge.
       Require fresh affected checks on changed inputs. Exercise pending and failed checks
       after landing and retry only outstanding records.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -99,20 +113,14 @@ activities:
       Bind independent verdict and required checks to the actual candidate. Reconcile the
       ref and provider identity before retrying. Return a confirmed post-landing failure
       with the original task, landing, failed check and evidence to Workflow.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -125,9 +133,10 @@ activities:
       Trace stale-head refusal, corrective review on the current base and staging barrier
       release. Pending or unavailable checks cannot establish a failure. Never edit a
       candidate in publication.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

@@ -244,3 +244,30 @@ test('accepts a valid retained activity cursor for a completed milestone', () =>
   assert(result.kind === 'plan');
   assert.deepEqual(result.plan.milestones.slice(0, 1), [done]);
 });
+
+test('DI-6 a closed sibling is immutable and excluded from pending revisions even while the first node is open', () => {
+  const caller = milestone('requester');
+  const supplier = milestone('supplier', 'supplier');
+  const accepted = { focus, milestones: [caller, supplier] };
+  const input = request(0, finding);
+  input.position.accepted = [supplier.id];
+  const original = structuredClone(accepted);
+  const pending = { id: caller.id, steps: caller.steps };
+  const decision = decode(proposal([pending]), capture, accepted, input);
+  assert.equal(decision.kind, 'plan');
+  assert.deepEqual(
+    decision.plan.milestones.find((m) => m.id === supplier.id),
+    supplier,
+  );
+  assert.throws(
+    () =>
+      decode(
+        proposal([pending, { id: supplier.id, steps: supplier.steps }]),
+        capture,
+        accepted,
+        input,
+      ),
+    /completed/,
+  );
+  assert.deepEqual(accepted, original);
+});

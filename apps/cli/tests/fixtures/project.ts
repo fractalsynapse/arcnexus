@@ -168,7 +168,7 @@ function policy(repository: string) {
       delivery: delivery(),
       bindings: '.git/bindings.yaml',
       director: { component: 'plan', activity: 'planning' },
-      verifier: { component: 'review', activity: 'assessment' },
+      council: [{ component: 'review', activity: 'assessment' }],
     },
   };
 }

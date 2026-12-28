@@ -1,3 +1,5 @@
+import { retainProviderFailure, retainStagingChange } from './check-failure.js';
+import { releaseReviewUpdates, taskRepository, type HostTask } from '../../execution/src/index.js';
 import {
   collaborationRecordText,
   GitHubCheckFailure,
@@ -293,9 +295,31 @@ async function refreshDescription(actions: PublicationActions, url: string) {
 }
 
 /** Require the reviewed parent before creating or verifying an unmerged publication. */
-async function currentBase({ target, parent }: Publication, actions: PublicationActions) {
+async function currentBase(
+  { target, parent }: Publication,
+  actions: Pick<PublicationActions, 'repository'>,
+) {
   const observed = await actions.repository.remoteHead(target);
   if (observed === parent) return;
   if (observed) throw new StagingBaseMoved(target, parent, observed);
   throw new PublicationHold(`Observe the exact staging head before integration: ${target}`);
+}
+
+/** Use the same staging refresh path before a reviewed replacement push as during CI. */
+export async function publishReplacement(
+  task: HostTask,
+  publication: Publication,
+  signal: AbortSignal,
+) {
+  try {
+    await releaseReviewUpdates(task, publication.head, signal, () =>
+      currentBase(publication, { repository: taskRepository(task, signal) }),
+    );
+  } catch (error) {
+    if (error instanceof StagingBaseMoved) throw retainStagingChange(task, publication, error);
+    retainProviderFailure(task, publication, error);
+    throw new PublicationHold(error instanceof Error ? error.message : String(error), {
+      cause: error,
+    });
+  }
 }

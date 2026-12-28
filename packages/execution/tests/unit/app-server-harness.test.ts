@@ -373,3 +373,126 @@ test('a provider reroute invalidates the turn and preserves the native event', a
   await rejected;
   assert.match(readFileSync(activation.log, 'utf8'), /model\/rerouted/);
 });
+
+test('terminal provider policy refusal is distinct from an infrastructure error and is never replayed', async (t) => {
+  for (const [message, name] of [
+    [
+      'Invalid prompt: your prompt was flagged as potentially violating our usage policy. Please try again with a different prompt.',
+      'ProviderRefusal',
+    ],
+    ['Invalid prompt: unavailable input', 'Error'],
+  ] as const) {
+    const port = new IsolatedTurns();
+    const invocation = start(t, port, 'reader');
+    await new Promise(setImmediate);
+    port.publish('reader', 'turn/completed', {
+      turn: { id: 'turn-reader', status: 'failed', error: { message, codexErrorInfo: 'other' } },
+    });
+    await assert.rejects(invocation.reply, {
+      name,
+      message,
+      ...(name === 'ProviderRefusal' ? { turn: 'turn-reader', activation: invocation.log } : {}),
+    });
+    assert.equal(port.calls.filter((c) => c.method === 'turn/start').length, 1);
+    assert.match(readFileSync(invocation.log, 'utf8'), /turn-reader/);
+  }
+});
+
+test('managed conversations must acquire project capacity before opening the native thread', async (t) => {
+  const port = new IsolatedTurns();
+  const directory = mkdtempSync(join(tmpdir(), 'agent-admission-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const harness = new AppServerHarness(port, 'one', directory, {
+    run: async () => {
+      throw Error('claim unavailable');
+    },
+  });
+  const turn = {
+    view: fixtureView,
+    log: join(directory, 'request'),
+    signal: AbortSignal.abort(),
+    executable: 'codex',
+    tools: { url: 'http://localhost' },
+  };
+  const conversation = harness.conversation();
+  const pending = conversation.activate({ ...turn, signal: t.signal });
+  assert.deepEqual(port.calls, [], 'binding cannot begin before admission');
+  await assert.rejects(pending, /claim unavailable/);
+  await conversation.close();
+  assert.deepEqual(port.calls, []);
+});
+
+test('EX-45 the Host rejects a substitute before inference and records a hold', async (t) => {
+  const port = new IsolatedTurns();
+  const directory = mkdtempSync(join(tmpdir(), 'milestone-worker-'));
+  t.after(() => rmSync(directory, { force: true, recursive: true }));
+  const harness = new AppServerHarness(port, 'substitute', directory, {
+    run: async (signal, work) => work(signal),
+  });
+  const continuity = {
+    key: 'd'.repeat(64),
+    expected: 'pinned',
+    bind: () => assert.fail('substitute was bound'),
+  };
+  port.model = 'wrong';
+  await assert.rejects(
+    harness.activate({
+      view: fixtureView,
+      log: join(directory, 'request'),
+      signal: t.signal,
+      executable: 'codex',
+      tools: { url: 'http://localhost' },
+      continuity,
+    }),
+    /Milestone conversation held/,
+  );
+  const sent = port.calls[0]?.params;
+  assert.deepEqual(sent?.continuity, { key: continuity.key, expected: continuity.expected });
+  assert.equal(sent?.ephemeral, false);
+  assert(!port.calls.some((c) => c.method === 'turn/start'));
+});
+
+test('EX-26 restored thread charges only new provider usage, including cache and reasoning', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'native-counters-'));
+  t.after(() => rmSync(directory, { force: true, recursive: true }));
+  const port = new IsolatedTurns();
+  const harness = new AppServerHarness(port, 'one', directory, {
+    run: async (signal, work) => work(signal),
+  });
+  const log = join(directory, 'events');
+  const previous = { inputTokens: 17, cachedInputTokens: 9, outputTokens: 6 };
+  const continuity = { key: 'f'.repeat(64), expected: 'one', previous, bind: () => {} };
+  const reply = harness.activate({
+    continuity,
+    view: fixtureView,
+    log,
+    signal: t.signal,
+    executable: 'codex',
+    tools: { url: 'http://localhost' },
+  });
+  await new Promise(setImmediate);
+  trace(port);
+  await reply;
+  const turn = readFileSync(log, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+    .find((e) => e.type === 'turn.completed');
+  assert.deepEqual(turn.usage, { input_tokens: 7, cached_input_tokens: 0, output_tokens: 2 });
+  assert.equal(turn.firstInference.inputTokens, 7);
+});
+
+test('a Director revision retains the initial strategy thread inside one task only', async () => {
+  const { withTaskConversations } = await import('../../src/index.js');
+  const task = managedTask(new IsolatedTurns());
+  configureReflection(task);
+  const view = { ...fixtureView, actor: 'director' as const, conversation: 'strategy' };
+  const plan = (milestone: string) => correctionTurn(task, view, { milestone, goal: 'deliver' });
+  const original = await withTaskConversations(async () => {
+    const first = await plan('Initial planning');
+    assert.ok(first.path);
+    assert.equal((await plan('Pending plan revision')).path, first.path);
+    return first.path;
+  });
+  assert.notEqual((await withTaskConversations(() => plan('Initial planning'))).path, original);
+});

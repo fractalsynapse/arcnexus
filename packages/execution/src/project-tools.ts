@@ -1,3 +1,4 @@
+import { schedule, orderedStageChecks } from './check-order.js';
 import { ActivityEndpoint } from './activity-endpoint.js';
 export * from './project-turns.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -5,9 +6,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { guestWorkspace } from './check-sandbox.js';
 import { assertRepository, writeDocuments } from './git.js';
-import { writeSnapshot, stackCommands, snapshotDigest } from './test-stack.js';
+import { writeSnapshot, serviceBroker, stackCommands, snapshotDigest } from './test-stack.js';
 import { isDeepStrictEqual } from 'node:util';
-import { orderedStageChecks } from './check-order.js';
 import {
   commandChecks,
   checkExecutor,
@@ -21,56 +21,18 @@ import type { Client } from 'pg';
 import type { ProjectScript } from './project-scripts.js';
 import { confinedBash } from './bash.js';
 import type { Context } from 'cordis';
-import type { DataScope, Relation } from '../../data/src/index.js';
-import { type ParserAdapter } from '../../foundation/src/index.js';
+import type { DataScope } from '../../data/src/index.js';
+import { ownedSuite, type ParserAdapter } from '../../foundation/src/index.js';
 import type {
   ActivityAuthority,
   ActivitySelection,
   resolveCapabilities,
 } from '../../architecture/src/index.js';
-import { LocalMcp, type McpObservation } from './mcp.js';
+import type { LocalMcp } from './mcp.js';
 
-type Observe = (name: string, error?: string, event?: McpObservation) => void;
+import { serve, type Observe } from './project-endpoints.js';
+export { projectTools } from './project-endpoints.js';
 type Grants = ReturnType<typeof resolveCapabilities>;
-
-interface Runtime {
-  scope: DataScope;
-  relations: readonly Relation[];
-  bash: ParserAdapter;
-  sql: ParserAdapter;
-}
-
-/** Bind trusted executors and the authenticated scope before exposing either parser to a model. */
-export async function projectTools(
-  context: Context,
-  grants: Grants,
-  runtime: Runtime,
-  observe: Observe,
-) {
-  const relations = grants.resources.map((name) => {
-    const relation = runtime.relations.find((entry) => entry.name === name);
-    if (!relation) throw new Error('Unavailable relation: ' + name);
-    return relation;
-  });
-  const endpoints = {
-    shell: context.shell.bind(grants.shell, runtime.bash),
-    data: await context.data.analytics(runtime.scope, relations, runtime.sql),
-  };
-  const host = serve(endpoints, observe);
-  return { start: host.start.bind(host), close: host.close.bind(host) };
-}
-
-function serve(
-  endpoints: Record<'shell' | 'data', (args: unknown) => Promise<unknown>>,
-  observe: Observe,
-  validate?: () => Promise<void>,
-) {
-  return new LocalMcp(async (tool, args) => {
-    await validate?.();
-    return endpoints[tool.handler](args);
-  }, observe);
-}
-
 interface NativeRuntime {
   services?: ReadonlyMap<string, CommandService>;
   stack?: Parameters<typeof stackCommands>[2];
@@ -85,7 +47,11 @@ interface NativeRuntime {
   ) => Promise<{ client: Client; close(): Promise<void> }>;
 }
 
-type Selection = ActivitySelection & { authority: ActivityAuthority; documents?: boolean };
+type Selection = ActivitySelection & {
+  authority: ActivityAuthority;
+  documents?: boolean;
+  committedDraft?: boolean;
+};
 type Binding = Omit<NativeRuntime, 'workspace'> & { validate?: () => Promise<void> };
 type ClaimedRuntime = Binding & {
   worktree: string;
@@ -93,25 +59,24 @@ type ClaimedRuntime = Binding & {
   prepare?: () => Promise<Pick<NativeRuntime, 'checks' | 'stack'>>;
 };
 
+type BashBinding = Omit<NativeRuntime, 'scope'> & Pick<Binding, 'validate'> & { results?: string };
+
 async function prepareBash(
   { authority, component, activity, documents }: Selection,
-  runtime: Omit<NativeRuntime, 'scope'> & Pick<Binding, 'validate'>,
+  runtime: BashBinding,
 ) {
   const { grants, scripts } = authority.inspect(component, activity, documents);
   return admitBash(authority, { ...grants, scripts }, runtime);
 }
 
-async function admitBash(
-  authority: ActivityAuthority,
-  grants: Checklist,
-  runtime: Omit<NativeRuntime, 'scope'> & Pick<Binding, 'validate'>,
-) {
+async function admitBash(authority: ActivityAuthority, grants: Checklist, runtime: BashBinding) {
   const scripts = grants.scripts ?? [];
   const services = await activityServices(grants, runtime, scripts);
   const clients = scripts.filter(({ name }) => services.has(name));
   const commands = clients.map(({ name }) => name);
   return confinedBash({
     workspace: runtime.workspace,
+    results: runtime.results,
     signal: runtime.signal,
     version: grants.bash,
     source: authority.source,
@@ -132,7 +97,7 @@ export async function nativeProjectTools(
     context,
     selection,
     runtime,
-    (services) => prepareBash(selection, { ...runtime, services }),
+    (services, results) => prepareBash(selection, { ...runtime, services, results }),
     observe,
   );
 }
@@ -144,45 +109,60 @@ export async function claimedProjectTools(
   runtime: ClaimedRuntime,
   observe: Observe,
 ) {
-  return endpoint(
-    context,
-    selection,
-    runtime,
-    async (services) => {
-      const run = async (input?: string) => {
-        await runtime.validate();
-        return withSnapshot(
-          selection.authority,
-          runtime,
-          async (snapshot) => {
-            const bash = await prepareBash(selection, { ...runtime, ...snapshot, services });
-            await runtime.validate();
-            if (input !== undefined) return bash(input);
-          },
-          selection.documents,
-        );
-      };
-      await run();
-      return run;
-    },
-    observe,
-  );
+  const prepare: PrepareShell = async (services, results) => {
+    const bound = { ...runtime, services, results };
+    const run = async (input?: string) => {
+      await runtime.validate();
+      return withSnapshot(
+        selection.authority,
+        runtime,
+        async (snapshot) => {
+          const bash = await prepareBash(selection, { ...bound, ...snapshot });
+          await runtime.validate();
+          if (input !== undefined) return bash(input);
+        },
+        selection.documents && !selection.committedDraft,
+      );
+    };
+    await run();
+    return run;
+  };
+  return endpoint(context, selection, runtime, prepare, observe);
 }
 
 type ExportRuntime = Pick<ClaimedRuntime, 'worktree' | 'checks' | 'stack' | 'signal' | 'prepare'>;
 type Snapshot = Pick<NativeRuntime, 'workspace' | 'signal' | 'checks' | 'stack'>;
 
-/** Probe candidate commands in the same disposable runtime without invoking their effects. */
-export async function probeCommands(
-  authority: ActivityAuthority,
+export type CommandProbe = (
   grants: Checklist,
-  runtime: ExportRuntime & Pick<NativeRuntime, 'services'>,
+  runtime: Omit<ExportRuntime, 'signal'> & Pick<NativeRuntime, 'services'>,
+) => Promise<void>;
+
+/** One disposable export per admission. Every probe still resolves its own services and checks. */
+export async function withCommandProbes(
+  authority: ActivityAuthority,
+  worktree: string,
+  signal: AbortSignal,
+  inspect: (probe: CommandProbe) => Promise<void>,
 ) {
-  await withSnapshot(authority, runtime, async (snapshot) => {
-    const services = withAnalyst(runtime.services, async () => {
-      throw new Error('Admission cannot execute SQL');
+  return withSnapshot(authority, { worktree, signal }, async ({ workspace }, source) => {
+    await inspect(async (grants, runtime) => {
+      signal.throwIfAborted();
+      if (runtime.worktree !== worktree) throw Error('Foreign probe workspace');
+      const prepared = { ...runtime, signal, ...(await runtime.prepare?.()) };
+      const services = withAnalyst(runtime.services, async () => {
+        throw new Error('Admission cannot execute SQL');
+      });
+      await admitBash(authority, grants, {
+        workspace,
+        signal,
+        services,
+        checks: snapshotChecks(prepared, source, authority),
+        stack: snapshotStack(prepared, source),
+      });
     });
-    await admitBash(authority, grants, { ...snapshot, services });
+    if (snapshotDigest(worktree) !== source) throw Error('Source changed during command admission');
+    return source;
   });
 }
 
@@ -233,7 +213,7 @@ export function checkpointGrants(
   scope: { owner: string; activity: string; command: string; service: string },
 ) {
   const { owner, activity, command, service } = scope;
-  const { grants, scripts } = authority.inspect(owner, activity);
+  const { grants, scripts } = authority.inspectVerification(owner, activity);
   const { shell } = grants;
   if (!shell.verification.includes(command) || shell.checkServices?.[command] !== service)
     throw new Error('Checkpoint check differs from captured command or service: ' + command);
@@ -289,13 +269,15 @@ export function runActivityChecks(
     return Promise.resolve([]);
   }
   return checklist(authority, { ...grants, shell, scripts }, runtime, async (execute, initial) => {
-    const results: CommandObservation[] = [];
-    for (const command of shell.verification) {
-      await runtime.validate();
-      runtime.signal.throwIfAborted();
-      results.push(await observeRequired(shell, command, initial, execute, reuse));
-    }
-    return results;
+    return schedule(
+      shell.verification,
+      (left, right) => shell.parallelWith?.[right] === left,
+      async (command) => {
+        await runtime.validate();
+        runtime.signal.throwIfAborted();
+        return observeRequired(shell, command, initial, execute, reuse);
+      },
+    );
   });
 }
 
@@ -375,27 +357,37 @@ function snapshotChecks(runtime: ExportRuntime, source: string, authority: Activ
   };
 }
 
+type PrepareShell = (
+  services: ReadonlyMap<string, CommandService>,
+  results?: string,
+) => Promise<ParserAdapter>;
+
 async function endpoint(
   context: Context,
   { authority, component, activity, documents }: Selection,
   runtime: Binding,
-  prepare: (services: ReadonlyMap<string, CommandService>) => Promise<ParserAdapter>,
+  prepare: PrepareShell,
   observe: Observe,
 ) {
   const { grants } = authority.inspect(component, activity, documents);
   const scope = Object.freeze({ ...runtime.scope });
-
+  const broker = serviceBroker(runtime.stack, runtime.signal);
+  const service = context.service.bind(grants.services, broker);
   const lease = await acquire(scope, grants.resources, runtime.openAnalyst);
+  let host: LocalMcp | undefined;
   try {
     const data = lease
       ? await context.data.postgres(scope, lease.client, grants.resources)
       : context.data.emptyAnalytics();
-    const host = serve({ shell: (input) => shell(input), data }, observe, runtime.validate);
-    const services = withAnalyst(runtime.services, (args) => host.query(args));
-    const shell = context.shell.bind(grants.shell, await prepare(services));
+    host = serve({ shell: (input) => shell(input), data, service }, observe, runtime.validate);
+    const services = withAnalyst(runtime.services, host.query.bind(host));
+    const results =
+      grants.shell.commands.length || grants.shell.scripts.length ? host.mountResults() : undefined;
+    const shell = context.shell.bind(grants.shell, await prepare(services, results));
     runtime.signal.throwIfAborted();
     return new ActivityEndpoint(host, runtime.signal, lease);
   } catch (error) {
+    await host?.close();
     await lease?.close();
     throw error;
   }
@@ -433,10 +425,13 @@ async function activityServices(
       throw new Error('Conflicting Compose service: ' + name);
   for (const [name, service] of stackCommands(grants.shell, signal, stack))
     services.set(name, service);
-  if (!grants.shell.verification.length && !grants.shell.optionalChecks?.length) return services;
+  const { shell } = grants;
+  if (!shell.verification.length && !shell.optionalChecks?.length && !shell.diagnostics?.length)
+    return services;
   if (!checks) throw new Error('Missing Host verification context');
   const context = { ...checks, signal, workspace, stack };
   const captured = { ...grants, scripts };
+  if (shell.diagnostics) await bindDiagnostics(captured, context, services);
   const authorized = commandChecks(captured, context);
   await admitChecks(captured, context);
   for (const [prefix, service] of authorized) {
@@ -444,4 +439,47 @@ async function activityServices(
     services.set(prefix, service);
   }
   return services;
+}
+
+/** Only diagnostics may append one source suite from the current owner's exported snapshot. */
+async function bindDiagnostics(
+  grants: Checklist,
+  runtime: Parameters<typeof commandChecks>[1],
+  services: Map<string, CommandService>,
+) {
+  const { shell } = grants;
+  const probes = shell.diagnostics!;
+  const isolated = {
+    ...runtime,
+    retain: (event: CommandObservation) => runtime.retain({ ...event, diagnosticOnly: true }),
+  };
+  const select = (verification: string[]) => ({
+    ...grants,
+    shell: { ...shell, verification, optionalChecks: [] },
+  });
+  const base = select(probes);
+  await admitChecks(base, isolated);
+  for (const [prefix, run] of commandChecks(base, isolated)) {
+    if (services.has(prefix)) throw Error('Conflicting diagnostic service: ' + prefix);
+    services.set(prefix, async (args) => {
+      const command = [prefix, ...args].join(' ');
+      if (probes.includes(command)) return run(args);
+      const base = [prefix, ...args.slice(0, -1)].join(' ');
+      if (!probes.includes(base) || !allowedSuite(runtime, shell.diagnosticOwner!, args.at(-1)))
+        throw Error('Expected a single owned source suite');
+      return commandChecks(select([command]), isolated).get(prefix)!(args);
+    });
+  }
+}
+
+function allowedSuite(
+  { repository, workspace }: Parameters<typeof commandChecks>[1],
+  owner: string,
+  path?: string,
+) {
+  return (
+    repository &&
+    path &&
+    ownedSuite(workspace, path, owner, Object.values(repository.authority.components))
+  );
 }

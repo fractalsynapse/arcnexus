@@ -116,7 +116,7 @@ export class InspectionServer implements AppServerPort {
     });
     for (const refusal of this.refusals[index]) {
       assert.equal(refusal.isError, true);
-      assert(refusal.content[0].text.length);
+      assert(refusal.content[1].text.length);
     }
     assert.doesNotMatch(
       view.request.input,

@@ -27,12 +27,13 @@ const components = Object.fromEntries(
     {
       id,
       purpose: id,
-      owns: [id],
+      owns: id === 'consumer' ? [id, '.arc/architecture'] : [id],
       activityFlow: {
         sequence: id === 'observer' ? [] : id === 'host' ? ['record-handoff'] : sequence,
         requested: ['research'],
         sequences: {
           fixture: { purpose: 'Prepare public test inputs', sequence: ['schema-check'] },
+          amendment: { purpose: 'Contract only', contractOnly: true, sequence: ['schema-check'] },
         },
       },
       activities: {
@@ -44,7 +45,16 @@ const components = Object.fromEntries(
     },
   ]),
 );
-const capture = { components } as unknown as Capture;
+const catalogPaths = [
+  '.arc/architecture/project.yaml',
+  '.arc/architecture/components/consumer.yaml',
+];
+const capture = {
+  project: { architect: { component: 'consumer' } },
+  source: { files: [...catalogPaths, 'consumer/source.ts', '.arc/architecture/other.yaml'] },
+  components,
+  contracts: [{ file: 'consumer/contract.md', owner: 'consumer' }],
+} as unknown as Capture;
 
 function assignment(id: string, owner = id, dependsOn: string[] = []) {
   return {
@@ -98,17 +108,13 @@ test('DI-1: a configured Host checkpoint does not cover engineering acceptance a
   assert.throws(() => decode(assignment('host')), /needs an applicable steward step/i);
 });
 
-test('DI-1: each dependency names a distinct previously ordered assignment', () => {
+test('DI-1: each dependency names a distinct assignment', () => {
   for (const dependencies of [['consumer'], ['missing'], ['supplier', 'supplier']]) {
     assert.throws(
       () => decode(assignment('supplier'), assignment('consumer', 'consumer', dependencies)),
       /dependency/i,
     );
   }
-  assert.throws(
-    () => decode(assignment('consumer', 'consumer', ['supplier']), assignment('supplier')),
-    /dependency/i,
-  );
 });
 
 function supplierRevision(accepted: Plan, ...milestones: unknown[]) {
@@ -313,5 +319,174 @@ test('DI-1 supplier insertion preserves the selected contribution on the returni
     () =>
       supplierRevision(accepted, assignment('supplier'), { ...consumer, contribution: 'other' }),
     /not permitted/,
+  );
+});
+
+test('Direction binds only registered owned contracts and distinct paused producers', () => {
+  const contract = 'consumer/contract.md';
+  const requester = { ...assignment('consumer'), contract };
+  const supplier = { ...assignment('supplier'), checkpointFrom: requester.id };
+  const plan = decode(requester, supplier);
+  assert.equal(plan.milestones[0]?.contract, contract);
+  assert.equal(plan.milestones[1]?.checkpointFrom, requester.id);
+  assert.throws(() => decode(requester, { ...supplier, contract }), /registered owner/);
+  assert.throws(
+    () => decode({ ...requester, contract: 'consumer/unregistered.md' }),
+    /registered owner/,
+  );
+  assert.throws(
+    () => decode(requester, { ...supplier, dependsOn: [requester.id] }),
+    /paused requester/,
+  );
+  assert.throws(
+    () => decode(requester, { ...supplier, checkpointFrom: 'absent' }),
+    /paused requester/,
+  );
+  assert.throws(() => decode({ ...requester, approval: 'approve' }), /not permitted/);
+});
+
+test('Director can request scoped catalog review only for the existing owned definitions', () => {
+  const review = { ...assignment('consumer'), catalogPaths };
+  assert.deepEqual(decode(review).milestones[0]?.catalogPaths, catalogPaths);
+  for (const paths of [
+    [],
+    ['.arc/architecture/other.yaml'],
+    ['consumer/source.ts'],
+    ['.arc/architecture/components/missing.yaml'],
+    [...catalogPaths, ...catalogPaths],
+  ])
+    assert.throws(() => decode({ ...review, catalogPaths: paths }));
+  assert.throws(() => decode({ ...assignment('supplier'), catalogPaths }));
+  assert.throws(() => decode({ ...review, contract: 'consumer/contract.md' }));
+  assert.throws(() => decode(review, { ...review, id: 'duplicate' }));
+});
+
+test('DI-1: reject transitive dependence on the producer paused for this checkpoint', () => {
+  const supplier = { ...assignment('supply', 'supplier', ['bridge']), checkpointFrom: 'requester' };
+  assert.throws(
+    () =>
+      decode(
+        assignment('requester', 'consumer'),
+        assignment('bridge', 'supplier', ['requester']),
+        supplier,
+      ),
+    /paused requester/,
+  );
+});
+
+test('two assignments cannot each require the other to be the paused producer', () => {
+  const consumer = { ...assignment('consumer'), checkpointFrom: 'supplier' };
+  const supplier = { ...assignment('supplier'), checkpointFrom: 'consumer' };
+  assert.throws(() => decode(consumer, supplier), /paused requester/);
+});
+
+test('DI-1 contract-only paths require a registered amendment and preserve the ordinary default', () => {
+  const item = { ...assignment('consumer'), contribution: 'amendment' };
+  assert.throws(() => decode(item), /contract/i);
+  const approved = decode({ ...item, contract: 'consumer/contract.md' });
+  assert.deepEqual(
+    approved.milestones[0]?.steps.map((s) => s.activity),
+    ['schema-check'],
+  );
+  assert.equal(decode(assignment('consumer')).milestones[0]?.steps.length, sequence.length);
+});
+
+test('DI-6 stable graph order accepts forward edges and refuses a dependency cycle', () => {
+  const work = assignment('apply', 'consumer', ['income']);
+  const sibling = assignment('search', 'consumer');
+  const input = assignment('income', 'supplier');
+  assert.deepEqual(
+    decode(work, sibling, input).milestones.map((node) => node.id),
+    ['search', 'income', 'apply'],
+  );
+  assert.throws(() => decode(work, { ...input, dependsOn: ['apply'] }), /cyclic dependency/i);
+});
+
+function deliveryScope() {
+  return {
+    ...capture,
+    components: {
+      ...capture.components,
+      supplier: {
+        ...capture.components.supplier!,
+        dependencies: { provides: ['balances'], delivers: ['closing-report'] },
+      },
+      consumer: {
+        ...capture.components.consumer!,
+        dependencies: {
+          requires: [
+            { capability: 'balances' },
+            { capability: 'closing-report', when: ['fixture'] },
+          ],
+        },
+      },
+    },
+  };
+}
+
+test('DI-6 available capabilities need no delivery and missing ones require a real provider', () => {
+  const scoped = deliveryScope();
+  const plan = (...milestones: unknown[]) =>
+    decodeDirectorResponse({ kind: 'plan', plan: { focus, milestones } }, undefined, scoped);
+  const work = assignment('report', 'consumer');
+  const correction = { ...work, contribution: 'fixture' };
+  const input = assignment('accounts', 'supplier');
+  assert.equal(plan(work).kind, 'plan');
+  assert.throws(() => plan(input, correction), /closing-report/);
+  assert.throws(
+    () => plan(work, { ...correction, id: 'fix', dependsOn: ['report'] }),
+    /closing-report/,
+  );
+  assert.equal(plan(input, { ...correction, dependsOn: ['accounts'] }).kind, 'plan');
+});
+
+test('DI-6 a behavior must link the exact effect to the writer and its own acceptance before dispatch', () => {
+  const scoped = deliveryScope();
+  const input = assignment('accounts', 'supplier');
+  const work = assignment('export', 'consumer', ['accounts']);
+  const effect = { capability: 'balances', writer: 'accounts', criterion: 'accounts-coverage' };
+  const submit = (requirement: typeof effect) => {
+    const behavior = {
+      before: 'A refund is pending',
+      action: 'Export the adjusted invoice',
+      after: 'The refund appears once',
+      effects: [requirement],
+    };
+    return decodeDirectorResponse(
+      { kind: 'plan', plan: { focus, milestones: [input, { ...work, behavior }] } },
+      undefined,
+      scoped,
+    );
+  };
+  assert.equal(submit(effect).kind, 'plan');
+  assert.throws(() => submit({ ...effect, criterion: 'export-coverage' }), /criterion/);
+  assert.throws(() => submit({ ...effect, writer: 'export' }), /writer/);
+  assert.throws(() => submit({ ...effect, capability: 'unregistered' }), /capability/);
+});
+
+test('a captured behavior requirement rejects a plan with only a broad capability and no observable transition', () => {
+  const scoped = { ...capture, project: { ...capture.project, requireBehavior: true } };
+  const submit = (behavior?: unknown) =>
+    decodeDirectorResponse(
+      {
+        kind: 'plan',
+        plan: { focus, milestones: [{ ...assignment('export', 'consumer'), behavior }] },
+      },
+      undefined,
+      scoped,
+    );
+  assert.throws(() => submit(), /behavior/);
+  assert.throws(
+    () => submit({ before: ' ', action: 'Export', after: 'Invoice', effects: [] }),
+    /behavior/,
+  );
+});
+
+test('DI-1 reject a requester waiting on a client of its private supplier', () => {
+  const supplier = { ...assignment('handoff', 'supplier'), checkpointFrom: 'requester' };
+  const client = assignment('client', 'supplier', ['handoff']);
+  assert.throws(
+    () => decode(supplier, client, assignment('requester', 'consumer', ['client', 'handoff'])),
+    /handoff|paused requester/,
   );
 });

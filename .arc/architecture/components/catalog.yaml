@@ -4,13 +4,34 @@ purpose: |
   Catalog maintains the operator’s verified project selections and repository identity. A
   catalog entry grants discovery only. Platform resolves trusted credentials and execution
   eligibility separately.
+  Own PostgreSQL migrations and continuity for project registration and settings.
 objectives:
   - measure: Only independently verified GitHub projects enter an operator's catalog.
 constraints:
   - failure: Catalog discovery discloses a credential reference or authorizes execution directly.
 owns:
   - packages/catalog
+dependencies:
+  provides: [project-registration]
+  requires:
+    - capability: migration-engine
+  build: [database]
+  validation: [platform]
+  services: [postgres]
 activityFlow:
+  include: [documentation, refactoring, correction, migration]
+  verification:
+    after: review
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -18,7 +39,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -52,9 +73,10 @@ activities:
     instructions: |-
       Describe how an operator verifies, selects and removes a project without disclosing
       configuration secrets.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -67,22 +89,15 @@ activities:
     instructions: |-
       Use separate operators and provider responses. Cover ambiguous names, missing
       verification, stale selection and absence of credential references from results.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
@@ -92,20 +107,14 @@ activities:
       Persist verified identity and operator association together. Route provider
       observations through the public adapter and avoid deriving authority from display
       names.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
@@ -114,9 +123,10 @@ activities:
     instructions: |-
       Check cross-operator selection, unverifiable upstream identity and any execution grant
       inferred from registration.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

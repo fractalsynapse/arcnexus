@@ -1,3 +1,5 @@
+import { delegations, delegationReviews, validateDelegations } from './delegations.js';
+import { activityActor } from '../../architecture/src/index.js';
 import { contributionHistory } from './reflection-repairs.js';
 import { withResponseCorrections } from './correction-turns.js';
 import { z } from 'zod';
@@ -19,6 +21,7 @@ import {
 const reflection = z.strictObject({
   summary: z.string().trim().min(1),
   proposals: z.array(improvementProposal),
+  delegationReviews: delegationReviews.optional(),
 });
 
 /** Retain proposals for each concluded contribution without changing its result. */
@@ -31,6 +34,8 @@ export async function reflect(
 ) {
   if (outcome === 'blocked' && awaitingDecision(task)) return;
   for (const [contribution, origin] of reflectionInputs(task, milestone)) {
+    // A paused assignment has not reached its conclusion. Keep its entire evidence scope.
+    if (outcome === 'blocked' && origin.milestone !== undefined) continue;
     const activity = task.capture.components[origin.component]?.activityFlow?.reflection;
     if (!activity) continue;
     await reflectContribution(task, agent, { contribution, origin, activity, outcome }, signal);
@@ -82,6 +87,7 @@ async function reflectContribution(
     task.note({
       reflectionFailure: { origin, reason: error instanceof Error ? error.message : String(error) },
     });
+    if (input.outcome === 'completed' && origin.milestone) throw error;
   }
 }
 
@@ -90,19 +96,23 @@ async function reflectionContext(
   { contribution, origin, outcome, activity: reflector }: Input,
 ) {
   const { component, activity, milestone } = origin;
+  const handoffs = delegations(task, origin);
   const optimizationComparison = await reflectionAssessment(task, origin, reflector, outcome);
   return {
     goal: task.goal,
     readOnly: true,
     milestone: { component, activity, id: milestone },
     acceptance: originalCriteria(task, origin),
-    outputSchema: z.toJSONSchema(reflection),
+    outputSchema: z.toJSONSchema(
+      handoffs.length ? reflection.required() : reflection.omit({ delegationReviews: true }),
+    ),
     assignment: {
       contribution,
       origin,
       outcome,
       execution: task.taskID,
       originalGoal: task.goal,
+      delegations: handoffs,
       ...contributionHistory(task.journal.timeline(), origin, (ref) =>
         task.journal.readArtifact(ref),
       ),
@@ -118,8 +128,7 @@ function originalCriteria(task: HostTask, origin: Contribution) {
     ({ nativeStarted }) => nativeStarted?.activation === origin.activation,
   );
   const plan = observations.slice(0, start).findLast(({ plan }) => plan)?.plan;
-  const verifier = task.capture.project.verifier;
-  if (origin.component === verifier?.component && origin.activity === verifier.activity)
+  if (activityActor(task.capture.project, origin) === 'reviewer')
     return plan?.milestones.flatMap(({ criteria }) => criteria) ?? [];
   return plan?.milestones.find(({ id }) => id === origin.milestone)?.criteria ?? [];
 }
@@ -128,11 +137,19 @@ function recordReflection(
   task: HostTask,
   origin: Contribution,
   result: z.output<typeof reflection>,
-  landing: ReturnType<typeof verifiedLanding>,
+  assignment: Awaited<ReturnType<typeof reflectionContext>>['assignment'],
 ) {
   task.note({
     reflectionCompleted: origin.activation,
-    reflection: { summary: result.summary, origin, verifiedLanding: landing },
+    reflection: {
+      summary: result.summary,
+      origin,
+      verifiedLanding: assignment.verifiedLanding,
+      ...(result.delegationReviews?.length && {
+        delegationReviews: result.delegationReviews,
+        delegations: assignment.delegations,
+      }),
+    },
     stewardProposals: result.proposals.map((proposal) => ({
       ...proposal,
       id: textDigest(JSON.stringify([task.taskID, origin.activation, proposal])),
@@ -221,6 +238,7 @@ const envelope = reflection.extend({ proposals: z.array(z.unknown()) });
 /** Validate available proposals even if the response envelope needs repair. */
 async function validateReply(
   reply: unknown,
+  context: { execution: string; delegations: ReturnType<typeof delegations> },
   accepted: Map<string, Proposal>,
   validate: ReturnType<typeof proposalValidator>,
 ): Promise<z.output<typeof reflection> | Pick<Repair, 'rejected'>> {
@@ -231,15 +249,23 @@ async function validateReply(
         .data ?? []);
   const rejected = await validateBatch(proposals, accepted, validate);
   if (!parsed.success) rejected.push({ proposal: reply, diagnostic: parsed.error.message });
-  else if (!rejected.length)
-    return { summary: parsed.data.summary, proposals: [...accepted.values()] };
+  else if (!rejected.length) {
+    const diagnostic = validateDelegations(
+      context.delegations,
+      parsed.data.delegationReviews ?? [],
+      accepted,
+      context.execution,
+    );
+    if (!diagnostic) return { ...parsed.data, proposals: [...accepted.values()] };
+    rejected.push({ proposal: parsed.data.delegationReviews, diagnostic });
+  }
   return { rejected };
 }
 
 async function collect(task: HostTask, agent: Agent, input: Input, signal: AbortSignal) {
   const { origin, activity } = input;
   const selection = { component: origin.component, activity };
-  const context = await reflectionContext(task, input);
+  const context = await task.measure('reflection-context', () => reflectionContext(task, input));
   let { repair, pending } = pendingReflection(task, origin.activation);
   const accepted = new Map(repair?.accepted.map((proposal) => [proposal.key, proposal]));
   const seen = new Set<string>();
@@ -251,9 +277,8 @@ async function collect(task: HostTask, agent: Agent, input: Input, signal: Abort
     if (!pending) task.note({ reflectionResponse: { activation: origin.activation, reply } });
     pending = undefined;
     const validate = proposalValidator(task, input, context.assignment.optimizationComparison);
-    const result = await validateReply(reply, accepted, validate);
-    if ('summary' in result)
-      return recordReflection(task, origin, result, context.assignment.verifiedLanding);
+    const result = await validateReply(reply, context.assignment, accepted, validate);
+    if ('summary' in result) return recordReflection(task, origin, result, context.assignment);
     const { rejected } = result;
     repair = { activation: origin.activation, accepted: [...accepted.values()], rejected };
     task.note({ reflectionRepair: repair });

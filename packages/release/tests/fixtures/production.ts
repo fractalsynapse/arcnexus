@@ -197,7 +197,7 @@ export class ProductionFixture {
       planTemplate: 'plan.md',
       bindings: '.git/bindings.yaml',
       director: { component: 'work', activity: 'planning' },
-      verifier: { component: 'work', activity: 'review' },
+      council: [{ component: 'work', activity: 'review' }],
       delivery: { baseBranch: 'staging', protectedBranch: 'main', requiredGates: [] },
       checks: {
         environment: 'host',

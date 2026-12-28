@@ -1,3 +1,5 @@
+import { strictReflection, bindReflection, comparativeProposal } from '../fixtures/reflector.js';
+import { verifyOperations, recordOperations } from '../fixtures/reflection-operations.js';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { Agent } from '../../../agent/src/index.js';
@@ -173,26 +175,6 @@ function mockComparison(t: TestContext, parent: HostTask, sequence: string, prev
   );
 }
 
-function bindReflection(task: HostTask) {
-  const { architecture } = task.capture.components;
-  assert.ok(architecture);
-  const data = { resources: ['observations', 'assessments'] };
-  task.capture = {
-    ...task.capture,
-    components: {
-      ...task.capture.components,
-      architecture: {
-        ...architecture,
-        activities: {
-          ...architecture.activities,
-          reflection: { ...architecture.activities.review!, data },
-        },
-        activityFlow: { sequence: [], requested: [], reflection: 'reflection' },
-      },
-    },
-  };
-}
-
 function mockReflection(t: TestContext, task: HostTask, sequence: string) {
   let attempt = 0;
   return t.mock.method(
@@ -200,7 +182,7 @@ function mockReflection(t: TestContext, task: HostTask, sequence: string) {
     'activate',
     async (...[_agent, selection, data]: Parameters<HostTask['activate']>) => {
       assert.deepEqual(selection, { component: 'architecture', activity: 'reflection' });
-      assert.equal(data.readOnly, true);
+      strictReflection(data, false);
       if (++attempt === 1) throw new Error('Interrupted reflection');
       return {
         summary: 'Reflect on the real failure',
@@ -260,18 +242,6 @@ function comparisonFixture(t: TestContext) {
     return { ...prior, observation: { architectureOptimization: {} } };
   });
   return { parent, local, prior, missing };
-}
-function comparativeProposal(local: string, prior: { execution: string; sequence: string }) {
-  return {
-    key: 'targeted-retrieval',
-    components: ['architecture'],
-    boundary: 'architecture/reflection',
-    observation: 'History retrieval was repeated',
-    improvement: 'Specify direct observation lookup',
-    success: 'No repeated retrieval',
-    comparison: { scenario: 'Review the previous assessment', signal: 'Retried history queries' },
-    observations: [local, prior],
-  };
 }
 function mockRepair(
   t: TestContext,
@@ -453,47 +423,25 @@ test('Reflection links repairs and scopes execution costs to the contribution', 
   verifyOperations(input.executionProfile[0], operations);
 });
 
-function verifyOperations(
-  profile: unknown,
-  { first, last, request, sequence }: ReturnType<typeof recordOperations>,
-) {
-  assert.partialDeepStrictEqual(profile, {
-    activity: 'updating',
-    activations: 2,
-    nativeElapsedMs: 510,
-    completed: { 'read-file': 2 },
-    repeatedReads: [{ path: 'guide.yaml', sequences: [first, last] }],
-    refusals: [
-      {
-        name: 'lookup',
-        request,
-        sequence,
-        reason: 'Unavailable',
-        arguments: { action: 'survey', input: { execution: 'other-run' } },
-      },
-    ],
+test('a blocked milestone waits for its conclusion before Reflection', async (t) => {
+  const { parent } = new ArchitectureFixture(t, false);
+  bindReflection(parent);
+  const agent = new Agent(new Architecture());
+  parent.note({
+    nativeStarted: {
+      component: 'architecture',
+      activity: 'updating',
+      milestone: 'held',
+      activation: 'paused',
+    },
   });
-}
-
-function recordOperations(parent: HostTask, actor: { component: string; activity: string }) {
-  const note = (fields: Record<string, unknown>) => {
-    parent.note({ operation: { ...actor, ...fields } });
-    return parent.journal.timeline().at(-1)!.sequence;
-  };
-  const read = { phase: 'completed', name: 'read-file', readPath: 'guide.yaml' };
-  const first = note(read);
-  note({ ...read, component: 'other' });
-  const last = note(read);
-  const source = parent.store(
-    'mcp-observation.json',
-    JSON.stringify({
-      name: 'lookup',
-      call: 'a',
-      phase: 'started',
-      args: { action: 'survey', input: { execution: 'other-run', text: 'unused payload' } },
-    }),
-  );
-  const request = note({ name: 'lookup', call: 'a', phase: 'started', source });
-  const sequence = note({ name: 'lookup', call: 'a', phase: 'refused', refusal: 'Unavailable' });
-  return { first, last, request, sequence };
-}
+  const calls = t.mock.method(parent, 'activate', async () => ({
+    summary: 'No improvement supported',
+    proposals: [],
+  }));
+  await reflect(parent, agent, 'blocked', t.signal);
+  assert.equal(calls.mock.callCount(), 0);
+  await reflect(parent, agent, 'completed', t.signal, 'held');
+  await reflect(parent, agent, 'merged', t.signal);
+  assert.equal(calls.mock.callCount(), 1);
+});

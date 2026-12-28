@@ -1,3 +1,5 @@
+import { reviewLease, validateReviewLease } from './prepared-recovery.js';
+import { currentContribution } from './milestone-workspace.js';
 import { publishTaskProgress } from './task-records.js';
 import { checkpointRecord } from './record-changes.js';
 import { taskRepository } from './repository.js';
@@ -5,7 +7,7 @@ import type { ActivityCheckpoint } from '../../workflow/src/index.js';
 import { digest, editFingerprint, protectedFingerprint, type ObservedEdit } from './edits.js';
 import { Architecture } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
-import { git, gitBlob, gitChangedPaths } from './git.js';
+import { committedDiff, git, gitBlob, gitChangedPaths } from './git.js';
 import { boundContributor } from './contributor-import.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import { architectureCheckpoint } from './architecture-edits.js';
@@ -39,7 +41,7 @@ export async function checkpoint(
       await reconcileCheckpoint(task, signal);
     task.note({ activation: activity });
   }
-  await publishTaskProgress(task, signal);
+  if (!currentContribution(task)) await publishTaskProgress(task, signal);
 }
 
 /** Protect checked edits before a workspace is removed, including failure during an operation. */
@@ -58,9 +60,32 @@ export function saveCheckpoint(
     task.observations<CheckpointEvent>().findLast(({ checkpoint }) => checkpoint)?.checkpoint
       ?.head ?? '';
   const saved = { head, parent, previous, activity, record };
-  task.note({ checkpoint: saved, ...receipt });
+  task.note({
+    checkpoint: saved,
+    ...(!!receipt?.approvedBatch && { diff: committedDiff(worktree, parent, head) }),
+    ...receipt,
+  });
   git(worktree, 'update-ref', `refs/heads/${branch}`, head, parent);
   return saved;
+}
+
+/** Publish only the accepted tip using the original observed ref as the lease. */
+export async function releaseReviewUpdates(
+  task: HostTask,
+  head: string,
+  signal: AbortSignal,
+  checkBase: () => Promise<void>,
+) {
+  const previous = await validateReviewLease(task, signal);
+  if (!previous) return;
+  await checkBase();
+  const pending = pendingCheckpoints(task.observations<CheckpointEvent>());
+  const latest = pending.at(-1);
+  if (latest) {
+    if (latest.head !== head) throw Error('Accepted checkpoint changed before review update');
+    await observeCheckpoint(task, task.branch!, { ...latest, previous }, signal);
+    task.note({ confirmed: head });
+  }
 }
 
 /** Reconcile all recorded commits in order, observing a prior push before any repeated mutation. */
@@ -72,8 +97,15 @@ export async function reconcileCheckpoint(task: HostTask, signal: AbortSignal) {
   const pending = pendingCheckpoints(events);
   if (pending.length) {
     const latest = pending.at(-1)!;
+    if (reviewLease(task) && !currentContribution(task)) {
+      await retainReviewedCheckpoint(task, branch, latest, signal);
+      return;
+    }
     for (const saved of pending) {
-      await observeCheckpoint(task, branch, saved, signal, latest.head);
+      if (!currentContribution(task))
+        await observeCheckpoint(task, branch, saved, signal, latest.head);
+      else if (currentContribution(task)!.head() !== latest.head)
+        throw Error('Changed contribution checkpoint');
       task.note({
         confirmed: saved.head,
         ...(saved.activity ? { activation: saved.activity } : {}),
@@ -81,6 +113,7 @@ export async function reconcileCheckpoint(task: HostTask, signal: AbortSignal) {
     }
     return;
   }
+  if (currentContribution(task)) return;
   const saved = events.findLast(({ checkpoint }) => checkpoint?.head === last)?.checkpoint;
   if (saved) await observeCheckpoint(task, branch, { ...saved, previous: saved.head }, signal);
   else if (await taskRepository(task, signal).remoteHead(branch))
@@ -117,7 +150,7 @@ async function observeCheckpoint(
       'Contributor branch changed or is unavailable. Authorize a new head to continue.',
       [],
     );
-  if (observed && observed !== saved.head && observed !== saved.previous)
+  if ((observed || reviewLease(task)) && observed !== saved.head && observed !== saved.previous)
     throw new Error(`Remote checkpoint changed for ${branch}`);
   if (observed === saved.head) await ensureObject(task, branch, saved.head, signal);
   ensureLocal(task, branch, saved, latest);
@@ -188,7 +221,10 @@ export function stageCheckedTree(task: HostTask) {
   const { root, revision } = task.config.capture.source;
   const head = git(worktree, 'rev-parse', 'HEAD');
   const events = task.observations<CheckpointEvent>();
-  const confirmed = events.findLast(({ confirmed }) => confirmed)?.confirmed ?? revision;
+  const confirmed =
+    events.findLast(({ confirmed }) => confirmed)?.confirmed ??
+    currentContribution(task)?.binding.base ??
+    revision;
   const saved = events.findLast(({ checkpoint }) => checkpoint)?.checkpoint;
   if (head !== (saved?.head ?? confirmed)) throw new Error('Unrecorded commit in task workspace');
   const from = events.findLastIndex(({ checkpoint }) => checkpoint?.head === head);
@@ -273,4 +309,34 @@ function checkedWrites(
   }
   if (!allowed.has(after)) throw new Error(`Unrecorded contents in task checkpoint: ${path}`);
   return allowed;
+}
+
+/** Only a re-opened review may use a locally checked, still unpublished checkpoint. */
+export function validateWorkspaceHead(task: HostTask, base: string) {
+  const events = task.observations<CheckpointEvent>();
+  const expected = reviewLease(task)
+    ? events.findLast((e) => e.checkpoint)?.checkpoint?.head
+    : events.findLast((e) => e.confirmed)?.confirmed;
+  const local = git(task.capture.source.root, 'rev-parse', 'refs/heads/' + task.branch);
+  if (local !== (expected ?? base))
+    throw Error('The task branch diverged from its recorded checkpoint');
+}
+
+/** Confirm a previously pushed candidate only after both the PR and branch independently match it. */
+async function retainReviewedCheckpoint(
+  task: HostTask,
+  branch: string,
+  latest: CommitCheckpoint,
+  signal: AbortSignal,
+) {
+  const expected = reviewLease(task)!.head;
+  const observed = await taskRepository(task, signal).remoteHead(branch);
+  if (observed !== expected) {
+    const record = { branch, expected, observed: observed ?? null };
+    const proof = task.store('review-branch-mismatch.json', JSON.stringify(record));
+    task.note({ reviewBranchMismatch: { ...record, proof } });
+    throw new AgentActivityHold('Open review and branch differ during recovery', [proof]);
+  }
+  ensureLocal(task, branch, latest, latest.head);
+  if (observed === latest.head) task.note({ confirmed: observed });
 }

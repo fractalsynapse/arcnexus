@@ -1,5 +1,5 @@
 import { validateScriptName } from '../../shell/src/index.js';
-import { catalogDirectory } from './catalog-paths.js';
+import { catalogDirectory, projectCatalogPath, definitionPath } from './catalog-paths.js';
 import type { ArchitectureProposalDetail as ArchitectureProposal } from './review.js';
 import { textDigest, type ContentPatch } from '../../foundation/src/index.js';
 import type { ActivityAuthority } from './authority.js';
@@ -62,6 +62,29 @@ export function architecturePatch(
     before: capture.source.paths.includes(path) ? capture.source.read(path) : null,
     content,
   };
+}
+
+// Task plans can ask for review of existing definitions. Only the approved proposal carries authority.
+export function assertCatalogReview(capture: Capture, owner: string, paths: readonly string[]) {
+  if (
+    !paths.length ||
+    owner !== capture.project.architect?.component ||
+    new Set(paths).size !== paths.length
+  )
+    throw new Error('Expected distinct catalog paths for the Architect owner');
+  const definitions = new Set([
+    projectCatalogPath,
+    ...Object.keys(capture.components).map((id) => definitionPath('components', id)),
+  ]);
+  for (const path of paths) {
+    if (
+      !definitions.has(path) ||
+      !capture.source.files?.includes(path) ||
+      capture.contracts.some((entry) => entry.file === path)
+    )
+      throw new Error('Expected an existing project or component definition: ' + path);
+    assertArchitectureOwner(capture, owner, path);
+  }
 }
 
 const scripts = catalogDirectory('scripts') + '/';

@@ -56,6 +56,22 @@ export class Clarifications {
     }
   }
 
+  /** Bind an outstanding plain answer to its original actor before switching to a protected gate. */
+  async resumeQuestion() {
+    const latest = this.task
+      .observations<{ clarification?: Clarification; actor?: ActivitySelection }>()
+      .findLast((event) => event.clarification);
+    const gate = latest?.clarification;
+    if (
+      gate &&
+      !gate.review &&
+      gate.answer === undefined &&
+      latest?.actor?.component === this.selection.component &&
+      latest.actor.activity === this.selection.activity
+    )
+      await this.ask(gate, {});
+  }
+
   /** Read answered questions for the original activation without including other gates. */
   answers(data: Assignment) {
     return [

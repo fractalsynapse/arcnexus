@@ -1,3 +1,4 @@
+import { channel } from 'node:diagnostics_channel';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -78,4 +79,70 @@ test('CO-24: terminal receipt is published only after its state and event commit
       ?.active,
     0,
   );
+});
+
+test('CO-24/25: history reads measure only new rows and never share mutable evidence', (t) => {
+  const { journal } = new EventScenario(t);
+  const reads: unknown[] = [];
+  const trace = channel('arcnexus.host.history');
+  const observe = (entry: unknown) => {
+    reads.push(entry);
+  };
+  trace.subscribe(observe);
+  t.after(() => {
+    trace.unsubscribe(observe);
+  });
+  const first = journal.record({ privateText: 'sensitive observation' });
+  const prior = journal.timeline();
+  (prior[0]!.observation as Record<string, string>).privateText = 'changed';
+  assert.deepEqual(journal.timeline(), [first]);
+  journal.events().pop();
+  const next = journal.record({ other: 'é' });
+  assert.deepEqual(journal.events(), [first.observation, next.observation]);
+  assert.deepEqual(journal.timeline(), [first, next]);
+  assert.deepEqual(
+    reads.map((entry) => (entry as { rows: number }).rows),
+    [1, 0, 1, 1, 1],
+  );
+  assert(!JSON.stringify(reads).includes('sensitive'));
+});
+
+test('CO-24: select command evidence incrementally with immutable source rows', (t) => {
+  const { journal } = new EventScenario(t);
+  journal.record({ message: 'unrelated' });
+  const command = { command: { id: 'proof' } };
+  journal.record(command);
+  const history = () => journal.events('command');
+  assert.deepEqual(history(), [command]);
+  history().pop();
+  journal.record({ command: null });
+  assert.deepEqual(history(), [command, { command: null }]);
+  assert.equal(journal.events().length, 3);
+});
+
+test('CO-12: measured Host operations preserve nested time, errors and result boundaries', async (t) => {
+  const { journal } = new EventScenario(t);
+  const failure = new Error('private diagnostic');
+  const result = await journal.measure('activation', async () => {
+    await assert.rejects(
+      journal.measure('verification', async () => {
+        throw failure;
+      }),
+      failure,
+    );
+    return 'private result';
+  });
+  assert.equal(result, 'private result');
+  const events = journal.events() as {
+    hostTiming: { phase: string; elapsedMs: number; failed: boolean; start: string };
+  }[];
+  assert.deepEqual(
+    events.map(({ hostTiming: { phase, failed } }) => [phase, failed]),
+    [
+      ['verification', true],
+      ['activation', false],
+    ],
+  );
+  assert(events[1]!.hostTiming.elapsedMs >= events[0]!.hostTiming.elapsedMs);
+  assert(!JSON.stringify(events).includes('private'));
 });

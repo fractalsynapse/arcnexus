@@ -12,7 +12,26 @@ constraints:
 owns:
   - packages/commands
   - .arc/research/commands
+dependencies:
+  provides: [operator-commands]
+  requires:
+    - capability: task-lifecycle
+  build: [workflow]
+  validation: [cli-app, mcp-app]
 activityFlow:
+  include: [documentation, refactoring, correction, amendment]
+  verification:
+    after: review
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -20,7 +39,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -53,9 +72,10 @@ activities:
     instructions: |-
       Document the public input, observable outcome, evidence and continuation identity
       independently of terminal syntax.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -69,22 +89,15 @@ activities:
       Exercise the public SDK and affected gateway. For inspection, compare the emitted
       harness request and effective options with the inspected view, including explicit
       empties.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -96,20 +109,14 @@ activities:
     instructions: |-
       Resolve services through the Cordis composition. Preserve typed holds, answer scope,
       cancellation and evidence without reproducing the lifecycle in an adapter.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -121,9 +128,10 @@ activities:
     instructions: |-
       Look for terminal dependencies, divergent gateway defaults and parity assertions that
       miss adapter changes.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

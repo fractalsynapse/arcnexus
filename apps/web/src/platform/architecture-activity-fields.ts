@@ -10,6 +10,7 @@ import {
   type ComponentActivityFlow,
 } from '../../../../packages/architecture/src/browser.js';
 import { ArchitectureActivityEditor } from './architecture-activity-editor.js';
+import { ArchitectureYamlList } from './architecture-yaml-list.js';
 import { ArchitectureTextField } from './architecture-text-field.js';
 import {
   changeActivityParticipation,
@@ -62,15 +63,13 @@ export function ArchitectureActivityFields({
     activities.includes(id)
       ? activitySection(fields, id, group, participation)
       : h('p', { key: id, className: 'arc-form-hint' }, 'Unknown activity ', h('code', null, id));
-  if (read.success && read.data.sequences)
-    return namedActivities(read.data.sequences, activities, section);
   const flow = read.success
     ? read.data
     : !fields.document.has('activityFlow') && fields.update && emptyFlow;
   return h(FormSection, {
     title: 'Activities',
     children: flow
-      ? flowSections(fields, activities, flow, section)
+      ? [...namedActivities(fields, flow), ...flowSections(fields, activities, flow, section)]
       : recordedActivities(fields, activities, section),
   });
 }
@@ -184,20 +183,45 @@ function participationField(
   });
 }
 
-/** Display each declared contribution and preserve shared activity definitions. */
-function namedActivities(
-  sequences: NonNullable<ComponentActivityFlow['sequences']>,
-  activities: string[],
-  section: ActivitySection,
-) {
-  return h(FormSection, {
-    title: 'Activities',
-    children: [
-      ...Object.entries(sequences).map(([id, entry]) =>
-        hint(id + ' — ' + entry.purpose + ' · ' + entry.sequence.join(' → '), id),
-      ),
-      hint('Edit named contribution membership in Raw.', 'named-flow'),
-      ...activities.map((id) => section(id)),
-    ],
-  });
+/** Edit references without duplicating activity definitions or clearing their authority. */
+function namedActivities(fields: YamlFields, flow: ComponentActivityFlow) {
+  const path = ['activityFlow'];
+  return [
+    includedSequences(fields),
+    ...Object.entries(flow.sequences ?? {}).map(([id, entry]) => {
+      const key = [...path, 'sequences', id];
+      const title = displayName(id);
+      return h(
+        FormSection,
+        { key: id, title: title + ' sequence' },
+        h(ArchitectureTextField, {
+          ...fields,
+          path: [...key, 'purpose'],
+          label: title + ' purpose',
+          multiline: true,
+        }),
+        h(ArchitectureYamlList, {
+          ...fields,
+          path: [...key, 'sequence'],
+          entry: 'activity reference',
+          label: title + ' activities',
+        }),
+        entry.regression && hint('Behavioral regression required.'),
+        entry.contractOnly && hint('Reserved for a contract amendment.'),
+      );
+    }),
+  ];
+}
+
+function includedSequences(fields: YamlFields) {
+  return h(
+    FormSection,
+    { key: 'included', title: 'Project sequences' },
+    h(ArchitectureYamlList, {
+      ...fields,
+      path: ['activityFlow', 'include'],
+      entry: 'project sequence',
+      label: 'Included sequences',
+    }),
+  );
 }

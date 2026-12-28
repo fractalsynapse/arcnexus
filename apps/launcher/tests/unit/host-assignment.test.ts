@@ -92,3 +92,10 @@ test('EX-40 only an immutable private PostgreSQL image is admissible', () => {
     hostAssignmentSchema.parse({ ...hosted, postgresqlImage: 'postgres:latest' }),
   );
 });
+
+test('exploration cannot be enabled by a notice or a shared repository binding', () => {
+  assert.equal(
+    hostAssignmentSchema.safeParse({ ...assignment, localExploration: true }).success,
+    false,
+  );
+});

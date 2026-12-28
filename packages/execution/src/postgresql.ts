@@ -1,3 +1,4 @@
+import { serviceScope } from './contribution-context.js';
 import { digest } from './edits.js';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, readFileSync, existsSync, lstatSync, realpathSync } from 'node:fs';
@@ -12,6 +13,7 @@ import type { HostTask } from './index.js';
 const text = z.string().regex(/\S/);
 const declaration = z.strictObject({
   project: text,
+  milestone: text.optional(),
   receipt: text,
   provider: text,
   runtime: text,
@@ -24,6 +26,9 @@ const declaration = z.strictObject({
 });
 type Declaration = z.infer<typeof declaration>;
 
+export const inapplicableAssignment =
+  'Reconcile inapplicable PostgreSQL evidence before redispatch';
+
 /** Only a trusted Host binding can supply these services. No path belongs to the demand. */
 export interface PostgreSQLBinding {
   declaration?: Declaration;
@@ -32,7 +37,7 @@ export interface PostgreSQLBinding {
     receipt: string;
     provider: string;
     reconcile(
-      scope: Pick<Declaration, 'owner' | 'activity' | 'command'>,
+      scope: Pick<Declaration, 'owner' | 'activity' | 'command' | 'milestone'>,
       journal: HostTask['journal'],
     ): Promise<
       (
@@ -59,6 +64,7 @@ export async function privateCheck(
   task: HostTask,
   shell: ReturnType<HostTask['capture']['inspect']>['grants']['shell'],
   scope?: { owner: string; activity: string },
+  baseline = false,
 ) {
   const binding = task.config.postgresql;
   const commands = [...shell.verification, ...(shell.optionalChecks ?? [])];
@@ -72,12 +78,13 @@ export async function privateCheck(
   if (!scope || !service || service.project !== task.capture.source.remote)
     throw new UnavailableCheck('Missing trusted PostgreSQL preparation');
   const checks = new Map<string, PrivateCheck>();
-  for (const command of declared) {
+  const { environment } = shell;
+  const expected = binding.declaration;
+  for (const command of declared)
     checks.set(
       command,
-      await bindCheck(task, scope, shell.environment, command, service, binding.declaration),
+      await bindCheck(task, scope, environment, command, service, expected, baseline),
     );
-  }
   return checks;
 }
 
@@ -93,6 +100,7 @@ export class PrivateCheck {
     private demand: Omit<Declaration, 'candidate'> & { candidate?: string },
     private service: Admission,
     private reconcile: Awaited<ReturnType<Admission['reconcile']>>,
+    private baseline = false,
   ) {
     restoreObservation(task, demand.command, reconcile);
   }
@@ -105,6 +113,7 @@ export class PrivateCheck {
       throw new UnavailableCheck('Changed PostgreSQL verification inputs');
     const current = {
       id: this.id,
+      ...(this.demand.milestone && { milestone: this.demand.milestone }),
       attempt: this.attempt,
       fixture: this.fixture,
       receipt,
@@ -127,8 +136,9 @@ export class PrivateCheck {
   private recover(saved: RequiredCheckResult) {
     const log = saved.artifacts[0]!;
     const event = this.task
-      .observations<{ command?: CommandObservation }>()
-      .findLast(({ command }) => command?.log === log)?.command;
+      .observations<{ command?: CommandObservation; baselineCommand?: CommandObservation }>()
+      .map((e) => (this.baseline ? e.baselineCommand : e.command))
+      .findLast((c) => c?.log === log);
     const bytes = this.task.journal.readArtifact(log);
     if (
       !event ||
@@ -143,14 +153,17 @@ export class PrivateCheck {
   }
 
   /** Persist the original artifact before completing its fenced assignment. */
-  async execute(request: Request, assignment: RequiredCheckAssignment) {
+  async execute(
+    request: Request,
+    assignment: RequiredCheckAssignment,
+    supervised?: () => Promise<Exit>,
+  ) {
     this.task.journal.assertWriter();
-    if (assignment.id !== this.id)
-      throw new UnavailableCheck('Reconcile inapplicable PostgreSQL evidence before redispatch');
+    if (assignment.id !== this.id) throw new UnavailableCheck(inapplicableAssignment);
     const confirmed = await this.service.assign(structuredClone(assignment));
     if (!isDeepStrictEqual(confirmed, assignment))
       throw new UnavailableCheck('Mismatched PostgreSQL assignment');
-    const observation = await this.observe(request, assignment);
+    const observation = await this.observe(request, assignment, supervised);
     if (!existsSync(request.log))
       appendFileSync(request.log, observation.exit.diagnostic ?? 'Unavailable', { mode: 0o600 });
     this.task.retainArtifact(request.log);
@@ -166,14 +179,18 @@ export class PrivateCheck {
   async complete(event: CommandObservation) {
     const result = event.contribution!;
     if (event.status !== null && !event.diagnostic)
-      this.task.note({ pendingPostgresObservation: event });
+      this.task.note({ pendingPostgresObservation: event, baselineOnly: this.baseline });
     const contribution = await this.service.complete(structuredClone(result));
     if (!isDeepStrictEqual(result, contribution))
       throw new UnavailableCheck('Mismatched PostgreSQL completion');
   }
 
   /** Dispose the owned server on every process and preparation path. */
-  private async observe(request: Request, assignment: RequiredCheckAssignment) {
+  private async observe(
+    request: Request,
+    assignment: RequiredCheckAssignment,
+    supervised?: () => Promise<Exit>,
+  ) {
     const start = performance.now();
     let phase: 'setup-failed' | 'unavailable' = 'setup-failed';
     let result: { exit: Exit; outcome: Outcome };
@@ -182,7 +199,7 @@ export class PrivateCheck {
       phase = 'unavailable';
       this.task.journal.assertWriter();
       this.record(assignment, 'prepared');
-      const exit = await runConfinedCheck({ ...request, socket });
+      const exit = supervised ? await supervised() : await runConfinedCheck({ ...request, socket });
       result = observed(exit);
       this.record(assignment, 'process', result.outcome);
     } catch (error) {
@@ -194,11 +211,8 @@ export class PrivateCheck {
         result = failure('cleanup-failed', error, start);
       }
     }
-    this.record(
-      assignment,
-      result.outcome.kind === 'cleanup-failed' ? 'cleanup-failed' : 'disposed',
-      result.outcome,
-    );
+    const terminal = result.outcome.kind === 'cleanup-failed' ? 'cleanup-failed' : 'disposed';
+    this.record(assignment, terminal, result.outcome);
     result.exit.durationMs = Math.round(performance.now() - start);
     return result;
   }
@@ -286,6 +300,16 @@ function observed(exit: Exit): { exit: Exit; outcome: Outcome } {
   };
 }
 
+function providerIdentity(task: HostTask, service: Admission) {
+  return {
+    project: service.project,
+    receipt: service.receipt,
+    provider: service.provider,
+    authority: task.capture.source.revision,
+    runtime: JSON.stringify(task.config.runtime),
+  };
+}
+
 async function bindCheck(
   task: HostTask,
   scope: { owner: string; activity: string },
@@ -293,19 +317,17 @@ async function bindCheck(
   command: string,
   service: Admission,
   expected?: Declaration,
+  baseline = false,
 ) {
+  const milestone = serviceScope();
   const context = {
+    ...(milestone && { milestone }),
     owner: scope.owner,
     activity: scope.activity,
     command,
     environment,
-    project: service.project,
-    receipt: service.receipt,
-    provider: service.provider,
-    authority: task.capture.source.revision,
-    runtime: JSON.stringify(task.config.runtime),
+    ...providerIdentity(task, service),
   };
-
   if (
     expected &&
     (!declaration.safeParse(expected).success ||
@@ -314,7 +336,15 @@ async function bindCheck(
     throw new UnavailableCheck('Foreign PostgreSQL verification assignment');
 
   const reconcile = await service.reconcile(context, task.journal);
-  return new PrivateCheck(task, { ...context, candidate: expected?.candidate }, service, reconcile);
+  const demand = { ...context, candidate: expected?.candidate };
+  return new PrivateCheck(task, demand, service, reconcile, baseline);
+}
+
+interface ObservationHistory {
+  pendingPostgresObservation?: CommandObservation;
+  baselineOnly?: boolean;
+  command?: CommandObservation;
+  baselineCommand?: CommandObservation;
 }
 
 /** Only a replacement writer may complete the gap between the database commit and local acknowledgement. */
@@ -323,15 +353,13 @@ function restoreObservation(
   command: string,
   reconcile: Awaited<ReturnType<Admission['reconcile']>>,
 ) {
-  const retained = task.journal.retained;
-  if (!retained) return;
-  const history = task.observations<{
-    pendingPostgresObservation?: CommandObservation;
-    command?: CommandObservation;
-  }>();
-  const event = history.findLast(
-    (item) => item.pendingPostgresObservation?.command === command,
-  )?.pendingPostgresObservation;
+  if (!task.journal.retained) return;
+  const history = task.observations<ObservationHistory>();
+  const pending = history.findLast(
+    ({ pendingPostgresObservation: pending }) =>
+      pending?.command === command && pending.inputs.postgresql?.milestone === serviceScope(),
+  );
+  const event = pending?.pendingPostgresObservation;
   const required = event?.inputs.postgresql;
   if (
     !event ||
@@ -343,8 +371,12 @@ function restoreObservation(
   const saved = reconcile(required)?.recover;
   if (!saved || !isDeepStrictEqual(saved, event.contribution)) return;
   task.restoreArtifact(event.log, event.digest);
-  if (!history.some((item) => item.command?.contribution?.assignment.id === required.id)) {
+  if (!history.some((item) => recordsCheck(item, required.id))) {
     task.journal.assertWriter();
-    task.note({ command: event });
+    task.note(pending?.baselineOnly ? { baselineCommand: event } : { command: event });
   }
+}
+
+function recordsCheck(item: ObservationHistory, id: string) {
+  return (item.command ?? item.baselineCommand)?.contribution?.assignment.id === id;
 }

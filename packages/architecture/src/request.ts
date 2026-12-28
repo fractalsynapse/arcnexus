@@ -5,8 +5,17 @@ import { stringify } from 'yaml';
 import type { resolveActivity } from './activity.js';
 import { activityGuidance } from './activity-guidance.js';
 import { catalogRoot, definitionPath, type Capture } from './catalog.js';
-import { researchIndex, researchReportSchema } from './research.js';
+import { researchIndex, reportSchema, type ResearchStage } from './research.js';
 export interface TaskContext {
+  lifecycle?: readonly ResearchStage[];
+  investigation?: {
+    workspaceRevision: string | null;
+    taskID?: string;
+    recordedRevision?: string | null;
+    requestedPredecessor?: string;
+    comparison?: 'match' | 'mismatch' | 'unknown';
+    admissions?: readonly { taskID: string; revision: string; reference: string }[];
+  };
   assignment?: unknown;
   goal?: string;
   milestone?: unknown;
@@ -16,6 +25,7 @@ export interface TaskContext {
   capturedDocumentation?: Record<string, unknown>;
   outputSchema?: Record<string, unknown>;
   readOnly?: boolean;
+  protectedDraft?: boolean;
 }
 
 export function activityContext(
@@ -70,10 +80,10 @@ function modelOptions(
   { profile, sharedReadOnly }: RequestContext['references'],
   worktree: string,
   report: boolean,
-  { capturedDocumentation, outputSchema: responseSchema, readOnly }: TaskContext,
+  { capturedDocumentation, outputSchema: responseSchema, readOnly, lifecycle }: TaskContext,
 ) {
   const outputSchema =
-    capturedDocumentation ?? responseSchema ?? (report ? researchReportSchema : undefined);
+    capturedDocumentation ?? responseSchema ?? (report ? reportSchema(lifecycle) : undefined);
   return {
     model: modelCapability(profile.model)?.model ?? profile.model,
     modelReasoningEffort: profile.reasoning,
@@ -142,7 +152,7 @@ function sharedContext({ capture, selected }: RequestContext) {
     actor: [
       section('Actor and project', `${catalogRoot}/project.yaml`, {
         actor: selected.actor,
-        revision: capture.source.revision,
+        instructionAuthority: { revision: capture.source.revision },
         project: capture.project.id,
       }),
     ],
@@ -173,6 +183,17 @@ function supportingSources({ capture, selected, research }: RequestContext) {
     sections.push(section('Research inbox', index.directory, index));
   }
   if (actor === 'director') {
+    const profiles = Object.entries(capture.components).flatMap(([id, member]) =>
+      member.dependencies ? [[id, member.dependencies]] : [],
+    );
+    if (profiles.length)
+      sections.push(
+        section(
+          'Component dependencies',
+          catalogRoot + '/components/',
+          JSON.stringify(Object.fromEntries(profiles)),
+        ),
+      );
     const path = capture.project.planTemplate;
     sections.push(`## Plan template\n${document(path, capture.source.read(path))}`);
   }
@@ -261,6 +282,8 @@ function resolveTask(task: TaskContext) {
     acceptance: task.acceptance ?? '<acceptance>',
     evidence: task.evidence ?? '<evidence>',
     worktree: task.worktree ?? '<worktree>',
+    ...(task.investigation && { investigation: task.investigation }),
+    ...(task.lifecycle?.length ? { lifecycle: task.lifecycle } : {}),
   };
   for (const name of Object.keys(context) as (keyof typeof context)[]) {
     if (task[name] === undefined) placeholders.push(`<${name}>`);
@@ -299,7 +322,7 @@ function componentIndex(capture: Capture, current: string) {
   const acceptsAssignments: string[] = [];
   const otherComponents: string[] = [];
   const summaries = new Map<string, string>();
-  const contributions = new Map<string, unknown>();
+  const grouped = new Map<string, string[]>();
   for (const { id, summary, activityFlow } of team.list<Capture['components'][string]>(
     capture.components,
   )) {
@@ -307,14 +330,21 @@ function componentIndex(capture: Capture, current: string) {
     const members = activityFlow?.sequence.length ? acceptsAssignments : otherComponents;
     members.push(id);
     if (summary !== undefined) summaries.set(id, summary);
-    if (activityFlow?.sequences) contributions.set(id, activityFlow.sequences);
+    for (const [name, flow] of Object.entries(activityFlow?.sequences ?? {})) {
+      const key = JSON.stringify({ name, ...flow });
+      const owners = grouped.get(key) ?? [];
+      owners.push(id);
+      grouped.set(key, owners);
+    }
   }
   return {
     source: definitionPath('components', '<id>'),
     acceptsAssignments,
     otherComponents,
     ...(summaries.size && { summaries: Object.fromEntries(summaries) }),
-    ...(contributions.size && { contributions: Object.fromEntries(contributions) }),
+    ...(grouped.size && {
+      contributions: Array.from(grouped, ([entry, owners]) => ({ ...JSON.parse(entry), owners })),
+    }),
   };
 }
 

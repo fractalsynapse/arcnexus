@@ -71,15 +71,17 @@ export class RequiredCheckContributions {
     owner: Owner,
     journal: import('../index.js').Journal,
     provider: { provider: string; dispose(input: RequiredCheckAssignment): Promise<void> },
+    milestone?: string,
   ) {
-    const history = await this.claimedRequiredChecks(owner);
+    const history = (await this.claimedRequiredChecks(owner)).filter(
+      (entry) => entry.assignment.milestone === milestone,
+    );
     if (!journal.retained) return history;
     const latest = new Map(history.map((saved) => [saved.assignment.id, saved]));
     for (const saved of latest.values()) {
       const { assignment, result, released } = saved;
+      if (result || released) continue;
       if (
-        result ||
-        released ||
         !journal.retainsRun(assignment.run) ||
         assignment.execution !== journal.taskID ||
         assignment.provider !== provider.provider

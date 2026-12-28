@@ -1,10 +1,14 @@
 import { isAbsolute, normalize } from 'node:path';
 import { z } from 'zod';
 import {
+  bareRepositoryPath,
   canonicalProjectRemote,
   stagingPublisherPath,
 } from '../../../packages/collaboration/src/index.js';
-import { imageDigest } from '../../../packages/foundation/src/runtime-image.js';
+import {
+  isolatedAttemptSchema,
+  imageDigest,
+} from '../../../packages/foundation/src/runtime-image.js';
 import { testStackConfig } from './test-stack-compose.js';
 
 const local = z
@@ -35,6 +39,7 @@ const host = z.strictObject({
   revision,
   checkout: local,
   source: local.optional(),
+  localExploration: z.literal(true).optional(),
   storage: local,
   appServer: z.literal(true).optional(),
   database: local,
@@ -78,11 +83,30 @@ export const hostNoticeSchema = host.pick({ project: true, revision: true }).ext
 
 export type HostNotice = z.output<typeof hostNoticeSchema>;
 
-export const hostAssignmentSchema = host.extend({
-  request: z.uuid(),
-  parallel: z.boolean().optional(),
-  stagingRecovery: z.literal(true).optional(),
-});
+export const hostAssignmentSchema = host
+  .extend({
+    request: z.uuid(),
+    parallel: z.boolean().optional(),
+    stagingRecovery: z.literal(true).optional(),
+    isolatedAttempt: isolatedAttemptSchema.optional(),
+  })
+  .refine(
+    (c) =>
+      !c.isolatedAttempt ||
+      (c.localExploration && c.request === c.isolatedAttempt.receipt && !c.stagingRecovery),
+    'Trial requires an isolated receipt',
+  )
+  .refine(
+    (config) =>
+      !config.localExploration ||
+      Boolean(
+        config.source &&
+        bareRepositoryPath(config.remote) &&
+        !config.github &&
+        config.stagingPublisher,
+      ),
+    'Local exploration requires a private bare repository and publisher',
+  );
 
 export type HostAssignment = z.output<typeof hostAssignmentSchema>;
 

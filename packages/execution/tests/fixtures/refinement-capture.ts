@@ -5,14 +5,14 @@ type Component = Capture['components'][string];
 
 const actors = {
   director: { component: 'direction', activity: 'planning' },
-  verifier: { component: 'reviewer', activity: 'assessment' },
+  council: [{ component: 'reviewer', activity: 'assessment' }],
   planner: { component: 'planner', activity: 'planning' },
-} satisfies Pick<Capture['project'], 'director' | 'verifier' | 'planner'>;
+} satisfies Pick<Capture['project'], 'director' | 'council' | 'planner'>;
 
 /** Supply controlled authority to refinement tests exercising real admission with stubbed providers. */
 export function refinementCaptureBindings() {
   const components: Record<string, Component> = {};
-  for (const { component, activity } of Object.values(actors)) {
+  for (const { component, activity } of Object.values(actors).flat()) {
     components[component] = definition(component, activity, []);
   }
   components.work = definition('work', 'documentation', ['documentation']);

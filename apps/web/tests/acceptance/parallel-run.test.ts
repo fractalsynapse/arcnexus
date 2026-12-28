@@ -383,3 +383,26 @@ async function fileRoutes(page: Page) {
     }),
   );
 }
+
+test('Run metrics show dependencies and verified service identity for the selected execution', async (t) => {
+  const { application, page } = await browserPage(t);
+  await installRuns(page);
+  const node = {
+    id: 'transform',
+    owner: 'parser',
+    phase: 'dispatched',
+    dependsOn: ['load'],
+    original: true,
+    services: { images: { api: 'pinned' }, ready: true, durationMs: 512 },
+  };
+  await page.route('**/run-executions/left/metrics', (route) =>
+    route.fulfill({ json: { taskGraph: { version: 3, nodes: [node] } } }),
+  );
+  await page.goto(new URL('/run/?project=' + project.id + '&execution=left', application.url).href);
+  await page.getByRole('log').getByText('Journal for left', { exact: true }).waitFor();
+  const view = page.locator('details').filter({ hasText: 'Milestone graph' });
+  await view.locator('summary').click();
+  await view.getByRole('region', { name: 'transform' }).waitFor();
+  assert.match(await view.innerText(), /load/);
+  assert.match(await view.innerText(), /api · pinned/);
+});

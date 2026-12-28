@@ -38,7 +38,7 @@ The project definition may select repository-relative documentation directories
 for default Planner discovery. These paths guide source selection within the
 captured revision. An omitted or empty list permits repository-wide discovery.
 Reload that integrated model after every
-applied human-approved architecture update at a recorded activity boundary, once
+architecture update authorized under the project policy at a recorded activity boundary, once
 required implementation and handlers are validated. Revalidate retained work before
 the next activation in the same run, preserving original acceptance and historical
 evidence. An in-flight activation keeps its recorded model identity. Commit and
@@ -51,6 +51,42 @@ declares priority, requirements and observable measures. A round evaluates the
 pinned inventory serially; an observation can establish that a measure already
 holds on current staging. Keep one configuration version. Main integration, tags and release remain human-controlled.
 
+## Local exploration and remote staging
+
+For this project these rules govern the human decision in every architecture
+and delivery interface, including ARC-28, ARC-29, DI-21, WFL-6, WFL-14 and EX-33.
+They supersede per-batch human approval within the scope below. Keep all other
+validation, sequencing, independent review and evidence requirements.
+
+Local work under an authorized objective may explore contract, guidance,
+registry and implementation changes without asking for permission at each
+step. A named bootstrap editor may prepare and test changes on a local issue
+branch. Within ArcNexus the trusted Host alone applies protected batches.
+It must verify isolation from trusted configuration and actual destinations
+before admission and application. Only disposable local stores, workspaces
+and local test remotes with no shared publication authority qualify for
+automatic adoption. A branch name, agent input or candidate setting cannot
+establish isolation. Unknown or changed scope blocks automatic application.
+
+Keep each exact proposal, owner evidence, preimages, derived registry history,
+validation result and reversible checkpoint. Record local application distinctly
+from human consent. Preserve the original owner boundaries, required checks,
+acceptance, runtime trust and available privileges. Revalidate at activity
+boundaries. A conflicting or stale change returns for repair. Local decisions
+cannot unlock a shared write, survive a change of scope as authority or
+retroactively clear a pending gate. Explicit decisions on new objectives,
+quantitative limits, privileged access and production remain separate.
+
+Automatically integrate a ready PR into shared or isolated staging only
+after unanimous assessment by the captured independent council, passing
+required checks, applicable CI, external reviews and repository rules.
+Retain the exact decision, council roster, candidate, source and parent.
+Recheck isolation on isolated runs. Reconcile uncertain effects before
+repeating publication. Do not request additional personal PR review or
+record a human approval for this automatic decision. Keep unrelated
+protected changes, main and release authority separate. Direct pushes
+cannot bypass the PR.
+
 ## Acceptance scenarios
 
 | ID | Observation |
@@ -58,7 +94,7 @@ holds on current staging. Keep one configuration version. Main integration, tags
 | PRJ-1 | Resolve from a nested directory returns the project and the deepest applicable component; an unrelated directory returns an input error naming what was missing. |
 | PRJ-2 | Two equally applicable components for one path is an input error, not a tie-break. |
 | PRJ-3 | A tracked maintained path with zero owners or two owners fails validation, naming the path. |
-| PRJ-4 | Unapproved architecture, guidance or plugin edits cannot change authority. An exact human-approved update, validated implementation and recorded host adoption can update the next activity in the same run. Historical observations retain their original model identity and original acceptance is preserved. |
+| PRJ-4 | Unapproved architecture, guidance or plugin edits cannot change authority. An exact update authorized under the project policy, validated implementation and recorded host adoption can update the next activity in the same run. Historical observations retain their original model identity and original acceptance is preserved. |
 | PRJ-5 | A dirty working tree or a HEAD that differs from the captured base is refused before any store row is written. |
 | PRJ-6 | A second staging publication grant is a finding naming its owner and source. |
 | PRJ-7 | A missing executable binding fails with the binding name; setting `PATH` does not satisfy it. |
@@ -72,3 +108,5 @@ holds on current staging. Keep one configuration version. Main integration, tags
 | PRJ-15 | The CLI app owns `apps/cli`, the Commands plugin owns `packages/commands`, and the project owner owns neither path. Both the app and plugin expose their own complete component specifications. |
 | PRJ-16 | A repository awaiting catalog or write setup reports the missing prerequisite. Once set up, its verified repository identity enters the same Plan flow as an existing project. Documentation directories are captured with project settings and grant no authority. |
 | PRJ-17 | Independent hosted tasks for one repository can use separate lanes and immutable admitted bases. Project-exclusive work refuses a conflicting admission. Per-task authority, staging verification and production authority remain in force. |
+| PRJ-18 | Two valid local steward batches proceed without human prompts. A forged local destination, stale preimage, owner mismatch or attempt to weaken required verification blocks application. Local decisions confer no shared authority. |
+| PRJ-19 | An exact council-approved staging candidate with all required gates passes through guarded integration without a personal review prompt. Missing, failed, interrupted or stale evidence cannot authorize publication. |

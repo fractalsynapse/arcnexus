@@ -12,7 +12,18 @@ import { commandPrefix, validateScriptGrants } from '../../shell/src/index.js';
 
 export const capabilityCatalog = z.strictObject({
   environments: z.record(z.string(), environment),
+  buildOutput: z
+    .strictObject({
+      command: z.string().trim().nonempty(),
+      directory: z
+        .string()
+        .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
+        .refine((name) => name !== 'node_modules'),
+      consumers: z.array(z.string().trim().nonempty()).nonempty(),
+    })
+    .optional(),
   defaults: names.optional(),
+  ownerProbes: z.record(z.string(), z.string()).optional(),
   hints: z
     .array(
       z.strictObject({
@@ -76,6 +87,8 @@ export function validateGroups({
       if (!resources.includes(relation)) throw new Error('Unknown hint relation: ' + relation);
   }
   if (defaults) expand({ include: defaults }, groups);
+  for (const runtime of Object.values(environments))
+    serviceGrants(runtime, Object.keys(runtime.diagnostics ?? {}));
   const all = expand({ include: Object.keys(groups) }, groups);
   for (const command of all)
     if (!available.has(command)) throw new Error('Unknown group command: ' + command);
@@ -130,29 +143,39 @@ function checkResolver(grants: string[], owner: string, runtime: Runtime, rules:
   const prefixes = grants.map(commandPrefix);
   const seen = new Set<string>();
   const targets = new Map<string, string>();
-  const postgresqlChecks: string[] = [];
-  const inventoryChecks: string[] = [];
+  const bindings = checkBindings(runtime, targets);
   function resolve(entry: z.infer<typeof checks>[number]) {
     const template = checkTemplate(entry);
     const exact = exactCommand(template, owner, prefixes, seen);
     if (rules && Object.hasOwn(rules, template))
       scopes.set(exact, { owner, applicability: rules[template]! });
     if (typeof entry === 'string') return exact;
+    bindings.bind(entry, exact);
+    return exact;
+  }
+  return { resolve, scopes, targets, ...bindings.checks };
+}
+
+function checkBindings(runtime: Runtime, targets: Map<string, string>) {
+  const postgresqlChecks: string[] = [];
+  const supervisedChecks: string[] = [];
+  const inventoryChecks: string[] = [];
+  function bind(entry: Exclude<z.infer<typeof checks>[number], string>, exact: string) {
     if (runtime.scripts.includes(exact.split(' ')[0]!))
       throw new Error('Script checks require the local script environment: ' + exact);
-    if ('fixture' in entry) {
+    if ('supervised' in entry) supervisedChecks.push(exact);
+    if ('fixture' in entry && entry.fixture) {
       if (!runtime.fixtures?.includes(entry.fixture))
         throw new Error('Unavailable verification fixture: ' + entry.fixture);
       postgresqlChecks.push(exact);
     } else if ('git' in entry) inventoryChecks.push(exact);
-    else {
+    else if ('service' in entry) {
       if (!runtime.services?.includes(entry.service))
         throw new Error('Unavailable check service: ' + entry.service);
       targets.set(exact, entry.service);
     }
-    return exact;
   }
-  return { resolve, scopes, targets, inventoryChecks, postgresqlChecks };
+  return { bind, checks: { postgresqlChecks, supervisedChecks, inventoryChecks } };
 }
 
 function resolveChecks(
@@ -162,21 +185,26 @@ function resolveChecks(
   runtime: Runtime,
   rules: Rules,
 ) {
-  const { resolve, scopes, targets, inventoryChecks, postgresqlChecks } = checkResolver(
-    grants,
-    owner,
-    runtime,
-    rules,
-  );
+  const { resolve, scopes, targets, inventoryChecks, postgresqlChecks, supervisedChecks } =
+    checkResolver(grants, owner, runtime, rules);
   const verification = activity.verification.map(resolve);
   const optionalChecks = activity.shell.optionalChecks?.map(resolve);
+  const parallel = parallelChecks(activity.verification, verification, targets);
+  if (
+    activity.shell.optionalChecks?.some(
+      (entry) => typeof entry !== 'string' && 'parallelWith' in entry,
+    )
+  )
+    throw new Error('parallelWith requires mandatory verification');
   return {
     verification,
     ...restartBinding(grants, runtime.services ?? [], activity.shell.restartService),
     ...(optionalChecks && { optionalChecks }),
     ...(scopes.size ? { checkScopes: Object.fromEntries(scopes) } : {}),
+    ...(supervisedChecks.length ? { supervisedChecks } : {}),
     ...(postgresqlChecks.length ? { postgresqlChecks } : {}),
     ...(inventoryChecks.length ? { inventoryChecks } : {}),
+    ...(parallel.size ? { parallelWith: Object.fromEntries(parallel) } : {}),
     ...(targets.size ? { checkServices: Object.fromEntries(targets) } : {}),
   };
 }
@@ -187,6 +215,32 @@ export function resolveCapabilities(input: unknown, mapping: unknown, owner: str
   return resolveParsed(capabilityCatalog.parse(input), activityCapabilities.parse(mapping), owner);
 }
 
+function serviceGrants(runtime: z.infer<typeof environment>, grant: Activity['service']) {
+  const control = Array.isArray(grant);
+  const names = control ? grant : grant?.observe;
+  if (!names?.length) return {};
+  if (new Set(names).size !== names.length) throw Error('Duplicate service grant');
+  const services = Object.fromEntries(
+    names.map((name) => {
+      if (!runtime.services?.includes(name)) throw Error('Unknown service: ' + name);
+      return [
+        name,
+        !control
+          ? null
+          : Object.hasOwn(runtime.diagnostics ?? {}, name)
+            ? runtime.diagnostics![name]!
+            : [],
+      ];
+    }),
+  );
+  return { services };
+}
+
+function resolvedCommands(commands: string[], scripts: string[]) {
+  const resolved = [...commands, ...scripts];
+  if (new Set(resolved).size !== resolved.length) throw new Error('Duplicate resolved command');
+  return resolved;
+}
 export function resolveParsed(
   catalog: z.output<typeof capabilityCatalog>,
   activity: Activity,
@@ -194,7 +248,7 @@ export function resolveParsed(
   inherit = true,
 ) {
   const { environments, applicability } = catalog;
-  const name = activity.environment;
+  const { environment: name, data } = activity;
   if (!Object.hasOwn(environments, name)) throw new Error('Unknown environment: ' + name);
   const runtime = environments[name]!;
   const commands: string[] = [],
@@ -207,14 +261,36 @@ export function resolveParsed(
     else commands.push(contextualWords(grant, owner).join(' '));
   }
   validateScriptGrants(scripts, commands);
-  const resolved = [...commands, ...scripts];
-  if (new Set(resolved).size !== resolved.length) throw new Error('Duplicate resolved command');
+  const resolved = resolvedCommands(commands, scripts);
   const checklist = resolveChecks(activity, resolved, owner, runtime, applicability);
+  const diagnostics = inherit ? diagnosticCommands(catalog, commands, owner, checklist) : undefined;
   return freeze({
+    ...serviceGrants(runtime, activity.service),
     bash: runtime.bash,
-    shell: { environment: name, commands, scripts, ...checklist },
-    resources: activity.data.resources,
+    shell: { environment: name, commands, scripts, ...checklist, ...diagnostics },
+    resources: data.resources,
   });
+}
+
+/** An exact diagnostic needs its own granted prefix and cannot stand in for a required check. */
+function diagnosticCommands(
+  catalog: z.output<typeof capabilityCatalog>,
+  commands: string[],
+  owner: string,
+  checklist: ReturnType<typeof resolveChecks>,
+) {
+  const seen = new Set<string>();
+  for (const [prefix, command] of Object.entries(catalog.ownerProbes ?? {})) {
+    if (!commands.includes(prefix)) continue;
+    if (
+      [...checklist.verification, ...(checklist.optionalChecks ?? [])].some(
+        (id) => id === prefix || id.startsWith(prefix + ' '),
+      )
+    )
+      throw Error('A diagnostic cannot be a verification command');
+    exactCommand(command, owner, [commandPrefix(prefix)], seen);
+  }
+  if (seen.size) return { diagnostics: [...seen], diagnosticOwner: owner };
 }
 
 function activityCommands(
@@ -232,4 +308,28 @@ function activityCommands(
     (command) => data || command !== 'arc-sql',
   );
   return [...new Set([...basic, ...explicit])];
+}
+
+/** Resolve overlap against the previous template and retain only its bound identity. */
+function parallelChecks(
+  entries: z.infer<typeof checks>,
+  commands: string[],
+  services: Map<string, string>,
+) {
+  const pairs = new Map<string, string>();
+  for (const [index, entry] of entries.entries()) {
+    if (typeof entry === 'string' || !('parallelWith' in entry) || entry.parallelWith === undefined)
+      continue;
+    const previous = entries[index - 1];
+    const command = commands[index - 1];
+    if (
+      !previous ||
+      !command ||
+      checkTemplate(previous) !== entry.parallelWith ||
+      services.has(command)
+    )
+      throw new Error('parallelWith requires the preceding local command: ' + entry.parallelWith);
+    pairs.set(commands[index]!, command);
+  }
+  return pairs;
 }

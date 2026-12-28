@@ -38,11 +38,11 @@ const app = [
   'async function database() {',
   'const client = new Client({connectionString:"postgresql://stack:stack@db/stack"});',
   'await client.connect();',
-  'try { return (await client.query("select 1 AS value")).rows[0].value; }',
+  'try { return (await client.query("select 1 AS value, system_identifier::text AS instance FROM pg_control_system()" )).rows[0]; }',
   'finally { await client.end(); } }',
   'createServer(async (_request, reply) => {',
-  'try { reply.end(JSON.stringify({ db: await database(), cache: await cache(),',
-  'candidate: readFileSync("/candidate/message.txt","utf8") })); }',
+  'try { const record=await database();reply.end(JSON.stringify({ db: record.value, cache: await cache(),',
+  'candidate: readFileSync("/candidate/message.txt","utf8"), instance:record.instance })); }',
   'catch (error) {reply.statusCode=500; reply.end(JSON.stringify({error:String(error)}));}',
   '}).listen(8080,"0.0.0.0");',
 ].join('\n');
@@ -56,6 +56,7 @@ export const fixtureImages = {
 /** Describe the complete test app and its two real service dependencies. */
 function fixtureManifest() {
   return {
+    'x-verification-database': 'db',
     services: {
       db: {
         image: 'db',
@@ -111,13 +112,19 @@ export class ComposeScenario {
   readonly task: HostTask;
 
   /** Open a fresh journal and reserve a socket and network namespace for this fixture. */
-  constructor(t: TestContext, approvedBuilder?: string, npmRegistries?: string[]) {
+  constructor(
+    t: TestContext,
+    approvedBuilder?: string,
+    npmRegistries?: string[],
+    loopback?: TestStackConfig['loopback'],
+  ) {
     for (const directory of [this.storage, this.control]) mkdirSync(directory);
     const images = fixtureImages as TestStackConfig['images'];
     this.broker = new TestStackBroker(
       new TestStackRuntime(this.storage, this.project, {
         compose: 'compose.yaml',
         images,
+        loopback,
         builder: approvedBuilder,
         npmRegistries,
       }),
@@ -166,10 +173,10 @@ export class ComposeScenario {
   }
 
   /** Retrieve the public check result and its retained transcript. */
-  async check(id: string) {
+  async check(id: string, signal = this.signal) {
     const observed = id.startsWith('arc-stack ')
       ? await this.lifecycle(id)
-      : await this.task.check(id, this.signal, { owner, activity });
+      : await this.task.check(id, signal, { owner, activity });
     const output = readFileSync(observed.log, 'utf8');
     return { ...observed, output };
   }

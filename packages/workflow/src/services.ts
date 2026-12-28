@@ -5,7 +5,7 @@ import type { RoundCount } from './round-count.js';
 import type { StandingGoal } from '../../planner/src/inventory.js';
 import type { ArchitectureDecision, Capture } from '../../architecture/src/index.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
-import type { JournalEvent, RunMeasurements } from '../../coordination/src/index.js';
+import type { Journal, JournalEvent, RunMeasurements } from '../../coordination/src/index.js';
 import type {
   DirectionResult,
   Feedback,
@@ -32,6 +32,7 @@ export interface TaskInput {
   goalRecord?: string;
   contributor?: { pr: string; head: string; principal: string };
   planning?: 'exploration' | 'objective' | 'recommendation';
+  focusedRecommendation?: boolean;
   documentationDirectories?: string[];
   guideDraft?: import('../../planner/src/guide-draft.js').GuideDraft;
   architecture?: boolean;
@@ -39,6 +40,7 @@ export interface TaskInput {
   continuation?: import('../../coordination/src/architecture-continuation.js').ArchitectureContinuation;
   stagingRecovery?: import('../../coordination/src/index.js').StagingRecovery;
   guide?: string;
+  reviewTree?: string;
   inbox?: { owner: string; question: string };
 }
 
@@ -74,6 +76,7 @@ export interface EscalationQuestion {
 }
 
 export interface TaskObserver {
+  readonly submittedAt?: number;
   progress(observation: Observation): void;
   completeRound?(outcome: RoundOutcome): Promise<void>;
   event?(event: JournalEvent): void;
@@ -111,23 +114,38 @@ export interface CompletedRefinementRound {
   evidence: readonly string[];
 }
 
+export interface VerificationReview {
+  requester?: string;
+  stage: Milestone;
+  expected: unknown;
+  index: number;
+}
+
 export type TaskEvent =
   | Observation
   | { retainedVerification: string }
   | { taskPriority: NonNullable<TaskInput['priority']> }
   | { invocation: { startedAt: string } }
+  | { milestoneTiming: import('./milestone-timing.js').MilestoneTiming }
   | { refinement: RefinementProgress }
   | { completedRound: CompletedRefinementRound }
   | {
       plan: Plan;
+      graph?: import('./milestone-graph.js').GraphRevision;
       supplier?: SupplierLink;
       stagingRepair?: string;
       candidateCheckRepair?: string;
       stagingCorrection?: StagingCorrection;
     }
   | {
-      position: { completed: number; activities: Readonly<Record<string, number>> };
+      position: {
+        completed: number;
+        accepted?: readonly string[];
+        activities: Readonly<Record<string, number>>;
+      };
+      milestoneClosed?: MilestoneClosure;
       repair?: ActivityRepair;
+      verificationReview?: VerificationReview;
     }
   | { candidate: Candidate; verdict: Verdict }
   | { candidate: Candidate; candidateCheckFailure: CandidateCheckFailure }
@@ -139,12 +157,33 @@ export type TaskEvent =
       clarification: TaskQuestion & { answer?: string; evidence?: string };
     }
   | { activation: ActivityCheckpoint }
+  | { capabilityResolution: { activation: ActivityCheckpoint; ordinal: number } }
   | { reviewedHold: HoldContext }
   | { reflectionOutcome: Extract<TaskOutcome, { kind: 'merged' | 'planned' | 'satisfied' }> }
+  | {
+      taskInterruption: Interrupted & {
+        route: 'infrastructure' | 'prerequisite' | 'admission' | 'interrupted' | 'provider-refusal';
+        provider?: { turn: string; activation: string };
+        assignment?: string;
+      };
+    }
   | { reflectionRecorded: true }
   | { assessment: Extract<TaskOutcome, { kind: 'satisfied' | 'planned' }> };
 
 export interface TaskSession {
+  isolatedTrial?(signal: AbortSignal): Promise<
+    | {
+        node: string;
+        startedAt: number;
+        evidence: string;
+        priorDeadline?: number;
+        probe?: import('./milestone-timing.js').ProbeResolution;
+      }
+    | undefined
+  >;
+  resolveCapability?(activation: ActivityCheckpoint, signal: AbortSignal): Promise<boolean>;
+  agentLimits?(signal: AbortSignal): AsyncIterable<number>;
+  measure?: Journal['measure'];
   readonly signal?: AbortSignal;
   readonly capture: Capture;
   readonly goal: string;
@@ -286,6 +325,19 @@ export interface RoundOutcome {
   goals: readonly { id: string; outcome: TaskOutcome }[];
 }
 
+export interface Contribution {
+  release?(signal: AbortSignal): Promise<void>;
+  readonly deliveryConflict?: string;
+  run<T>(work: () => Promise<T>): Promise<T>;
+  integrate(
+    signal: AbortSignal,
+  ): Promise<{ kind: 'integrated'; head: string } | { kind: 'conflict'; diagnostic: string }>;
+}
+export interface MilestoneClosure {
+  id: string;
+  owner: string;
+  checkpoint?: string;
+}
 export interface WorkflowServices {
   reflect?(
     session: TaskSession,
@@ -382,6 +434,11 @@ export interface WorkflowServices {
     ): Promise<unknown>;
   };
   agent: {
+    verificationPrerequisite?(
+      session: TaskSession,
+      consumer: Milestone,
+      pending: readonly Milestone[],
+    ): VerificationReview | undefined;
     approveProtectedChanges?(
       session: TaskSession,
       milestone: Milestone,
@@ -403,6 +460,7 @@ export interface WorkflowServices {
     ): Promise<VerificationResult>;
   };
   delivery: {
+    contribution?(session: TaskSession, milestone: Milestone, signal: AbortSignal): Contribution;
     resume?(
       session: TaskSession,
       signal: AbortSignal,
@@ -429,4 +487,9 @@ export function assignmentStart(milestone: Milestone, activity: string): Observa
     },
     message: `${milestone.owner}/${activity} (${milestone.id})`,
   };
+}
+
+/** Run the same work when an adapter has no timing journal. */
+export function unmeasured<T>(_phase: string, work: () => Promise<T>) {
+  return work();
 }

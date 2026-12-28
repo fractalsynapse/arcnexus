@@ -1,5 +1,8 @@
+export { graphRevision, validateGraphHistory } from './milestone-graph.js';
+import { MilestoneTimers } from './milestone-timing.js';
+import { readyMilestones } from './milestone-graph.js';
 export { requiredCheckContinuation } from './required-check.js';
-import { withTaskConversations } from '../../execution/src/index.js';
+import { ProviderRefusal, withTaskConversations } from '../../execution/src/index.js';
 import { roundCount, type RoundCount } from './round-count.js';
 import type { Context } from 'cordis';
 import { interruptedRun, stopped } from './services.js';
@@ -56,6 +59,8 @@ declare module 'cordis' {
 
 /** Advance one admitted workflow and record observations through the task services. */
 export class Workflow {
+  readonly readyMilestones = readyMilestones;
+
   /** Use the execution, direction, agent, verification and delivery services supplied by the app. */
   constructor(private readonly services?: WorkflowServices) {}
 
@@ -66,7 +71,27 @@ export class Workflow {
       input,
       reporting,
       signal,
-      (session, writer) => new TaskRun(this.services!, session, reporting, writer, input).execute(),
+      async (session, writer) => {
+        const policy =
+          input.planning || input.architecture
+            ? undefined
+            : session.capture.project.milestoneTiming;
+        const submitted = parent ? Date.now() : reporting.submittedAt;
+        const trial = policy ? await session.isolatedTrial?.(writer) : undefined;
+        const timing = policy
+          ? new MilestoneTimers(session, policy, submitted, writer, trial)
+          : undefined;
+        const work = () =>
+          new TaskRun(
+            this.services!,
+            session,
+            reporting,
+            timing?.signal ?? writer,
+            input,
+            timing,
+          ).execute();
+        return timing ? timing.guard(work) : work();
+      },
       parent,
     );
   }
@@ -148,6 +173,7 @@ export class Workflow {
       return stopped('invalid', 'Task execution services are unavailable in this build');
     let session: TaskSession | undefined;
     let outcome: TaskOutcome;
+    let refusal: ProviderRefusal | undefined;
     let active = signal;
     try {
       const admitted = await this.services.execution.admit(input, signal, parent);
@@ -159,9 +185,10 @@ export class Workflow {
       observer.admittedSession(session);
       outcome = retainedReflectionOutcome(session) ?? (await execute(session, active));
     } catch (error) {
+      if (error instanceof ProviderRefusal) refusal = error;
       outcome = interruptedRun(error, active, session?.evidence);
     }
-    return this.complete(session, outcome, active);
+    return this.complete(session, outcome, active, refusal);
   }
 
   /** Release one admitted session only after its cleanup and terminal observation are recorded. */
@@ -169,6 +196,7 @@ export class Workflow {
     session: TaskSession | undefined,
     outcome: TaskOutcome,
     signal: AbortSignal,
+    refusal?: ProviderRefusal,
   ) {
     try {
       if (session?.signal?.aborted)
@@ -176,7 +204,9 @@ export class Workflow {
       if (signal.aborted && signal.reason instanceof HostedWorkerInterrupted)
         return interruptedRun(signal.reason, signal, session?.evidence);
       outcome = this.finalize(session, outcome);
-      if (session && this.services?.reflect) {
+      if (session && 'reason' in outcome) recordInterruption(session, outcome, refusal);
+      const concluded = !('reason' in outcome) || outcome.kind === 'invalid';
+      if (session && this.services?.reflect && concluded && !signal.aborted && !expired(session)) {
         if (outcome.kind === 'merged' || outcome.kind === 'planned' || outcome.kind === 'satisfied')
           session.record({ reflectionOutcome: outcome });
         await this.services.reflect(session, outcome.kind, signal);
@@ -258,6 +288,44 @@ export class Workflow {
       return stopped('failed', `Task workspace cleanup failed: ${message}`, outcome.evidence);
     }
   }
+}
+
+function expired(session: TaskSession) {
+  const boundary = session
+    .history?.()
+    .findLast(
+      (e) => 'milestoneTiming' in e && ['expired', 'trial'].includes(e.milestoneTiming.phase),
+    );
+  return boundary && 'milestoneTiming' in boundary && boundary.milestoneTiming.phase === 'expired';
+}
+
+/** Publish the original stopping cause before terminal reflection can be interrupted. */
+function recordInterruption(
+  session: TaskSession,
+  outcome: Extract<TaskOutcome, { reason: string }>,
+  refusal?: ProviderRefusal,
+) {
+  const history = session.history?.() ?? [];
+  const plan = history.findLast((event) => 'plan' in event)?.plan;
+  const cursor = history.findLast((event) => 'position' in event)?.position.completed ?? 0;
+  const route = {
+    failed: 'infrastructure',
+    blocked: 'prerequisite',
+    cancelled: 'interrupted',
+    invalid: 'admission',
+  } as const;
+  session.record({
+    taskInterruption: {
+      ...outcome,
+      ...(refusal && outcome.kind === 'failed' && outcome.reason === refusal.message
+        ? {
+            route: 'provider-refusal' as const,
+            provider: { turn: refusal.turn, activation: refusal.activation },
+          }
+        : { route: route[outcome.kind] }),
+      assignment: plan?.milestones[cursor]?.id,
+    },
+  });
 }
 
 /** Recover a concluded task if its worker departed before Reflection was recorded. */

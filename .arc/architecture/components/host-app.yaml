@@ -11,7 +11,33 @@ constraints:
   - failure: External request data can choose the application's native capability bindings.
 owns:
   - apps/host
+dependencies:
+  provides: [trusted-host]
+  requires:
+    - capability: checked-execution
+    - capability: task-lifecycle
+    - capability: receipt-settlement
+    - capability: worker-claims
+  build: [execution, workflow]
+  validation: [launcher-app]
 activityFlow:
+  include: [documentation, refactoring, correction, infrastructure]
+  verification:
+    after: review
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - command: npm test -- {owner} --exclude-tag supervised
+        service: tests
+      - command: npm test -- {owner} --tag supervised --require-complete true
+        supervised: true
+        fixture: postgresql
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -19,7 +45,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -53,9 +79,10 @@ activities:
     instructions: |-
       Show how supported entry points select the same composition, where validation occurs
       and what recovery retains.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -68,24 +95,15 @@ activities:
     instructions: |-
       Exercise real service wiring and mismatch refusal before dispatch. Check restart with
       a retained task and a stale or lost assignment.
+    service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, quality, stack, escalation]
+      include: [source, changes, editing, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - command: npm test -- {owner}
-          service: tests
-      restartService: tests
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
@@ -94,22 +112,14 @@ activities:
     instructions: |-
       Build the composition once from trusted configuration. Preserve assignment fences,
       request identity and cancellation when handing work to the runtime.
+    service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, quality, stack, escalation]
-      restartService: tests
+      include: [source, changes, editing, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - command: npm test -- {owner}
-        service: tests
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
@@ -118,9 +128,10 @@ activities:
     instructions: |-
       Trace a request through the production composition. Check that an untrusted field
       cannot replace a binding and an old worker cannot acknowledge current work.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

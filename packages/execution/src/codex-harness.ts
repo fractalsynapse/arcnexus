@@ -14,6 +14,12 @@ export interface CodexActivation {
   log: string;
   signal: AbortSignal;
   tools: CodexTools;
+  continuity?: {
+    key: string;
+    expected?: string;
+    previous?: import('./app-server-events.js').NativeTotals;
+    bind(threadId: string): void;
+  };
 }
 
 export interface CodexConversation {
@@ -22,6 +28,7 @@ export interface CodexConversation {
 }
 
 export interface CodexHarness {
+  agentLimits?(signal: AbortSignal): AsyncIterable<number>;
   conversation?(relay?: boolean): CodexConversation;
   readonly mcpSocketDirectory?: string;
   activate(activation: CodexActivation): Promise<unknown>;

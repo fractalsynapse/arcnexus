@@ -151,3 +151,28 @@ export function assertRepository(worktree: string, root: string) {
   )
     throw new Error('Workspace differs from assigned repository');
 }
+
+/** Measure the committed pair, ignoring intermediate rewrites and external diff drivers. */
+export function committedDiff(root: string, parent: string, head: string) {
+  return git(
+    root,
+    'diff',
+    '--numstat',
+    '-z',
+    '--no-renames',
+    '--no-ext-diff',
+    '--no-textconv',
+    parent,
+    head,
+    '--',
+  )
+    .split('\0')
+    .filter(Boolean)
+    .map((row) => {
+      const [added, deleted, ...parts] = row.split('\t');
+      const path = parts.join('\t');
+      return added === '-' || deleted === '-'
+        ? { path }
+        : { path, added: Number(added), deleted: Number(deleted) };
+    });
+}

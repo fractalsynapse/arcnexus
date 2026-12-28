@@ -1,3 +1,4 @@
+import { stackProgress } from '../../../../packages/execution/src/test-stack-protocol.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -49,7 +50,11 @@ test(
     assert.equal(failed.status, null, failed.output);
     assert.equal(failed.providerFailure, 'test-stack');
     assert.match(failed.diagnostic ?? '', /exited|not running|failed/i);
-    const rerun = await fixture.command('exec tail -f /dev/null');
+    const rerun = await fixture.command(
+      'exec tail -f /dev/null',
+      "console.error('observed diagnostic');process.exit(23)",
+    );
+    assert.match(rerun.output, /observed diagnostic/);
     assert.equal(rerun.status, 23, rerun.output);
     assert.equal(rerun.providerFailure, undefined);
     assert.equal(await fixture.network(), network);
@@ -99,7 +104,7 @@ function predecessorBuild(root: string): TestStackPredecessor {
   writeFileSync(join(root, lockfile), lock);
   const revision = commitLock(root, lockfile);
   const entry = 'built.cjs';
-  writeFileSync(join(root, entry), 'console.log("built predecessor");\n');
+  writeFileSync(join(root, entry), 'console.log("built predecessor");\n', { mode: 0o600 });
   const archive = join(root, 'predecessor.tar');
   execFileSync('/usr/bin/tar', ['-cf', archive, '-C', root, lockfile, entry]);
   return {
@@ -215,6 +220,7 @@ class ReservationFixture {
         cwd: '',
       },
       this.signal,
+      (frame) => stackProgress.parse(frame),
     );
   }
 

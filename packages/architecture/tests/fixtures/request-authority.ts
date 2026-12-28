@@ -5,13 +5,22 @@ const commands = [
   'cat',
   'ls',
   'rg',
+  'echo',
+  'test',
+  'grep',
+  'tr',
+  'diff',
+  'stat',
+  'xargs',
   'git log',
   'arc-edit',
+  'arc-expect',
   'arc-question',
   'arc-supplier',
   'arc-research request',
   'arc-escalate',
   'npm test',
+  'npm run probe',
   'node',
 ];
 export const requestActivity = {
@@ -28,7 +37,7 @@ const project = {
   contractRegistry: 'contracts.yaml',
   planTemplate: 'plan.md',
   director: { component: 'other', activity: 'direct' },
-  verifier: { component: 'plain', activity: 'review' },
+  council: [{ component: 'plain', activity: 'review' }],
   capabilities: {
     environments: { host: { bash: '5.2.15(1)-release', commands, scripts: [] } },
     groups: {},
@@ -40,14 +49,16 @@ const unassigned = { sequence: [], requested: [] };
 
 /** Exercise the actual authority decoder with arbitrary user-authored activity content. */
 interface Options {
+  bash?: string;
   hints?: object[];
+  ownerProbes?: Record<string, string>;
   resources?: string[];
   applicability?: Record<string, string>;
   live?: boolean;
   plain?: typeof requestActivity;
   checks?: object;
   director?: typeof project.director;
-  verifier?: typeof project.verifier;
+  council?: import('../../src/index.js').Capture['project']['council'];
   extra?: Record<string, object>;
 }
 export function requestAuthority(acting: object, other: object = {}, options: Options = {}) {
@@ -57,22 +68,25 @@ export function requestAuthority(acting: object, other: object = {}, options: Op
 /** Materialize the same project for consumers reading a Git repository. */
 export function requestDefinitions(acting: object, other: object = {}, options: Options = {}) {
   const { live, plain = requestActivity, checks, director, extra } = options;
+  const host = project.capabilities.environments.host;
   return {
     'contracts.yaml': { contracts: [] },
     [root + 'project.yaml']: {
       ...project,
       capabilities: {
         ...project.capabilities,
+        environments: { host: { ...host, bash: options.bash ?? host.bash } },
         hints: options.hints,
+        ownerProbes: options.ownerProbes,
         resources: options.resources ?? project.capabilities.resources,
         applicability: options.applicability,
       },
       checks: checks ?? project.checks,
       director: director ?? project.director,
-      verifier: options.verifier ?? project.verifier,
+      council: options.council ?? project.council,
     },
     ...extra,
-    ...components(acting, other, plain, !!options.verifier),
+    ...components(acting, other, plain, !!options.council),
     [root + 'roles/designer.yaml']: { id: 'designer', purpose: 'Design' },
     [root + 'execution-profiles/standard.yaml']: {
       id: 'standard',

@@ -71,6 +71,7 @@ class PublicationScenario implements WorkflowServices {
   /** Bind a generic owner without granting another component's write scope. */
   private capture(): Capture {
     return {
+      project: {},
       source: { root: '.', revision: 'base' },
       components: {
         work: {

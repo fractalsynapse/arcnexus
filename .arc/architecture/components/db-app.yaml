@@ -2,7 +2,7 @@ id: db-app
 kind: app
 purpose: |
   DB provides operator setup, readiness, predecessor preparation and recovery for supported
-  stores. It applies Database-owned PostgreSQL migrations through the public service.
+  stores. It applies domain-owned PostgreSQL migrations through the public service.
   Rehearsal leaves source records untouched. Cutover requires verified identities, retained
   bytes and the applicable drain conditions.
 objectives:
@@ -11,7 +11,28 @@ constraints:
   - failure: Database setup grants execution authority or redefines a component's domain schema.
 owns:
   - apps/db
+dependencies:
+  provides: [database-setup]
+  requires:
+    - capability: migration-engine
+  build: [database]
+  validation: [host-app, api-app, mcp-app]
+  services: [postgres]
 activityFlow:
+  include: [documentation, refactoring, correction, migration, infrastructure]
+  verification:
+    after: review
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - command: npm test -- {owner}
+        service: tests
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -19,7 +40,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -53,9 +74,10 @@ activities:
     instructions: |-
       Specify exact setup inputs, readiness, rehearsal, refusal and recovery signals.
       Distinguish an application operation from migration authorship.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -69,24 +91,15 @@ activities:
       Run the operator entry on disposable stores. Verify fresh and repeat apply,
       interrupted transfer, retained records and source immutability. Exercise verified
       predecessor input where required.
+    service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, quality, stack, escalation]
+      include: [source, changes, editing, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - command: npm test -- {owner}
-          service: tests
-      restartService: postgres
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
@@ -96,22 +109,14 @@ activities:
       Compose Database and owner services. Preserve identifiers, record ordering and
       original bytes. Check compatibility and report the exact unmet prerequisite before
       switching stores.
+    service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, quality, stack, escalation]
-      restartService: postgres
+      include: [source, changes, editing, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - command: npm test -- {owner}
-        service: tests
+    verification: []
     standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
@@ -119,10 +124,11 @@ activities:
     conversation: engineering
     instructions: |-
       Compare source and target records, ledger, readiness and unfinished work. Refuse
-      migration definitions outside Database or a rehearsal presented as cutover.
+      migration definitions outside their owning domain or a rehearsal presented as cutover.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

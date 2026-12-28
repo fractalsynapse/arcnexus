@@ -19,7 +19,23 @@ owns:
   - eslint.config.ts
   - tsconfig.json
   - .arc/research/foundation
+dependencies:
+  provides: [project-checks]
+  validation: [verification]
 activityFlow:
+  include: [documentation, refactoring, correction, infrastructure, amendment]
+  verification:
+    after: review
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -27,7 +43,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -61,9 +77,10 @@ activities:
     instructions: |-
       Document the supported invocation, selection semantics, generated locations and
       distinction between no applicable suite and failed verification.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
@@ -76,22 +93,15 @@ activities:
     instructions: |-
       Exercise the compiled tool with matching and nonmatching owners, tags, invalid
       metadata and failing processes. Inspect files before and after the operation.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -103,20 +113,14 @@ activities:
     instructions: |-
       Reuse the canonical inventory and path resolution. Preserve exact diagnostic, exit
       status and selection. Keep shared primitives independent of consumer policy.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -128,9 +132,10 @@ activities:
     instructions: |-
       Verify owner isolation and generated-root confinement. Check malformed input and
       required missing coverage through the built entry.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence

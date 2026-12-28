@@ -18,6 +18,7 @@ import {
 import type { RequiredCheckAssignment } from '../../../packages/coordination/src/index.js';
 import { docker } from './docker-host-image.js';
 
+type Proof = ReturnType<import('./test-stack-runtime.js').TestStackRuntime['proof']>;
 /** Provider-owned storage and an admitted image ID are never taken from the check command. */
 export class PrivatePostgres {
   readonly provider: string;
@@ -41,18 +42,19 @@ export class PrivatePostgres {
   }
 
   /** An isolated server has no host network, engine socket, project files or managed credentials. */
-  async prepare(input: RequiredCheckAssignment, signal: AbortSignal) {
+  async prepare(input: RequiredCheckAssignment, signal: AbortSignal, proof?: Proof) {
     signal.throwIfAborted();
     const { root, directory, label } = this.identity(input);
     const { uid, gid } = userInfo();
     if (!uid) throw new Error('Private PostgreSQL requires an unprivileged provider');
-    // Register the mount before creating either directory so a replacement can always find it.
+    // Standalone Docker registers the mount before creating it. Compose binds the private directory at launch.
     if (directory.includes(':')) throw new Error('Invalid PostgreSQL exchange path');
-    const id = await this.create(directory, label, uid, gid);
+    const created = proof ? undefined : await this.create(directory, label, uid, gid);
     signal.throwIfAborted();
     mkdirSync(root, { mode: 0o700 });
     mkdirSync(directory, { mode: 0o700 });
-    await docker('start', id);
+    const id = proof ? await launchProof(proof, directory, label, uid + ':' + gid) : created!;
+    if (created) await docker('start', id);
     await ready(id, signal);
     chmodSync(directory, 0o700);
     return { fixture: input.fixture, socket: join(directory, '.s.PGSQL.5432') };
@@ -147,4 +149,29 @@ async function ready(id: string, signal: AbortSignal) {
     signal.removeEventListener('abort', stop);
     stop();
   }
+}
+
+/** Compose owns the immutable project manifest. Only the provider can attach this directory. */
+async function launchProof(proof: Proof, directory: string, label: string, user: string) {
+  return (
+    await docker(
+      'compose',
+      '--project-name',
+      proof.project,
+      '--file',
+      proof.manifest,
+      'run',
+      '--no-deps',
+      '--pull',
+      'never',
+      '-d',
+      '--user',
+      user,
+      '--label',
+      label,
+      '--volume',
+      directory + ':/var/run/postgresql',
+      proof.service,
+    )
+  ).trim();
 }

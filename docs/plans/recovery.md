@@ -39,6 +39,36 @@ Start by resolving the database cutover and publisher checks that blocked the li
 - Both feature attempts have their own 30-minute wall-clock limit from starting the feature task to verified isolated staging delivery. Stop and record a failed attempt at the cutoff or at the first unrecoverable blocker. Verify the receipt and worker stopped. Preserve its candidate, journal, checks, and failure evidence. Diagnose and verify the repair in isolation before starting another attempt. Record preparation and linked Plan and Architect timing separately.
 - Use authenticated, project-scoped operator MCP. Confirm the disposable Git target, staging revision, admitted Linux provider, matched gateway, Launcher and Host, guarded publisher, and retained evidence access before launch. Leave shared staging and managed ArcNexus untouched. Skip Refine. Reserve the final live staging Plan → Architect → Run and merge for a later user-monitored run. Production promotion and publication remain maintainer decisions.
 
+## Experiment D execution tracks
+
+Keep the two scorecards separate. Both tracks use isolated staging, the same
+[feature acceptance](#feature-809--prioritized-concurrency) and the
+[accepted timing rules](../../.arc/architecture/accepted-limits.md#isolated-experiment-d-milestone-duration).
+
+**Engineering development.** Reuse the accepted Plan and Architect receipts.
+Verify the objective, goal, contract and registry against their recorded
+revisions before starting. If they no longer apply, identify the changed
+prerequisite and resolve it separately. Submit only `task run "<focused goal>"`
+with the complete acceptance. The Director creates the execution strategy.
+Do not regenerate objectives or architecture as part of each engineering retry.
+
+Start the first milestone clock at submission. Include admission, agent work,
+tool calls, verification, pauses, recovery and non-agent work. Advance only
+to an already scheduled next milestone after its predecessor completes.
+Keep final review, corrections and delivery on the final milestone clock.
+A new position for a rejected criterion cannot extend its deadline. Stop at
+the first failed window and preserve the receipt, candidate and journal.
+
+**Final qualification.** After independently verified engineering delivery,
+exercise the [focused workflow](#focused-workflow) with fresh, linked Plan,
+Architect and Run receipts. Demonstrate all three completing ahead of the
+same unfinished background receipt on the deployed isolated runtime. Verify
+its subsequent resumption. Preserve the baseline refusal, deployment checks,
+operator confirmation and all remaining #809 measures. Measure Plan and
+Architect separately and enforce the full feature delivery limit from Run
+submission through verified staging. Engineering results alone cannot qualify
+the feature or authorize #810.
+
 ## Focused workflow
 
 1. Open a feature work record through the existing collaboration workflow. Capture the operator outcome, acceptance criteria and known failure cases. Link the approved Plan objective and goals, exact Architect decision, and Run instruction to their receipt IDs and evidence.
@@ -51,7 +81,8 @@ Start by resolving the database cutover and publisher checks that blocked the li
 **Outcome.** Independent hosted Plan, Architect, Task Run and background receipts can progress on one project. A focused Plan, Architect and Run can all finish ahead of the same unfinished background receipt. The operator can see and act on exact receipts during that overlap.
 
 - **Coordination and Workflow.** Implement durable admission with authorized outage work first, then focused work, then background work. Within a priority class pick the earliest eligible receipt. A focused prerequisite inherits the feature’s priority. Capture independent inputs, workspaces and fenced writers. An unanswered approval releases capacity while retaining its exact gate. A background receipt yields at the next completed phase or goal boundary with reconciled effects, then resumes the same receipt, cursor and pinned inventory. Refresh affected pending work when staging advanced and retain completed observations and approvals that still apply.
-- **Database, Execution, Launcher and Host.** Database alone owns migrations. Verify the canonical migration against a read-only exact predecessor using its historical public interfaces until upgrade. The Host confirms the Coordination checkpoint and runs PostgreSQL preflight on the existing Compose provider. Database upgrades the same fixture, preserves its unfinished receipt and ledger, and returns to the same Coordination activity. A repaired producer checkpoint reuses the same supplier assignment and retains the old checkpoint. Verify the read and claim paths with the real API, MCP and Host database roles. Reuse the admitted provider pool and recover the exact receipt after worker loss.
+- **Schema and execution.** Coordination authors its migration and proves continuity. The Host confirms the checkpoint and supplies a read-only exact predecessor through the approved Compose provider. Use historical public interfaces until upgrade. Apply the canonical series to that fixture and preserve the unfinished receipt and ledger. Verify read and claim paths with real API, MCP and Host roles. Reuse admitted provider capacity and recover the exact receipt after worker loss. Test supplier return separately on a genuine foreign dependency, preserving the supplier identity and previous checkpoint through producer repair.
+- **Within a hosted Run.** Allow concurrent independent milestones. Keep each milestone's activities sequential, respect dependent goal order and retain standalone SQLite sequencing. Cross-receipt priority remains the feature under test.
 - **Commands, gateways and Web.** Expose priority and capacity, dependency, approval and publication waits through the existing receipt surfaces. Confirm scoped operator actions and sibling isolation through the built Web app.
 - **Publication.** Release preparation and verification may overlap. Effects against the same target ref continue through the existing guarded publisher. Verify one successful landing on a shared target head, refusal of a stale competing candidate, and fresh affected evidence and review before that candidate can land against the new head. Keep review evidence, tree, parent and provider confirmation bound to the candidate.
 - **Acceptance.** First capture the baseline refusal of a valid focused request while a background receipt owns the project. Then verify focused Plan, Architect and Run completion while the same controlled background receipt is unfinished. Exercise exact approval preservation, competing claims, worker loss, receipt isolation, inherited priority, earliest eligible ordering, trusted outage admission and the guarded publication race. Test the accepted project, coordination, direction and workflow boundaries, including the original review scope for PRJ-17, CO-2, CO-21 and DI-16. Any further locked amendment requires its own exact approval. Drain old-runtime work before switching the disposable deployment. Repeat the decisive operator checks on the deployed isolated runtime.
@@ -202,7 +233,7 @@ Track the [original review](../review.md) against the decision gates above. Keep
 | Retrieval | Use Data SDK surveys, economics, comparison, scorecards, grouped findings and original events alongside Git activity bindings, roles, changes and excerpts. The activity survey links refusals and changed files to contributing activities. Economics separates first assembled acceptance from publication and counts repairs and escalation. Inspect repeated assignments, supplier returns, checks on unchanged inputs, unavailable evidence and neglected components. Derive views from project records. Missing evidence remains unknown. |
 | Reflection and recovery | Terminal Reflection investigates the contributor’s own decisions and workarounds. Require an architectural adjustment, expected outcome, repeatable comparison and original citations. Preserve accepted proposals through corrections. Retain the round 2 and 4 replays, incorrect quote, watched directory, interruption, authority and field repair cases for affected changes. |
 | Decisions and effects | Derive findings from proposals and decisions. Revisit implementation dispositions on relevant input changes. Compare equivalent work across guide revisions. Measure reach and attributable effects separately from file counts, coverage, approval and landing. |
-| Configuration | Verify effective runtime models. Sol and Astra profiles select GPT-6.2. Database owns migrations and the DB app applies them. Preserve historical identities and test the real predecessor, ledger and unfinished receipt. |
+| Configuration | Verify effective runtime models. Sol and Astra profiles select GPT-6.2. Domains own migrations and the DB app applies them through Database. Preserve historical identities and test the real predecessor, ledger and unfinished receipt. |
 | Experiments A and B | Keep mechanical regressions, exact transformation, historical discovery and comparable evidence gates. Use fresh unguided assessments on frozen inputs. Measure successive inferences, initial and total cache, retrieved context, answer size and substantive decisions. Reject savings from weaker validation or superficial changes. |
 | Experiments C and D | Named conversation trials cover compatible reuse, switching and supplier return. The paired PostgreSQL effort did not prove delivery. Coordination and Database offer the optional `integrated` sequence for settled work, with separate self-review. Phase 7 still needs equivalent separate, shared and consolidated engineering treatments with independent acceptance. Phase 8 requires an accepted producer and supplier exercise, actual Reflection, blind diagnosis, approved adoption and an equivalent repeat showing improvement. |
 | Economics and Experiment E | Phases 9–13 remain open. Compare model profiles including correction and escalation cost per accepted outcome. Require focused strategy qualification, both original isolated deliveries within their respective budgets, human usability evidence and clean cycles. Keep the benchmark separate. Refine and production Release remain subsequent work. |

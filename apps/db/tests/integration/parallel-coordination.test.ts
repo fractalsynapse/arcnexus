@@ -77,7 +77,7 @@ async function claimTask(
   assert(journal instanceof Journal);
   const caller = { remote: project, principal: 'operator' };
   assert.equal((await requests.read(caller, receipt)).execution, journal.taskID);
-  return { owner, journal };
+  return { owner, journal, coordination };
 }
 
 async function verifyParallelJournals(
@@ -90,6 +90,7 @@ async function verifyParallelJournals(
   const a = await claimTask(first, project, left, 'Left goal');
   const b = await claimTask(second, project, right, 'Right goal');
   try {
+    verifyRounds(a.coordination, b.coordination, project);
     a.journal.record({ message: 'left observation' });
     b.journal.record({ message: 'right observation' });
     assert.notEqual(a.journal.taskID, b.journal.taskID);
@@ -147,11 +148,7 @@ test(
   'two waiting hosted tasks keep their answers isolated and rotate the compatibility view',
   { skip: !url },
   async (t) => {
-    const { directory, database, project, setup, sqlite } = await fixture(t);
-    initialize(sqlite, project);
-    await setup.cutover(directory, project);
-    const requests = new WorkflowRequests(database);
-    const caller = { remote: project, principal: 'operator' };
+    const { requests, caller } = await waitingProject(t);
     const a = await waitingTask(requests, caller, 'First goal');
     const b = await waitingTask(requests, caller, 'Second goal');
     assert.equal((await requests.current(caller))?.id, b.id);
@@ -177,4 +174,61 @@ async function waitingTask(
   assert.equal((await requests.claim(owner))?.id, id);
   await requests.settle(owner, id, { kind: 'blocked' }, { id, question: goal });
   return owner;
+}
+
+test(
+  'a reopened architecture gate redelivers only the immutable reply',
+  { skip: !url },
+  async (t) => {
+    const { requests, caller } = await waitingProject(t);
+    const owner = await waitingTask(requests, caller, 'Review');
+    const { id } = owner;
+    await requests.answer(caller, id, id, 'Start');
+    assert(await requests.claim(owner));
+    const gate = {
+      id: 'a'.repeat(64),
+      question: 'Review',
+      review: { kind: 'architecture' as const, id: 'b'.repeat(64), baseline: 'c'.repeat(40) },
+    };
+    const reply = JSON.stringify({
+      id: gate.review.id,
+      baseline: gate.review.baseline,
+      action: 'revise',
+      feedback: 'Keep checks',
+    });
+    const answer = (value: string) => requests.answer(caller, id, gate.id, value);
+    for (const attempt of ['initial', 'reopened']) {
+      await requests.settle(owner, id, { kind: 'blocked' }, gate);
+      if (attempt === 'reopened') await assert.rejects(answer(reply + ' '), /no longer open/);
+      const queued = await answer(reply);
+      assert.equal(queued.state, 'queued');
+      assert.deepEqual(await answer(reply), queued);
+      assert.equal((await requests.claim(owner))?.reply, reply);
+    }
+    await requests.settle(owner, id, { kind: 'satisfied' });
+    assert.equal((await answer(reply)).state, 'finished');
+  },
+);
+
+async function waitingProject(t: Parameters<typeof fixture>[0]) {
+  const { directory, database, project, setup, sqlite } = await fixture(t);
+  initialize(sqlite, project);
+  await setup.cutover(directory, project);
+  const requests = new WorkflowRequests(database);
+  const caller = { remote: project, principal: 'operator' };
+  return { requests, caller };
+}
+
+function verifyRounds(left: Coordination, right: Coordination, project: string) {
+  const inventory = left.round(project, () => 'left');
+  const other = right.round(project, () => 'right');
+  assert.notEqual(inventory.id, other.id);
+  assert.equal(other.inventory, 'right');
+  right.completeRound(project, inventory.id);
+  assert.deepEqual(
+    left.round(project, () => assert.fail('lost inventory')),
+    inventory,
+  );
+  left.completeRound(project, inventory.id);
+  assert.equal(left.round(project, () => 'next').inventory, 'next');
 }

@@ -1,4 +1,6 @@
-import { workerMcp } from '../fixtures/worker-mcp.js';
+import { textDigest } from '../../../foundation/src/index.js';
+import { confirmedRegression } from '../../../verification/src/index.js';
+import { workerMcp, attachedWorker } from '../fixtures/worker-mcp.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -210,11 +212,13 @@ test(
       regression: { ...regression, assertion: 'unrelated' },
     });
     assert.ok(failed.diagnostic);
+    assert.equal(failed.predictionReview?.reason, 'assertion');
     fixture.restart();
     const copied = await run();
     assert.equal(copied.regression, undefined);
     assert.match(copied.diagnostic ?? '', /prediction/);
     assert.equal(fixture.task.pendingCheck(predicted)?.log, copied.log);
+    assert.equal(copied.predictionReview?.reason, 'prediction');
     fixture.change();
     assert.deepEqual((await run()).regression, regression);
   },
@@ -269,3 +273,228 @@ test(
     }
   },
 );
+
+test('Testing refuses production writes before any intent and permits owner fixtures', (t) => {
+  const { task } = new CheckCacheFixture(t);
+  const edit = { path: 'src/change.ts', expected: null, content: 'export const change = true;' };
+  const fixture = { ...edit, path: 'tests/fixtures/sample.ts' };
+  const count = task.observations().length;
+  assert.throws(
+    () => task.edits('owner', 'testing', [fixture, edit]),
+    /leave production.*Implementation/i,
+  );
+  assert.equal(task.observations().length, count);
+  task.edits('owner', 'testing', [fixture]);
+  task.edits('owner', 'implementation', [edit]);
+});
+
+test('VI-9 accept only the exact stack exit around a predicted TAP failure', native, async (t) => {
+  const { task } = new CheckCacheFixture(t, assertionProbe);
+  const check = await task.check(fixtureRegression, t.signal, predicted);
+  const { command } = task
+    .observations<{ command?: import('../../src/index.js').CommandObservation }>()
+    .findLast((e) => e.command)!;
+  assert(command);
+  const raw = readFileSync(check.log, 'utf8');
+  const marker = '\nArcNexus command exit 0badfeef-7247-463d-8da2-0ef320c9c601 1\n';
+  const stack = { service: 'tests', source: 'snapshot', images: { tests: 'image' } };
+  function confirm(text: string, managed = true) {
+    const log = task.store('observed.log', text);
+    return confirmedRegression(
+      { ...command!, log, digest: textDigest(text), ...(managed && { stack }) },
+      regression,
+      [],
+    );
+  }
+  assert.deepEqual(confirm(raw + marker), regression);
+  assert.equal(confirm(raw + marker, false), undefined);
+  for (const text of [
+    raw,
+    raw + marker + marker,
+    raw + marker + 'extra',
+    raw + marker.replace(' 1', ' 2'),
+    raw + 'extra\n' + marker,
+    ...contradictions(raw).map((text) => text + marker),
+  ])
+    assert.equal(confirm(text), undefined);
+});
+
+test('Testing recovery requires exact restoration and cannot replay premature production edits', async (t) => {
+  const { task } = new CheckCacheFixture(t, assertionProbe);
+  const path = 'src/feature.ts';
+  const edit = { path, expected: null, content: 'export const feature = 1;' };
+  const [observed] = task.edits('owner', 'implementation', [edit]);
+  assert(observed);
+  task.note({ position: { completed: 0 } });
+  task.note({ owner: 'owner', activity: 'testing', edits: [observed] });
+  await assert.rejects(
+    task.check(fixtureRegression, t.signal, predicted),
+    /restore.*src\/feature.ts/i,
+  );
+  assert.throws(
+    () =>
+      task.edits('owner', 'testing', [{ ...edit, expected: observed.after, content: 'changed' }]),
+    /restore/i,
+  );
+  task.edits('owner', 'testing', [{ path, expected: observed.after, content: null }]);
+  assert.throws(() => task.edits('owner', 'testing', [edit]), /Implementation/);
+});
+
+function contradictions(raw: string) {
+  return (
+    [
+      ['1..1', '1..2'],
+      ['# tests 1', '# tests 2'],
+      ['# pass 0', '# pass 1'],
+      ['# skipped 0', '# skipped 1'],
+      ['# todo 0', '# todo 1'],
+      ['# fail 1', '# fail 1\n# fail 0'],
+    ] as const
+  ).map(([before, after]) => {
+    assert(raw.includes(before));
+    return raw.replace(before, after);
+  });
+}
+
+test(
+  'VI-9 Testing completion revalidates a confirmed tool prediction after restart',
+  native,
+  async (t) => {
+    const { fixture } = setup(t, assertionProbe);
+    const milestone = { id: 'continuity', owner: predicted.owner, criteria: [regression.intent] };
+    fixture.task.note({ baseRevision: 'start', plan: { milestones: [milestone] } });
+    const observed = await fixture.task.check(fixtureRegression, t.signal, {
+      ...predicted,
+      checkOrigin: 'tool',
+    });
+    assert.deepEqual(observed.regression, regression);
+    fixture.restart();
+    const scope = { owner: predicted.owner, activity: 'testing', expected: 'fail' } as const;
+    const complete = () => fixture.task.check(fixtureRegression, t.signal, scope);
+    assert.deepEqual((await complete()).regression, regression);
+    fixture.task.note({ plan: { milestones: [{ ...milestone, criteria: ['different'] }] } });
+    assert.equal((await complete()).regression, undefined);
+  },
+);
+
+test(
+  'VI-9 a chained plain command cannot overwrite the regression it just confirmed',
+  native,
+  async (t) => {
+    const { task, call, command } = await testingClient(t);
+    const payload = JSON.stringify({ ...regression, command });
+    await assert.rejects(call(`arc-expect '${payload}' && ${command}`), /already executed/);
+    assert.equal(task.observations<{ command?: unknown }>().filter((e) => e.command).length, 1);
+    assert.equal(task.pendingCheck({ owner: 'beta', activity: 'testing' }), undefined);
+    assert.match((await call('arc-expect --help')).stdout, /runs the command/);
+    await assert.rejects(call(command), /"status":1/);
+    assert.equal(task.pendingCheck({ owner: 'beta', activity: 'testing' })?.expected, 'pass');
+  },
+);
+
+const another = fixtureRegression + ' alternate';
+const criterion = { id: regression.intent, description: 'Preserve the receipt' };
+const alternate = { ...regression, intent: 'Distinct handoff', assertion: 'missing alternate' };
+const criteria = [criterion, { id: alternate.intent, description: 'Preserve a separate handoff' }];
+
+async function pairedChecks(t: TestContext) {
+  const probe = `const alternate=process.argv.includes('alternate');
+ if(!alternate){${assertionProbe}}
+ if(alternate || require('fs').readFileSync('fixture.txt','utf8')==='changed'){${assertionProbe.replaceAll('receipt', 'alternate')}}`;
+  const fixture = new CheckCacheFixture(t, probe, [fixtureRegression, another]);
+  const { task } = fixture;
+  task.note({ baseRevision: 'baseline' });
+  task.note({ plan: { milestones: [{ id: 'current', owner: 'owner', criteria }] } });
+  const run = (id: string, expect = regression) =>
+    task.check(id, t.signal, { ...predicted, regression: expect, checkOrigin: 'tool' });
+  assert.deepEqual((await run(fixtureRegression)).regression, regression);
+  fixture.change();
+  assert.deepEqual((await run(another, alternate)).regression, alternate);
+  const { call } = await attachedWorker(t, task, 'owner', 'testing', criteria);
+  await assert.rejects(call(fixtureRegression), /# fail 2/);
+  assert.equal(task.pendingCheck(predicted)?.expected, 'pass');
+  fixture.restart();
+  return fixture;
+}
+
+test(
+  'VI-9 a restarted Testing assignment requires fresh proof for both independently predicted cases',
+  native,
+  async (t) => {
+    const fixture = await pairedChecks(t);
+    const { task } = fixture;
+    const pending = task.pendingCheck(predicted)!;
+    const { call } = await attachedWorker(t, task, 'owner', 'testing', criteria);
+    const result = await call('arc-expect', { command: fixtureRegression, ...regression });
+    const fresh = JSON.parse(result.stdout);
+    assert.deepEqual(fresh.regression, regression);
+    assert.notEqual(fresh.log, pending.log);
+    assert.deepEqual(
+      fresh.predictionReview.cases.map((c: { intent: string }) => c.intent).sort(),
+      criteria.map((c) => c.id).sort(),
+    );
+    assert.equal(task.pendingCheck(predicted), undefined);
+    fixture.restart();
+    assert.equal(fixture.task.pendingCheck(predicted), undefined);
+    const green = await fixture.task.check(fixtureRegression, t.signal, fixture.scope);
+    assert.equal(green.status, 1);
+    assert.equal(green.regression, undefined);
+    assert.equal(fixture.task.pendingCheck(fixture.scope)?.expected, 'pass');
+  },
+);
+
+test('EX-14 amendment verification cannot use the ordinary checked writer', (t) => {
+  const { task } = new CheckCacheFixture(t);
+  task.note({
+    plan: {
+      milestones: [{ id: 'review', owner: 'owner', contract: 'locked.md', contribution: 'review' }],
+    },
+  });
+  assert.throws(
+    () =>
+      task.edits('owner', 'implementation', [
+        { path: 'src/change.ts', expected: null, content: 'change' },
+      ]),
+    /unavailable/,
+  );
+});
+
+test(
+  'VI-6 a single owner diagnostic runs through Shell and cannot discharge verification',
+  native,
+  async (t) => {
+    const { task, scope } = new CheckCacheFixture(t, '');
+    const file = 'packages/example/tests/unit/example.test.ts';
+    prepareSuite(task.worktree!, file);
+    const { call } = await attachedWorker(t, task, 'owner', 'implementation', []);
+    const probe = 'npm run probe -- owner ';
+    const result = await call(probe + file);
+    assert.match(result.stdout, /selected owner packages\/example/);
+    for (const path of [
+      '../' + file,
+      '--help',
+      file + ' unexpected',
+      file.replace('example/', 'foreign/'),
+    ])
+      await assert.rejects(call(probe + path));
+    const event = task
+      .observations<{ command?: import('../../src/index.js').CommandObservation }>()
+      .find((e) => e.command?.diagnosticOnly)?.command;
+    assert.equal(event?.command, probe + file);
+    assert.equal(task.pendingCheck(scope), undefined);
+    await assert.rejects(task.check(probe + file, t.signal, scope), /Unavailable/);
+  },
+);
+
+function prepareSuite(root: string, file: string) {
+  mkdirSync(join(root, 'packages/example/tests/unit'), { recursive: true });
+  writeFileSync(join(root, file), '');
+  writeFileSync(
+    join(root, 'package.json'),
+    JSON.stringify({ scripts: { probe: 'echo selected' } }),
+  );
+  writeFileSync(
+    join(root, 'package-lock.json'),
+    JSON.stringify({ lockfileVersion: 3, packages: { '': {} } }),
+  );
+}

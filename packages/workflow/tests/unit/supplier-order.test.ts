@@ -1,164 +1,15 @@
-import {
-  requestActivity as activity,
-  requestAuthority,
-} from '../../../architecture/tests/fixtures/request-authority.js';
-import { mapping, root } from '../../../architecture/tests/fixtures/activity.js';
+import { capture, milestone, SupplierTask } from '../fixtures/supplier-task.js';
+import { requestActivity as activity } from '../../../architecture/tests/fixtures/request-authority.js';
+import { mapping } from '../../../architecture/tests/fixtures/activity.js';
 import assert from 'node:assert/strict';
+import { ProviderRefusal } from '../../../execution/src/index.js';
 import { test } from 'node:test';
 import type { Activity, Capture } from '../../../architecture/src/index.js';
-import {
-  activities,
-  bindAssignmentSequence,
-  type Milestone,
-  type Plan,
-  type PlanActivity,
-} from '../../../direction/src/index.js';
+import { bindAssignmentSequence, type Plan } from '../../../direction/src/index.js';
 import { Workflow, type ActivityOutcome, type WorkflowServices } from '../../src/index.js';
 import { ExternalEscalation } from '../fixtures/external-escalation.js';
 
 export const suite = { owner: 'workflow', level: 'unit', tags: ['regression'] } as const;
-
-const capture = requestAuthority(
-  {
-    id: 'owner',
-    activityFlow: { sequence: ['implementation', 'review'], requested: [] },
-    activities: { implementation: activity, review: activity },
-  },
-  {},
-  {
-    extra: {
-      [root + 'components/supplier.yaml']: {
-        id: 'supplier',
-        purpose: 'Supply',
-        owns: ['supplier'],
-        activityFlow: { sequence: ['implementation'], requested: [] },
-        activities: { implementation: activity },
-      },
-    },
-  },
-);
-
-type Scenario = 'late' | 'correction' | 'linked' | 'already-complete' | 'release-only';
-
-/** Supply a milestone with the common five-step shape and selected executable work. */
-function milestone(
-  id: string,
-  owner: string,
-  steps: readonly PlanActivity[],
-  criterion = id,
-): Milestone {
-  return {
-    id,
-    owner,
-    criteria: [{ id: criterion, description: `Complete ${criterion}` }],
-    steps: activities.map((step) => ({
-      activity: step,
-      ...(steps.includes(step)
-        ? { checklist: [{ id: step, criteria: [criterion], expected: `Run ${step}` }] }
-        : { checklist: [], inapplicable: 'Outside this scenario' }),
-    })),
-  };
-}
-
-/** Exercise real Workflow cursor and validation with deterministic responses at its boundaries. */
-class SupplierTask implements WorkflowServices {
-  readonly calls: string[] = [];
-  private readonly accepted = milestone('accepted', 'owner', ['implementation']);
-  private readonly requester = milestone('requester', 'owner', ['implementation', 'review']);
-  private readonly supplier: Milestone;
-  private readonly initial: Plan;
-
-  /** Choose where Direction puts the correction or an already planned supplier. */
-  constructor(private readonly scenario: Scenario) {
-    const linked = scenario === 'linked';
-    this.supplier = milestone(
-      'required',
-      linked ? 'supplier' : 'owner',
-      scenario === 'release-only' ? ['release'] : ['implementation'],
-      scenario === 'release-only' ? this.requester.id : 'required',
-    );
-    this.initial = {
-      focus: {
-        purpose: 'Deliver changes',
-        objectives: ['Review the work'],
-        constraints: ['Keep accepted work'],
-      },
-      milestones: [this.accepted, this.requester, ...(linked ? [this.supplier] : [])],
-    };
-  }
-
-  readonly execution: WorkflowServices['execution'] = {
-    admit: async () => ({ capture, goal: 'Fix the fixture', record() {}, finish() {}, close() {} }),
-    assemble: async () => ({ digest: 'candidate', evidence: [] }),
-  };
-
-  readonly direction: WorkflowServices['direction'] = {
-    plan: async () => ({ kind: 'plan', plan: this.initial }),
-    revise: async (_session, _plan, feedback) => {
-      this.calls.push('direction:revise');
-      assert.equal(feedback.kind, 'supplier');
-      assert.equal(feedback.requester, this.requester.id);
-      if (this.scenario === 'already-complete') return { kind: 'plan', plan: this.initial };
-      const pending =
-        this.scenario === 'late'
-          ? [this.requester, this.supplier]
-          : [this.supplier, this.requester];
-      return { kind: 'plan', plan: { ...this.initial, milestones: [this.accepted, ...pending] } };
-    },
-  };
-
-  readonly agent: WorkflowServices['agent'] = {
-    execute: async (_session, selected, step) => this.execute(selected.id, step),
-  };
-
-  readonly verification: WorkflowServices['verification'] = {
-    assess: async (_session, plan, candidate) => ({
-      kind: 'accepted',
-      candidate: candidate.digest,
-      criteria: plan.milestones.flatMap(({ criteria }) => criteria.map(({ id }) => id)),
-      evidence: [],
-    }),
-  };
-
-  readonly delivery: WorkflowServices['delivery'] = {
-    integrate: async () => ({ kind: 'merged', commit: 'staging-merge', evidence: [] }),
-  };
-
-  /** Run the public task entry point with an isolated observer. */
-  run() {
-    return new Workflow(this).run(
-      { directory: '.', goal: 'Fix the fixture' },
-      { progress() {} },
-      new AbortController().signal,
-    );
-  }
-
-  /** Request a correction during review and expose any premature reactivation. */
-  private execute(id: string, step: PlanActivity): ActivityOutcome {
-    this.calls.push(`${id}/${step}`);
-    if (
-      id !== this.requester.id ||
-      step !== 'review' ||
-      this.calls.includes('required/implementation')
-    )
-      return { kind: 'completed', evidence: [] };
-    if (this.calls.includes('direction:revise')) {
-      if (this.scenario === 'already-complete') return { kind: 'completed', evidence: [] };
-      return { kind: 'blocked', reason: 'Review resumed without the correction', evidence: [] };
-    }
-    const target: Partial<Record<Scenario, string>> = {
-      linked: this.supplier.id,
-      'already-complete': this.accepted.id,
-    };
-    return {
-      kind: 'supplier',
-      milestone: target[this.scenario] ?? this.requester.id,
-      owner: this.supplier.owner,
-      reason: 'Review found work required from a steward',
-      evidence: ['review:missing-correction'],
-    };
-  }
-}
 
 const beforeCorrection = [
   'accepted/implementation',
@@ -447,3 +298,195 @@ test('WFL-2: unchanged host evidence does not reopen a rejected tree', async () 
   assert.equal((await task.run()).kind, 'failed');
   assert.equal(task.reviewed, 1);
 });
+
+for (const failure of [
+  new Error('unavailable writer'),
+  new ProviderRefusal('provider refused', 'turn', 'transcript'),
+])
+  test(
+    'a failed supplier run exposes ' + failure.name + ' without running Reflection before recovery',
+    async (t) => {
+      const task = new SupplierTask('linked');
+      const events: unknown[] = [];
+      const admit = task.execution.admit;
+      t.mock.method(task.execution, 'admit', async (...args: Parameters<typeof admit>) => ({
+        ...(await admit(...args)),
+        history: () => events,
+        record: (event: unknown) => events.push(event),
+      }));
+      t.mock.method(task.agent, 'execute', async () => {
+        throw failure;
+      });
+      Object.assign(task, { reflect: () => assert.fail('interrupted work cannot reflect') });
+      assert.equal((await task.run()).kind, 'failed');
+
+      assert.deepEqual(
+        events.findLast((e) => e && typeof e === 'object' && 'taskInterruption' in e),
+        {
+          taskInterruption: {
+            kind: 'failed',
+            reason: failure.message,
+            evidence: [],
+            ...(failure instanceof ProviderRefusal
+              ? { route: 'provider-refusal', provider: { turn: 'turn', activation: 'transcript' } }
+              : { route: 'infrastructure' }),
+            assignment: 'accepted',
+          },
+        },
+      );
+    },
+  );
+
+function retainedRequest(task: SupplierTask) {
+  const plan = task.initial;
+  const [, caller, provider] = plan.milestones;
+  const index = caller!.steps.findIndex((step) => step.activity === 'review');
+  const first = caller!.steps.findIndex((step) => step.activity === 'implementation');
+  const stage = { ...provider!, id: 'review-prerequisite', catalogPaths: ['catalog.yaml'] };
+  const events: import('../../src/services.js').TaskEvent[] = [
+    { plan },
+    { position: { completed: 1, activities: { requester: index } } },
+    {
+      activation: {
+        milestone: caller!.id,
+        owner: caller!.owner,
+        index,
+        step: 'review',
+        outcome: {
+          kind: 'supplier',
+          owner: provider!.owner,
+          milestone: provider!.id,
+          reason: 'runner',
+          evidence: ['original'],
+        },
+      },
+    },
+  ];
+  return { stage, events, first, plan };
+}
+
+function recoveringSupplier(task: SupplierTask) {
+  const { stage, events, first, plan } = retainedRequest(task);
+  const admit = task.execution.admit;
+  task.execution.admit = async (...args) => ({
+    ...(await admit(...args)),
+    history: () => events,
+    record: (event) => {
+      events.push(event);
+    },
+  });
+  let approved = false;
+  task.agent.verificationPrerequisite = () =>
+    approved ? undefined : { stage, index: first, expected: 'exact' };
+  task.agent.approveProtectedChanges = async (_, gate) => {
+    assert.deepEqual(gate, stage);
+    const cursor = events.findLast((e) => 'position' in e)?.position;
+    assert.equal(cursor?.completed, 1);
+    assert.equal(cursor.activities.requester, first);
+    task.calls.push('review');
+    approved = true;
+  };
+  task.agent.execute = async (_, m, activity) => {
+    task.calls.push(m.id + '/' + activity);
+    return { kind: 'completed', evidence: [] };
+  };
+  return { plan, events };
+}
+test('a retained catalog request rewinds the affected step before approval, keeping the accepted supplier pending', async () => {
+  const task = new SupplierTask('linked');
+  const { plan, events } = recoveringSupplier(task);
+  assert.equal((await task.run()).kind, 'merged');
+  assert.deepEqual(task.calls, [
+    'review',
+    'requester/implementation',
+    'requester/review',
+    'required/implementation',
+  ]);
+  assert.deepEqual(
+    events.filter((e) => 'plan' in e),
+    [{ plan }],
+  );
+});
+
+test('an interrupted review remains mandatory across restart even if discovery changes', async () => {
+  const task = new SupplierTask('linked');
+  const { events } = recoveringSupplier(task);
+  const approve = task.agent.approveProtectedChanges;
+  task.agent.approveProtectedChanges = async () => {
+    throw new Error('No approval');
+  };
+  assert.equal((await task.run()).kind, 'failed');
+  assert.deepEqual(task.calls, []);
+  assert(events.findLast((e) => 'position' in e)?.verificationReview);
+  task.agent.approveProtectedChanges = approve;
+  task.agent.verificationPrerequisite = () => undefined;
+  assert.equal((await task.run()).kind, 'merged');
+  assert.equal(task.calls[0], 'review');
+});
+
+for (const dependent of [false, true, 'catalog'] as const)
+  test(`finish the dispatched amendment before preparing its sibling (dependent=${dependent})`, async () => {
+    const task = new SupplierTask('already-complete');
+    const services = amendmentServices(task, dependent);
+    services.delivery.contribution = () =>
+      assert.fail('Protected-only work allocated engineering services');
+    services.agent.approveProtectedChanges = async (_, m) => {
+      task.calls.push('approval/' + m.id);
+    };
+    services.agent.execute = async (_, m) => {
+      task.calls.push('activity/' + m.id);
+      return { kind: 'completed', evidence: [] };
+    };
+    services.execution.hostActivity = async () => ({ kind: 'completed', evidence: [] });
+    services.reflect = async (_session, _outcome, _signal, node) => {
+      if (node) task.calls.push('reflect/' + node);
+    };
+    const workflow = new Workflow(services);
+    const result = await workflow.run(
+      { directory: '.', goal: 'Verify complete flows' },
+      { progress() {} },
+      new AbortController().signal,
+    );
+    assert.equal(result.kind, 'merged', JSON.stringify(result));
+    if (dependent === 'catalog') assert(!task.calls.includes('activity/owner'));
+    else assert.deepEqual(task.calls.slice(0, 2), ['approval/owner', 'activity/owner']);
+    assert.deepEqual(
+      task.calls.filter((v) => !v.startsWith('activity/')),
+      ['approval/owner', 'reflect/owner', 'approval/supplier', 'reflect/supplier'],
+    );
+  });
+
+function amendmentServices(task: SupplierTask, dependent: boolean | 'catalog') {
+  const captured = { ...sequenceCapture(), contracts: [...capture.contracts] };
+  const services = sequenceServices(task, captured);
+  const input = sequencePlan(captured);
+  for (const m of input.plan.milestones) {
+    const flow = captured.components[m.owner]!.activityFlow!;
+    captured.components[m.owner]!.owns = [m.owner];
+    if (dependent === 'catalog' && m.owner === 'owner') {
+      captured.project = catalogProject(captured.project, m.owner);
+      captured.components.owner!.owns = ['owner', '.arc'];
+      m.catalogPaths = ['.arc/architecture/project.yaml'];
+      continue;
+    }
+    flow.sequences = {
+      amendment: { contractOnly: true, sequence: flow.sequence, purpose: 'Only a contract' },
+    };
+    m.contribution = 'amendment';
+    m.contract = m.owner + '/contract.md';
+    captured.contracts.push({
+      owner: m.owner,
+      file: m.contract,
+      id: m.owner,
+      stage: 'proposed',
+      digest: 'fixture',
+    });
+  }
+  if (dependent) input.plan.milestones[1]!.dependsOn = ['owner'];
+  services.direction.plan = async () => input;
+  return services;
+}
+
+function catalogProject(project: Capture['project'], component: string) {
+  return { ...project, architect: { component, activity: 'documentation' } };
+}

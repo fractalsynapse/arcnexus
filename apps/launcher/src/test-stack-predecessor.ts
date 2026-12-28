@@ -77,6 +77,8 @@ async function unpackPredecessor(
     regularPath(lock, false);
     if ((await fileDigest(lock)) !== approval.lockSha256)
       throw new Error('Predecessor build contains a different dependency lock');
+    // Only the disposable subtree crosses the read-only bind. Do not follow archived symlinks.
+    await run('/usr/bin/chmod', ['-R', 'a-s,go-w,a+rX', build], { signal });
     renameSync(build, directory);
   } finally {
     rmSync(pending, { recursive: true, force: true });

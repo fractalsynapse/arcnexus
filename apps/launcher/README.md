@@ -40,6 +40,13 @@ Launcher forwards the model reported at thread creation. The Host records it
 alongside the requested model and closes the thread before starting a turn
 if the provider omits or substitutes the requested identity.
 
+The Launcher reserves the native conversation for each managed milestone under
+its private account directory. The Host journals the returned thread ID before
+inference. Recovery requires the original account, receipt, contribution and
+native ID. Missing or uncertain continuity stops work. The Launcher verifies
+the replacement executor and workspace before permitting a turn. Direct
+account, thread restore and settings calls remain outside the worker protocol.
+
 The launcher opens the shared App Server when it starts an assigned Host and releases
 the account after its last worker finishes cleanup. An idle assignment stream leaves
 the account available for another launcher. Set
@@ -117,6 +124,14 @@ and read the IDs with `docker image inspect --format '{{.Id}}' <image>`.
 }
 ```
 
+For a private verification check set the provider's `postgresqlImage` to
+the same immutable ID as the database in the approved Compose specification.
+The `x-verification-database` key names that service. The provider derives
+a networkless verification profile from its image alone. Each assigned check
+gets a clean data directory and a private socket in its milestone project.
+This keeps developer changes and frozen predecessor data out of the proof.
+A missing project or a mismatched pin stops the check before execution.
+
 The manifest declares services, container commands, working directories,
 environment values, dependencies, health checks, and private networks or
 volumes. Long-form bind mounts may refer to read-only candidate paths
@@ -165,3 +180,43 @@ ports, external volumes, host mounts, privileged settings and imported
 environment files are refused. The provider collects the stack, builder
 and task-local tags when the worker exits and reconciles retained
 resources before replacing that worker.
+
+### Optional loopback access
+
+Use service DNS within a milestone. When a local client must reach a
+development service, specify `loopback` under the trusted test stack
+configuration, alongside `images`. Its `image` is the approved local digest
+of an unprivileged TCP relay with a socat entry point. Its `targets` map
+names the service and container ports, for example `{"app":[8080]}`.
+This setting is independent of the worktree manifest. Docker selects a
+loopback port for each target on a dedicated relay. Only the relay joins
+the extra bridge. Application containers remain on the internal network.
+The Service tool discovers the current mapping with `endpoint app`.
+An unavailable mapping fails discovery. Omit the setting for private-only
+projects. The integration suite accepts the relay digest through
+`ARC_COMPOSE_TCP_IMAGE`.
+
+## Supervised Linux connection
+
+Run one provider connection per identity. For a user service, set absolute
+paths for `ARC_NODE`, `ARC_LAUNCHER` (the built CLI JavaScript entry) and
+`ARC_ASSIGNMENTS` in the private file `~/.config/arcnexus/launcher.env`.
+Include the PATH needed by the approved deployment. Use the registered user's
+existing account and credential files. Keep tokens out of the unit and journal.
+
+Install [the user unit](arcnexus-launcher.service) under
+`~/.config/systemd/user/`, run `systemctl --user daemon-reload` and start it
+with `systemctl --user enable --now arcnexus-launcher`. Verify the admitted
+provider through the operator application. Inspect exits with
+`journalctl --user -u arcnexus-launcher`. Stop the unit explicitly before
+switching provider identity. Operation beyond user logout requires the
+administrator's existing user-manager provisioning.
+
+A reconnect consumes the retained receipt through the normal provider stream.
+The Host records an attempt before dispatch. A replacement writer can recover
+the same unfinished supervised check only against its exact captured inputs.
+The trusted supervisor seals complete output and the Launcher validates the
+guest exit and transcript before cleanup. A private fixture assignment remains
+bound to its own durable PostgreSQL result. Missing or inconsistent evidence
+cannot satisfy a check. Deployment supervision must never reset an external
+experiment clock.

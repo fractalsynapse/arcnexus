@@ -1,27 +1,40 @@
-import { publishTaskProgress } from './task-records.js';
-import { existsSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { createHash } from 'node:crypto';
-import type { Agent, ActivationInput } from '../../agent/src/index.js';
+export { escalationReplay } from './replay-status.js';
+import { isolatedTrial, resolveProvisioning } from './provisioning.js';
+import { BuildOutputs } from './build-outputs.js';
+import { recoverIntegration } from './contribution-commit.js';
+export { prepareContribution } from './contribution-commit.js';
 import {
-  canEdit,
-  type ActivitySelection,
-  type Capture,
-  type TaskContext,
-} from '../../architecture/src/index.js';
-import type { Journal, JournalEvent } from '../../coordination/src/index.js';
+  TaskCheckout,
+  workspaceFolder,
+  workspaceEvents,
+  workspaceRecord,
+  contributionNode,
+  currentContribution,
+  retireContributions,
+} from './milestone-workspace.js';
+export { openContribution, type ContributionWorkspace } from './milestone-workspace.js';
+export { investigationIdentity } from './investigation.js';
+import { publishTaskProgress } from './task-records.js';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Agent, ActivationInput } from '../../agent/src/index.js';
+import type { ActivitySelection, Capture, TaskContext } from '../../architecture/src/index.js';
+import type { HostPhase, Journal, JournalEvent } from '../../coordination/src/index.js';
 import type { Candidate } from '../../verification/src/index.js';
-import { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
+import { reconcileCheckpoint, saveCheckpoint, validateWorkspaceHead } from './checkpoint.js';
 import type { TaskEvent, TaskOutcome, TaskSession } from '../../workflow/src/index.js';
 import { openGitHubAdapter } from '../../collaboration/src/index.js';
 import { activateActor, type ContextRefresh } from './activation.js';
 import { callerRevision, inboxIdentity, usedResearch } from './research.js';
 import { formatterPreview } from './formatter.js';
 import { observePreparedPublication, recoverPrepared } from './prepared-recovery.js';
-import { applyEdits, type CheckedEdit } from './edits.js';
+import { applyEdits, type CheckedEdit, canEdit } from './edits.js';
 import { git } from './git.js';
+export { verifyIsolation } from './local-draft.js';
 import type { HostConfig } from './host-config.js';
+import { assertTestingScope } from './testing-red.js';
 import { runCheck } from './run-check.js';
+import { amendmentOnly, bindObligation } from './obligation.js';
 import { pendingStewardCheck, type StewardScope } from './steward-check.js';
 import type { CheckScope } from './check.js';
 export type { CheckResult, CheckScope } from './check.js';
@@ -37,6 +50,7 @@ import { readToolFile } from './tool-files.js';
 import { HostArtifacts } from './host-artifacts.js';
 import { approvedGuide, recoverArchitectureWrites } from './architecture-edits.js';
 import { boundContributor, prepareContributor } from './contributor-import.js';
+export { stackReport } from './test-stack-protocol.js';
 export { stackCommands, snapshotDigest } from './test-stack.js';
 export {
   withResponseCorrections,
@@ -44,13 +58,14 @@ export {
   withTaskConversations,
 } from './correction-turns.js';
 export { Execution, Clarifications, boundContributor, prepareContributor };
-export { guestWorkspace, verifyCheckSandbox } from './check-sandbox.js';
+export { siblingInvocation } from './sibling-invocation.js';
+export { guestWorkspace, verifyCheckSandbox, environment } from './check-sandbox.js';
 export { type CheckedEdit, editFingerprint } from './edits.js';
-export { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
+export { releaseReviewUpdates, reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 export { citesVerifiedRun, verifiedGoalRun, type VerifiedGoalRun } from './goal-evidence.js';
 export { applicationStorage } from './host-config.js';
 export { InvalidCodexResponse } from './codex.js';
-export { checkMatches } from './check.js';
+export { checkMatches, databaseMount } from './check.js';
 export {
   checkpointCheckRequest,
   verifyCheckpointChecks,
@@ -58,13 +73,20 @@ export {
 } from './checkpoint-checks.js';
 export { retainedEvidence } from './context-evidence.js';
 export { reflect } from './reflection.js';
-/** Carry the admitted authority and one worktree through the workflow. */
-export class HostTask implements TaskSession {
+/** Carry the admitted authority and its linked worktrees through the workflow. */
+export class HostTask extends TaskCheckout implements TaskSession {
+  readonly builds = new BuildOutputs();
+
+  /** Share only the project-bound capacity stream with the dispatcher. */
+  get agentLimits() {
+    return this.config.harness?.agentLimits;
+  }
+
+  readonly isolatedTrial = isolatedTrial.bind(null, this);
+  readonly resolveCapability = resolveProvisioning.bind(null, this);
   ask?: TaskSession['ask'];
   capture: Capture;
   readonly evidence: string[] = [];
-  worktree?: string;
-  branch?: string;
   issue?: string;
   timeline?: string;
   readonly #artifacts: HostArtifacts;
@@ -78,17 +100,10 @@ export class HostTask implements TaskSession {
     readonly parent?: HostTask,
     readonly inbox?: { owner: string; question: string },
   ) {
+    super();
     this.capture = config.capture;
     this.#artifacts = new HostArtifacts(this, this.evidenceDirectory());
-    const prefix = this.evidenceDirectory() + '/';
-    const closeEvidence = this.observations<{ outcome?: TaskOutcome; artifact?: string }>().flatMap(
-      ({ artifact, outcome }) => [...(outcome?.evidence ?? []), ...(artifact ? [artifact] : [])],
-    );
-    this.evidence.push(
-      ...new Set(
-        closeEvidence.filter((path) => path.startsWith(prefix) && this.#artifacts.available(path)),
-      ),
-    );
+    this.#artifacts.restoreEvidence();
   }
 
   /** Propagate hosted writer loss to every active provider and tool. */
@@ -104,13 +119,15 @@ export class HostTask implements TaskSession {
   /** Read the prior attempt and its immutable worktree location. */
   retainedPublication() {
     const retained = this.journal.retained;
-    return retained && { ...retained, worktree: join(this.location(retained.run), 'worktree') };
+    return (
+      retained && { ...retained, worktree: join(workspaceFolder(this, retained.run), 'worktree') }
+    );
   }
 
   /** Record a delivery intent or provider observation through the task journal. */
   note(event: TaskEvent | Record<string, unknown>, detail?: unknown) {
     this.#artifacts.retainCheck(event);
-    const recorded = this.journal.record(event);
+    const recorded = this.journal.record(workspaceRecord(this, bindObligation(this, event)));
     this.listener?.(detail === undefined ? recorded : { ...recorded, detail });
   }
 
@@ -134,6 +151,11 @@ export class HostTask implements TaskSession {
   childOutcome(goal: string, scope: string) {
     const events = this.journal.childEvents(goal, scope) as Array<{ outcome?: TaskOutcome }>;
     return events.findLast((event) => event?.outcome)?.outcome;
+  }
+
+  /** Link Host timings to this task and forward each durable measurement once. */
+  measure<T>(phase: HostPhase, work: () => Promise<T>) {
+    return this.journal.measure(phase, work, this.listener, contributionNode(this));
   }
 
   /** Record Workflow observations through Coordination. */
@@ -191,6 +213,7 @@ export class HostTask implements TaskSession {
 
   /** Retain the terminal outcome and verified native evidence. */
   finish(outcome: TaskOutcome) {
+    if (outcome.kind === 'merged') retireContributions(this);
     this.#artifacts.finish();
     if (this.journal.projectHistory && ['merged', 'satisfied', 'planned'].includes(outcome.kind))
       this.#artifacts.discardScratch();
@@ -203,7 +226,11 @@ export class HostTask implements TaskSession {
 
   /** Close the storage connection without removing retained source or evidence. */
   close() {
-    this.journal.close();
+    try {
+      this.builds.close();
+    } finally {
+      this.journal.close();
+    }
   }
 
   /** Read the public task identity used for recoverable hosted issue creation. */
@@ -217,9 +244,8 @@ export class HostTask implements TaskSession {
   }
 
   /** Read one activity stream across previous attempts and the current writer. */
-  observations<T>(source: 'all' | 'current' = 'all'): T[] {
-    const retained = source === 'all' ? this.journal.retained?.events : undefined;
-    return [...(retained ?? []), ...this.journal.events()] as T[];
+  observations<T>(source: 'all' | 'current' | 'command' = 'all'): T[] {
+    return workspaceEvents(this, this.journal.observations(source) as T[]);
   }
 
   /** Materialize a read-only planning snapshot at the captured revision. */
@@ -228,7 +254,7 @@ export class HostTask implements TaskSession {
     this.journal.assertWriter();
     const { source } = this.capture;
     this.recoverMeasureWorkspace();
-    const path = join(this.directory(), 'measure-worktree');
+    const path = join(workspaceFolder(this, this.journal.run), 'measure-worktree');
     this.note({ measureWorkspace: this.journal.run });
     git(source.root, 'worktree', 'add', '--detach', path, source.revision);
     this.worktree = path;
@@ -240,7 +266,7 @@ export class HostTask implements TaskSession {
       ({ measureWorkspace }) => measureWorkspace !== undefined,
     )?.measureWorkspace;
     if (!prior) return;
-    const path = join(this.location(prior), 'measure-worktree');
+    const path = join(workspaceFolder(this, prior), 'measure-worktree');
     if (existsSync(path)) {
       if (git(path, 'branch', '--show-current')) throw new Error('Goal measure workspace changed');
       this.worktree = path;
@@ -266,10 +292,10 @@ export class HostTask implements TaskSession {
     const { root } = this.capture.source;
     if (!git(root, 'for-each-ref', '--format=%(objectname)', ref))
       git(root, 'update-ref', ref, base, '0'.repeat(40));
-    this.validateWorkspaceHead(base);
+    validateWorkspaceHead(this, base);
     this.note({ branch: this.branch, issue, workspace: this.journal.run, baseRevision: base });
     this.removeWorktree();
-    const worktree = join(this.directory(), 'worktree');
+    const worktree = join(workspaceFolder(this, this.journal.run), 'worktree');
     git(root, 'worktree', 'add', worktree, this.branch);
     this.worktree = worktree;
   }
@@ -280,7 +306,7 @@ export class HostTask implements TaskSession {
       ({ workspace }) => workspace !== undefined,
     );
     if (!previous?.workspace) return;
-    const path = join(this.location(previous.workspace), 'worktree');
+    const path = join(workspaceFolder(this, previous.workspace), 'worktree');
     if (!existsSync(path)) return;
     if (
       !previous.baseRevision ||
@@ -290,20 +316,11 @@ export class HostTask implements TaskSession {
     if (git(path, 'branch', '--show-current') !== this.branch)
       throw new Error('The abandoned worktree belongs to a different branch');
     this.worktree = path;
+    recoverIntegration(this);
     await recoverArchitectureWrites(this, signal);
     const saved = saveCheckpoint(this);
     this.removeWorktree();
     return saved;
-  }
-
-  /** Check the current branch tip against the last observed durable checkpoint. */
-  private validateWorkspaceHead(base: string) {
-    const expected = this.observations<{ confirmed?: string }>().findLast(
-      ({ confirmed }) => confirmed,
-    )?.confirmed;
-    const local = git(this.capture.source.root, 'rev-parse', `refs/heads/${this.branch}`);
-    if (local !== (expected ?? base))
-      throw new Error('The task branch diverged from its recorded checkpoint');
   }
 
   /** Protect uncommitted authorized edits, then remove only this attempt's worktree. */
@@ -323,7 +340,7 @@ export class HostTask implements TaskSession {
     const publication = events.findLast(({ publication }) => publication)?.publication;
     const previous = events.findLast(({ workspace }) => workspace !== undefined);
     if (!publication || !previous?.workspace || previous.branch !== publication.branch) return;
-    const path = join(this.location(previous.workspace), 'worktree');
+    const path = join(workspaceFolder(this, previous.workspace), 'worktree');
     if (!existsSync(path)) return;
     if (
       git(path, 'branch', '--show-current') !== publication.branch ||
@@ -391,7 +408,9 @@ export class HostTask implements TaskSession {
     refresh?: ContextRefresh,
   ) {
     this.journal.assertWriter();
-    return activateActor(this, agent, selection, data, signal, refresh);
+    return this.measure('activation', () =>
+      activateActor(this, agent, selection, data, signal, refresh),
+    );
   }
 
   /** Return the research evidence used by this captured actor activation. */
@@ -404,19 +423,22 @@ export class HostTask implements TaskSession {
 
   /** Apply structured edits only in the admitted steward's editable activities. */
   edits(owner: string, activity: string, edits: readonly CheckedEdit[], activation?: string) {
-    if (!this.worktree || !canEdit(this.capture, owner, activity))
+    const scope = currentContribution(this);
+    if (scope && owner !== scope.binding.owner) throw Error('Foreign milestone owner');
+    if (!this.worktree || !canEdit(this.capture, owner, activity) || amendmentOnly(this, owner))
       throw new Error(`Checked edits are unavailable in ${owner}/${activity}`);
     const authority = this.capture.source.revision;
-    const observed = applyEdits(this.worktree, this.capture, owner, edits, (editIntent) =>
-      this.note({ owner, activity, authority, nativeActivation: activation, editIntent }),
-    );
+    const observed = applyEdits(this.worktree, this.capture, owner, edits, (editIntent) => {
+      if (activity === 'testing') assertTestingScope(this, owner, editIntent);
+      this.note({ owner, activity, authority, nativeActivation: activation, editIntent });
+    });
     this.note({ owner, activity, edits: observed });
     return observed;
   }
 
   /** Resolve an unresolved check from the task's retained steward observations. */
-  pendingCheck(scope: StewardScope) {
-    return pendingStewardCheck(this.observations(), scope);
+  pendingCheck(scope: StewardScope, id?: string, capture = this.capture) {
+    return pendingStewardCheck(this.observations(), scope, id, capture);
   }
 
   /** Bind exact owner observations to the clean checkpoint when the edit history permits it. */
@@ -432,7 +454,7 @@ export class HostTask implements TaskSession {
   /** Run a declared check and record its real exit, duration and transcript. */
   async check(id: string, signal: AbortSignal, scope?: CheckScope) {
     this.journal.assertWriter();
-    return runCheck(this, id, signal, scope);
+    return this.measure('verification', () => runCheck(this, id, signal, scope));
   }
 
   /** Publish complete artifact bytes through the admitted project writer. */
@@ -457,20 +479,7 @@ export class HostTask implements TaskSession {
 
   /** Keep evidence mounts stable across attempts and isolated from the worktrees. */
   private evidenceDirectory() {
-    return join(this.location(this.journal.run), '..', '..', 'evidence', this.taskID);
-  }
-
-  /** Use a run-local directory under trusted application storage. */
-  private directory() {
-    const path = this.location(this.journal.run);
-    mkdirSync(path, { recursive: true, mode: 0o700 });
-    return path;
-  }
-
-  /** Derive artifact locations from the verified project and journal identities. */
-  private location(run: number) {
-    const project = createHash('sha256').update(this.capture.source.remote).digest('hex');
-    return join(this.config.storage, project, 'runs', String(run));
+    return join(workspaceFolder(this, this.journal.run), '..', '..', 'evidence', this.taskID);
   }
 }
 /** Require the execution-owned session at a native service boundary. */
@@ -478,21 +487,4 @@ export function hostTask(session: TaskSession): HostTask {
   if (!(session instanceof HostTask)) throw new Error('Task is not admitted by native execution');
   return session;
 }
-export * from './repository.js';
-export { executionPlugin, executionPluginFor } from './execution-plugin.js';
-export { steward } from './steward.js';
-export { checkFailureSignature } from './steward-check.js';
-export type { HoldContext, StewardOutcome } from './hold-context.js';
-export { approvedArchitecture } from './architecture-edits.js';
-export { approveStewardBatch } from './steward-approval.js';
-export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
-export * from './app-server.js';
-export { landedCheckAuthority, stagingAuthority, verifyLandedChecks } from './landed-checks.js';
-export { orderedChecks, orderedStageChecks } from './check-order.js';
-export { candidateChecks, candidateAuthority } from './guide-checks.js';
-export * from './task-records.js';
-export { confinedBash } from './bash.js';
-export * from './command-checks.js';
-export { privateInput, type PostgreSQLBinding } from './postgresql.js';
-export * from './project-tools.js';
-export { foregroundTools, projectParsers } from './foreground-tools.js';
+export * from './runtime.js';

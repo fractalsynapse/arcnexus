@@ -6,6 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { nativeActivity } from '../../../architecture/tests/fixtures/activity.js';
 import { shellPlugin } from '../../../shell/src/index.js';
+import { servicePlugin } from '../../../service/src/index.js';
 import { dataPlugin } from '../../../data/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import { HostTask, claimedProjectTools } from '../../src/index.js';
@@ -91,7 +92,7 @@ export async function attachedWorker(
 function caller(client: Client) {
   return async (command: string, fields?: object) => {
     const result = await shellCall(client, command, fields);
-    const text = (result.content as { text: string }[])[0]!.text;
+    const text = (result.content as { text: string }[])[1]!.text;
     if (result.isError) throw new Error(text);
     return JSON.parse(text) as { stdout: string; status: number };
   };
@@ -110,6 +111,7 @@ async function connect(t: TestContext, host: Awaited<ReturnType<typeof claimedPr
 async function parsers() {
   const context = new Context();
   await context.use(shellPlugin);
+  await context.use(servicePlugin);
   await context.use(dataPlugin(() => false));
   return context;
 }

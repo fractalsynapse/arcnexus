@@ -17,6 +17,24 @@ import type { ClaimedReceipt, WorkflowGate, WorkflowReceipt } from './workflow-r
 
 export type { WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
 
+const admission = `WITH entered AS (
+      INSERT INTO ${store} (project,principal,id,request,revision,state,documentation_directories)
+      SELECT $1,$2,$3,$4::jsonb,$5,'queued',$6::jsonb
+      WHERE EXISTS (SELECT 1 FROM arcnexus_coordination.hosted_projects WHERE project=$1)
+      ON CONFLICT DO NOTHING RETURNING ${columns}
+      ), refused AS (
+        INSERT INTO arcnexus_coordination.admission_refusals(receipt,observation)
+        SELECT w.id,jsonb_build_object(
+          'request',$3::uuid,'command',$4::jsonb->>'command','revision',$5::text,
+          'digest',encode(sha256(convert_to($4::jsonb::text,'UTF8')),'hex'),
+          'at',statement_timestamp(),'created',false,'execution',w.execution,
+          'state',w.state,'version',w.version::text)
+        FROM ${store} w
+        WHERE w.project=$1 AND w.principal=$2 AND w.state<>'finished'
+          AND NOT EXISTS (SELECT FROM entered)
+          AND NOT EXISTS (SELECT FROM ${store} existing WHERE existing.id=$3)
+      ) SELECT * FROM entered`;
+
 // A pending contribution keeps the original writer fence and needs no operator reply.
 const visibleColumns = `${columns}, CASE WHEN state='running' THEN (
   SELECT CASE WHEN NOT (event ?| ARRAY['result','release']) THEN jsonb_build_object(
@@ -95,15 +113,10 @@ export class WorkflowRequests extends RequiredCheckContributions {
   ) {
     const content = JSON.stringify(request);
     const values = [caller.remote, caller.principal, id, content, revision];
-    const entered = await this.database.query<WorkflowReceipt>(
-      `
-      INSERT INTO ${store} (project,principal,id,request,revision,state,documentation_directories)
-      SELECT $1,$2,$3,$4::jsonb,$5,'queued',$6::jsonb
-      WHERE EXISTS (SELECT 1 FROM arcnexus_coordination.hosted_projects WHERE project=$1)
-      ON CONFLICT DO NOTHING RETURNING ${columns}
-      `,
-      [...values, JSON.stringify(documentationDirectories ?? null)],
-    );
+    const entered = await this.database.query<WorkflowReceipt>(admission, [
+      ...values,
+      JSON.stringify(documentationDirectories ?? null),
+    ]);
     if (entered.rows[0]) return entered.rows[0];
     const existing = await this.replay(caller, id, request);
     if (!existing) throw new Error('Workflow request is unavailable or the project is busy');
@@ -203,9 +216,10 @@ export class WorkflowRequests extends RequiredCheckContributions {
       `UPDATE ${store} SET state='queued', reply=$5,
           answers=CASE WHEN gate->'review'->>'kind'='architecture'
             THEN answers || jsonb_build_object($4::text,$5::text) ELSE answers END
-       WHERE project=$1 AND principal=$2 AND id=$3 AND state='waiting'
+       WHERE project=$1 AND principal=$2 AND id=$3 AND state='waiting' AND reply IS NULL
          AND NOT documentation_only AND gate->>'id'=$4
-         AND (gate->'review'->>'kind' IS DISTINCT FROM 'architecture' OR NOT (answers ? $4))
+         AND (gate->'review'->>'kind' IS DISTINCT FROM 'architecture' OR NOT (answers ? $4)
+              OR (answers->>$4=$5 AND reply IS NULL AND worker IS NULL AND NOT cancellation))
        RETURNING ${columns}`,
       values,
     );
@@ -277,6 +291,7 @@ export class WorkflowRequests extends RequiredCheckContributions {
          SELECT 1 FROM ${store} WHERE project=$1 AND worker=$2 AND state='running'
        )
        RETURNING ${columns},principal,reply,documentation_directories AS "documentationDirectories",
+         floor(extract(epoch from submitted_at)*1000)::double precision AS "submittedAt",
          NULLIF(continuation - 'stagingRecovery','{}'::jsonb) AS continuation,${recoveryBinding} AS "stagingRecovery"`,
       [owner.remote, owner.worker, owner.revision, runtime, owner.request ?? null],
     );
@@ -336,7 +351,7 @@ export class WorkflowRequests extends RequiredCheckContributions {
     if (!retired && (await finishRetainedRound(this.database, owner, request.id))) return true;
     const terminal = !retired && (await this.recoveredOutcome(owner, request));
     if (terminal) await this.settle(owner, request.id, terminal);
-    else await this.resume(owner, request.id);
+    else await this.releaseClaim(owner, request.id, { kind: 'interrupted' });
     return true;
   }
 
@@ -368,16 +383,23 @@ export class WorkflowRequests extends RequiredCheckContributions {
   }
 
   /** Resume the exact command and answer or finish a retained operator cancellation. */
-  private async resume(owner: Worker, id: string) {
-    await this.database.query(
+  async releaseClaim(
+    owner: Worker,
+    id: string,
+    transition: { kind: 'interrupted' } | { kind: 'deferred'; outcome: { kind: 'blocked' } },
+  ) {
+    const deferred = transition.kind === 'deferred' ? JSON.stringify(transition.outcome) : null;
+    const result = await this.database.query(
       `UPDATE ${store}
-       SET worker=NULL,state=CASE WHEN cancellation THEN 'finished' ELSE 'queued' END,
-           outcome=CASE WHEN cancellation THEN $4::jsonb || ${retainedReason} ELSE outcome END,
+       SET worker=NULL,state=CASE WHEN cancellation THEN 'finished' WHEN $5::jsonb IS NOT NULL THEN 'waiting' ELSE 'queued' END,
+           outcome=CASE WHEN cancellation THEN $4::jsonb || ${retainedReason} ELSE COALESCE($5::jsonb,outcome) END,
            gate=CASE WHEN cancellation THEN NULL ELSE gate END,
            reply=CASE WHEN cancellation THEN NULL ELSE reply END
-       WHERE project=$1 AND worker=$2 AND id=$3 AND state='running'`,
-      [owner.remote, owner.worker, id, JSON.stringify(cancelledOutcome)],
+       WHERE project=$1 AND worker=$2 AND id=$3 AND state='running'
+       AND ($5::jsonb IS NULL OR (gate IS NOT NULL AND reply IS NOT NULL))`,
+      [owner.remote, owner.worker, id, JSON.stringify(cancelledOutcome), deferred],
     );
+    if (!result.rowCount) throw new Error('Workflow request ownership was lost');
   }
 
   /** Checkpoint the accepted round before closing the captured inventory. */

@@ -5,7 +5,8 @@ purpose: |
   Standalone SQLite admits a sequential project writer. Hosted PostgreSQL fences writers at
   the admitted scope, distinguishing independent executions from project-exclusive
   reservations. Recovery preserves sibling state, child completion, exact approvals and
-  acknowledged effects. Database alone owns PostgreSQL schema evolution.
+  acknowledged effects. Coordination owns its receipt, journal and admission
+  schema migrations, including continuity on upgrade.
   For a hosted Journal admitted against an isolated PostgreSQL fixture,
   register `fixture.beforeDrop(() => journal.close())` as soon as admission
   returns the Journal. The Journal opens its own worker session through the
@@ -19,11 +20,34 @@ constraints:
 owns:
   - packages/coordination
   - .arc/research/coordination
+dependencies:
+  provides: [execution-journal, receipt-settlement, worker-claims]
+  requires:
+    - capability: migration-engine
+  build: [database]
+  validation: [workflow, data]
+  services: [postgres]
 activityFlow:
+  include: [documentation, refactoring, correction, migration, amendment]
+  verification:
+    after: review
+    regression: required
+    optionalDuring: [documentation, testing, implementation, review]
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+      - command: npm test -- {owner}
+        service: tests
+        parallelWith: npm run build
+      - command: npm test -- {owner} --tag postgresql --require-complete true
+        fixture: postgresql
   sequence: [documentation, testing, implementation, review]
   sequences:
     integrated:
-      purpose: A settled journal behavior with known public assertions and available services. Combine intent, regression and implementation with separate self-review. Use the default for unresolved ownership or cutover.
+      purpose: Only for settled journal work with available services and no ownership or cutover uncertainty and unchanged public behavior. Record intent and characterize the public boundary before editing. Keep separate self-review.
       sequence: [implementation, review]
   requested: [research]
   reflection: reflection
@@ -31,7 +55,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -65,9 +89,10 @@ activities:
     instructions: |-
       Explain which writer can proceed or resume, what a wait retains and how the
       authoritative journal reconstructs answers, checkpoints and child progress.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, testing]
     data:
       resources:
         - execution_evidence
@@ -82,28 +107,18 @@ activities:
 
       Build distinct attempts with separate findings, complete answers, usage, terminal outcomes and event sequences. Assert that recovery sees all applicable history, neither only the first timeline nor only the resumed observer. Cover a successful child retained before the parent cursor advances, a pending exact proposal and approval, an acknowledged checkpoint, and uncertain provider state. Distinguish duplicate replay from a recorded reuse observation.
 
-      Before writing a PostgreSQL upgrade regression shared with Database, identify the public journal and workflow assertions that ordinary PostgreSQL CI can exercise on the candidate schema and the retained-state assertions that require a verified predecessor build. Follow the shared operating protocol for DB app predecessor setup on the Database fixture. Check the actual inputs and test selection in both the isolated owner run and staging CI before choosing the applicability guard. Gate the predecessor-dependent case on the complete fixture, including the verified predecessor input as well as the database connection. Keep candidate-schema assertions applicable in ordinary PostgreSQL CI and obtain evidence that the predecessor case executes under the full fixture. Assert journal and workflow behavior through Coordination's public entry.
+      Before writing a PostgreSQL upgrade regression, identify the public journal and workflow assertions that ordinary PostgreSQL CI can exercise on the candidate schema and the retained-state assertions that require a verified predecessor build. Follow the shared operating protocol for DB app predecessor setup on the Database fixture. Check the actual inputs and test selection in both the isolated owner run and staging CI before choosing the applicability guard. Gate the predecessor-dependent case on the complete fixture, including the verified predecessor input as well as the database connection. Keep candidate-schema assertions applicable in ordinary PostgreSQL CI and obtain evidence that the predecessor case executes under the full fixture. Assert journal and workflow behavior through Coordination's public entry.
 
       Use the actual typed public records and test retention of historical failures. Do not let a repeated generic summary satisfy an assertion that claims complete finding reuse. Invoke the public owner regression to establish the meaningful red and repair fixture or schema setup errors locally. Never mutate the real retained task database as a test convenience.
+    service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, archiving, testing, stack, escalation]
+      include: [source, changes, archiving, testing, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - command: npm test -- {owner}
-          service: tests
-        - command: npm test -- {owner} --tag postgresql --require-complete true
-          fixture: postgresql
-      restartService: tests
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run build
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -115,25 +130,16 @@ activities:
     instructions: |-
       Persist decisions and acknowledged effects atomically with their identities. Reconcile
       external uncertainty before replay. Distinguish resumed attempts and sibling claims.
-      Reuse compatible verified Database work and request only a missing supplier outcome.
+      Contribute schema changes through the public domain migration entry. Request only missing shared infrastructure.
       Derive reports from the canonical journal.
+    service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, archiving, testing, stack, escalation]
-      restartService: tests
+      include: [source, changes, archiving, testing, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run build
-      - command: npm test -- {owner}
-        service: tests
-      - command: npm test -- {owner} --tag postgresql --require-complete true
-        fixture: postgresql
+    verification: []
     standards:
       - investigation
       - readable-typescript
@@ -146,9 +152,10 @@ activities:
       Reopen the real store. Trace pending approval, preserved failures, fence loss,
       retained child completion and interrupted parent advancement. Reject simulated
       durability or loss of sibling records.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, testing]
     data:
       resources:
         - execution_evidence
