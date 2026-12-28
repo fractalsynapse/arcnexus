@@ -30,6 +30,12 @@ export interface Milestone {
   criteria: readonly Criterion[];
   contract?: string;
   catalogPaths?: readonly string[];
+  behavior?: {
+    before: string;
+    action: string;
+    after: string;
+    effects: readonly { capability: string; writer: string; criterion: string }[];
+  };
   checkpointFrom?: string;
   contribution?: string;
   intent?: string;
@@ -37,10 +43,7 @@ export interface Milestone {
   steps: readonly Step[];
 }
 
-export interface Assignment extends Pick<
-  Milestone,
-  'id' | 'owner' | 'criteria' | 'contribution' | 'contract' | 'catalogPaths' | 'checkpointFrom'
-> {
+export interface Assignment extends Omit<Milestone, 'steps'> {
   intent: string;
   dependsOn: readonly string[];
 }
@@ -401,6 +404,8 @@ function validateRetainedScope(milestone: Milestone, current: Milestone | undefi
     current?.checkpointFrom !== milestone.checkpointFrom
   )
     throw new Error('A revision must retain the contract and checkpoint for ' + milestone.id);
+  if (JSON.stringify(current?.behavior) !== JSON.stringify(milestone.behavior))
+    throw new Error('A revision must retain the accepted behavior for ' + milestone.id);
   if (current?.contribution !== milestone.contribution)
     throw new Error('A revision must retain the captured contribution for ' + milestone.id);
 }

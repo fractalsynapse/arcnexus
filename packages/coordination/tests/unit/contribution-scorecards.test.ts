@@ -224,3 +224,75 @@ test('CO-25 resuming retained work charges both attempts without including time 
   assert.equal(card.aboveEfficiencyTarget, false);
   assert.equal(replay(null).linesPerMinute, null);
 });
+
+function deadlineFrames() {
+  const observations = [
+    {
+      plan: {
+        milestones: [
+          { id: 'export', owner: 'warehouse' },
+          { id: 'tax', owner: 'rates' },
+        ],
+      },
+    },
+    { milestoneTiming: { phase: 'dispatched', node: 'export', startedAt: 0, at: 0 } },
+    { nativeStarted: { activation: 'plan', component: 'direction', activity: 'planning' } },
+    { nativeFinished: { activation: 'plan' } },
+    { outcome: { kind: 'blocked' } },
+    { hostRuntime: { image: 'next' } },
+    {
+      contributionNode: 'tax',
+      hostTiming: { phase: 'verification', start: new Date(50).toISOString(), elapsedMs: 10 },
+    },
+    { milestoneTiming: { phase: 'expired', node: 'export', at: 70 } },
+  ];
+  return observations.map((observation, i) => ({
+    sequence: String(i),
+    timestamp: new Date(i * 10).toISOString(),
+    run: 1,
+    goalID: 'g',
+    taskID: 't',
+    observation,
+  }));
+}
+
+test('CO-25 the deadline covers sibling effort, Director turns and restart gaps without transferring ownership', () => {
+  const frames = deadlineFrames();
+  const row = engineeringReport(frames, 70).milestones.export!;
+  assert.equal(row.activations, 0);
+  assert.deepEqual(row.wallClock, {
+    director: 10,
+    recovery: 10,
+    'tax/verification': 10,
+    unobserved: 40,
+  });
+});
+
+test('CO-25 a checkpoint for one writer cannot deliver the shared behavior', (t) => {
+  const j = start(t);
+  const scenario = {
+    before: 'reserved',
+    action: 'reverse invoice',
+    after: 'restored once',
+  };
+  const behavior = { ...scenario, effects: [] };
+  const milestones = [
+    { id: 'sku', owner: 'index', behavior },
+    { id: 'billing', owner: 'pricing', behavior },
+  ];
+  j.record({ plan: { milestones } });
+  close(j, 'sku', 30);
+  const score = (commit?: string) =>
+    engineeringReport(j.timeline(), 180, { kind: commit ? 'merged' : 'failed', commit }).behaviors;
+  assert.deepEqual(score(), [
+    {
+      ...scenario,
+      contributions: ['sku', 'billing'],
+      pending: ['billing'],
+      delivered: false,
+    },
+  ]);
+  close(j, 'billing', 160);
+  assert.equal(score()[0]?.delivered, false);
+  assert.equal(score('accepted')[0]?.delivered, true);
+});

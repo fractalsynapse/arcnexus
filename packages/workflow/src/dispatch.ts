@@ -12,7 +12,11 @@ interface Schedule {
   timing?: MilestoneTimers;
   run(node: Milestone): Promise<Outcome>;
 }
-type Event = { node: string; value: Outcome } | { limit: number | undefined } | { error: unknown };
+type Event =
+  | { checking: true }
+  | { node: string; value: Outcome }
+  | { limit: number | undefined }
+  | { error: unknown };
 
 function capacity(value: number) {
   if (!Number.isSafeInteger(value) || value < 1) throw Error('Invalid active agent limit');
@@ -37,6 +41,8 @@ export class Dispatch {
   private readonly active = new Map<string, Promise<Event>>();
   private readonly decisions: Exclude<Outcome, undefined>[] = [];
   private readonly controller = new AbortController();
+  private readonly checking = new Set<string>();
+  private wake?: () => void;
   private limit = 1;
   private serial = false;
   private draining = false;
@@ -64,9 +70,8 @@ export class Dispatch {
         signal.throwIfAborted();
         if (!this.draining) this.admit();
         if (!this.active.size) break;
-        const pending = [...this.active.values()];
-        if (this.change) pending.push(this.change);
-        this.advance(await Promise.race(pending), stream);
+        const event = await this.next(!!stream);
+        this.advance(event, stream);
       } while (this.active.size);
       return this.decisions;
     } finally {
@@ -86,6 +91,7 @@ export class Dispatch {
 
   /** Apply slot changes to new admissions only. Never cancel a turn on a decrease. */
   private advance(event: Event, stream?: AsyncIterator<number>) {
+    if ('checking' in event) return;
     if ('error' in event) throw event.error;
     if ('limit' in event) {
       if (event.limit === undefined) this.change = undefined;
@@ -105,8 +111,17 @@ export class Dispatch {
     const { session } = this.context;
     const measure = session.measure?.bind(session) ?? unmeasured;
     try {
-      const value = await withStewardContribution(node, () =>
-        measure('milestone', () => this.schedule.run(node)),
+      const value = await withStewardContribution(
+        node,
+        () => measure('milestone', () => this.schedule.run(node)),
+        session.agentLimits
+          ? (active) => {
+              if (active) {
+                this.checking.add(node.id);
+                this.wake?.();
+              } else this.checking.delete(node.id);
+            }
+          : undefined,
       );
       return { node: node.id, value };
     } catch (error) {
@@ -118,7 +133,7 @@ export class Dispatch {
   private admit() {
     const { plan, accepted, timing } = this.schedule;
     timing?.queue(plan, accepted);
-    if (this.serial || this.active.size >= this.limit) return;
+    if (this.serial || this.active.size - this.checking.size >= this.limit) return;
     const active = [...this.active.keys()].filter((id) => !accepted.has(id));
     const ready = readyMilestones(
       this.context.session.capture,
@@ -134,7 +149,22 @@ export class Dispatch {
       this.serial = only;
       timing?.dispatch(node.id);
       this.active.set(node.id, this.start(node));
-      if (only || this.active.size >= this.limit) break;
+      if (only || this.active.size - this.checking.size >= this.limit) break;
     }
+  }
+
+  /** Wake when capacity changes, a sibling completes or a formal check begins. */
+  private async next(stream: boolean) {
+    const pending = [...this.active.values()];
+    if (this.change) pending.push(this.change);
+    if (stream)
+      pending.push(
+        new Promise<Event>((resolve) => {
+          this.wake = () => resolve({ checking: true });
+        }),
+      );
+    const event = await Promise.race(pending);
+    this.wake = undefined;
+    return event;
   }
 }

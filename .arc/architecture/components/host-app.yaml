@@ -16,6 +16,8 @@ dependencies:
   requires:
     - capability: checked-execution
     - capability: task-lifecycle
+    - capability: receipt-settlement
+    - capability: worker-claims
   build: [execution, workflow]
   validation: [launcher-app]
 activityFlow:

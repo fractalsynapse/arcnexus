@@ -21,7 +21,7 @@ owns:
   - packages/coordination
   - .arc/research/coordination
 dependencies:
-  provides: [execution-journal]
+  provides: [execution-journal, receipt-settlement, worker-claims]
   requires:
     - capability: migration-engine
   build: [database]

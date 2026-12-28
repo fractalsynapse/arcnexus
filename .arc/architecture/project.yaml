@@ -1,6 +1,7 @@
 id: arcnexus
 remote: https://github.com/fractalsynapse/arcnexus.git
 knowledgeRoot: .arc
+requireBehavior: true
 milestoneTiming:
   targetMinutes: 15
   hardMinutes: 30

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Preserve unconsumed answers during deferred admission, bind changed behavior
+  to accountable writers and acceptance, share Director context across revisions,
+  overlap independent engineering with checks and report elapsed time separately
+  from owner effort (#861).
+
 - Show stewards and the Director downstream acceptance and dependency paths
   before changes and when resolving supplier requests (#861).
 

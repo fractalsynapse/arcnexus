@@ -1,3 +1,4 @@
+import { verifyAdmissionHold, verifyAdmissionCancellation } from '../fixtures/admission-hold.js';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -444,4 +445,15 @@ test(
     await assert.rejects(requests.claim(changed), /pinned Host image/);
     assert.equal((await requests.claim(owner))?.id, id);
   },
+);
+
+test(
+  'A deferred admission preserves the answered gate across worker replacement',
+  { skip: !connectionString },
+  verifyAdmissionHold,
+);
+test(
+  'A cancellation releases the assigned worker without reviving a deferred receipt',
+  { skip: !connectionString },
+  verifyAdmissionCancellation,
 );

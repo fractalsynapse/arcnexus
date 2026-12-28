@@ -63,6 +63,12 @@ export function supplierAssignment(
   const requests = context.supplierRequests;
   return {
     ...context,
+    behavior: milestone.behavior,
+    consumers: plan?.milestones.flatMap(({ id, behavior }) =>
+      behavior?.effects.some((e) => e.writer === milestone.id && id !== milestone.id)
+        ? [{ id, behavior }]
+        : [],
+    ),
     dependencyReview: dependencyReview(plan, milestone.id),
     provisioning: provisioning(task, milestone, activity),
     runnerAvailability: runnerAvailability(task, milestone, plan, requests),

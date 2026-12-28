@@ -439,3 +439,45 @@ test('DI-6 available capabilities need no delivery and missing ones require a re
   );
   assert.equal(plan(input, { ...correction, dependsOn: ['accounts'] }).kind, 'plan');
 });
+
+test('DI-6 a behavior must link the exact effect to the writer and its own acceptance before dispatch', () => {
+  const scoped = deliveryScope();
+  const input = assignment('accounts', 'supplier');
+  const work = assignment('export', 'consumer', ['accounts']);
+  const effect = { capability: 'balances', writer: 'accounts', criterion: 'accounts-coverage' };
+  const submit = (requirement: typeof effect) => {
+    const behavior = {
+      before: 'A refund is pending',
+      action: 'Export the adjusted invoice',
+      after: 'The refund appears once',
+      effects: [requirement],
+    };
+    return decodeDirectorResponse(
+      { kind: 'plan', plan: { focus, milestones: [input, { ...work, behavior }] } },
+      undefined,
+      scoped,
+    );
+  };
+  assert.equal(submit(effect).kind, 'plan');
+  assert.throws(() => submit({ ...effect, criterion: 'export-coverage' }), /criterion/);
+  assert.throws(() => submit({ ...effect, writer: 'export' }), /writer/);
+  assert.throws(() => submit({ ...effect, capability: 'unregistered' }), /capability/);
+});
+
+test('a captured behavior requirement rejects a plan with only a broad capability and no observable transition', () => {
+  const scoped = { ...capture, project: { ...capture.project, requireBehavior: true } };
+  const submit = (behavior?: unknown) =>
+    decodeDirectorResponse(
+      {
+        kind: 'plan',
+        plan: { focus, milestones: [{ ...assignment('export', 'consumer'), behavior }] },
+      },
+      undefined,
+      scoped,
+    );
+  assert.throws(() => submit(), /behavior/);
+  assert.throws(
+    () => submit({ before: ' ', action: 'Export', after: 'Invoice', effects: [] }),
+    /behavior/,
+  );
+});

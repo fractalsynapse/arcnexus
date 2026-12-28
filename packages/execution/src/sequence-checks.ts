@@ -1,3 +1,4 @@
+import { duringVerification } from './correction-turns.js';
 import { amendmentChecks } from './amendment-checks.js';
 import { taskPlan } from './task-records.js';
 import type { Milestone } from '../../direction/src/index.js';
@@ -21,7 +22,10 @@ export function affectedConsumers(task: HostTask, node: Milestone, scope: Stewar
     nodes.filter((m) => m.owner === node.owner && m.id !== node.id).map((m) => m.id),
   );
   for (const dependency of nodes) {
-    if (dependency.owner === node.owner || !node.dependsOn?.includes(dependency.id)) continue;
+    if (dependency.owner === node.owner) continue;
+    if (dependency.behavior?.effects.some((effect) => effect.writer === node.id))
+      owners.add(dependency.owner);
+    if (!node.dependsOn?.includes(dependency.id)) continue;
     if (
       dependency.checkpointFrom === node.id ||
       dependency.dependsOn?.some((id) => boundary.has(id))
@@ -71,7 +75,11 @@ export async function completeSequence(...args: Parameters<typeof completionChec
   const [task, node, scope, checks, correction, signal] = args;
   const policy = scopedChecks(task, node, scope);
   if (policy) return completionChecks(task, node, scope, checks, correction, signal, policy);
-  return (await completionChecks(...args)) ?? consumers(task, node, scope, signal);
+  if (task.capture.components[node.owner]?.activityFlow.verification?.after !== scope.activity)
+    return completionChecks(...args);
+  return duringVerification(
+    async () => (await completionChecks(...args)) ?? consumers(task, node, scope, signal),
+  );
 }
 
 /** A recovered sequence must also account for consumer evidence on the resumed tree. */

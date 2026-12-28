@@ -20,6 +20,7 @@ dependencies:
   requires:
     - capability: execution-strategy
     - capability: execution-journal
+    - capability: execution-admission
     - capability: candidate-acceptance
   build: [direction, coordination, verification]
   validation: [commands, host-app]

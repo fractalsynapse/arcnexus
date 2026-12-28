@@ -351,7 +351,7 @@ export class WorkflowRequests extends RequiredCheckContributions {
     if (!retired && (await finishRetainedRound(this.database, owner, request.id))) return true;
     const terminal = !retired && (await this.recoveredOutcome(owner, request));
     if (terminal) await this.settle(owner, request.id, terminal);
-    else await this.resume(owner, request.id);
+    else await this.releaseClaim(owner, request.id, { kind: 'interrupted' });
     return true;
   }
 
@@ -383,16 +383,23 @@ export class WorkflowRequests extends RequiredCheckContributions {
   }
 
   /** Resume the exact command and answer or finish a retained operator cancellation. */
-  private async resume(owner: Worker, id: string) {
-    await this.database.query(
+  async releaseClaim(
+    owner: Worker,
+    id: string,
+    transition: { kind: 'interrupted' } | { kind: 'deferred'; outcome: { kind: 'blocked' } },
+  ) {
+    const deferred = transition.kind === 'deferred' ? JSON.stringify(transition.outcome) : null;
+    const result = await this.database.query(
       `UPDATE ${store}
        SET worker=NULL,state=CASE WHEN cancellation THEN 'finished' ELSE 'queued' END,
-           outcome=CASE WHEN cancellation THEN $4::jsonb || ${retainedReason} ELSE outcome END,
+           outcome=CASE WHEN cancellation THEN $4::jsonb || ${retainedReason} ELSE COALESCE($5::jsonb,outcome) END,
            gate=CASE WHEN cancellation THEN NULL ELSE gate END,
            reply=CASE WHEN cancellation THEN NULL ELSE reply END
-       WHERE project=$1 AND worker=$2 AND id=$3 AND state='running'`,
-      [owner.remote, owner.worker, id, JSON.stringify(cancelledOutcome)],
+       WHERE project=$1 AND worker=$2 AND id=$3 AND state='running'
+       AND ($5::jsonb IS NULL OR (gate IS NOT NULL AND reply IS NOT NULL))`,
+      [owner.remote, owner.worker, id, JSON.stringify(cancelledOutcome), deferred],
     );
+    if (!result.rowCount) throw new Error('Workflow request ownership was lost');
   }
 
   /** Checkpoint the accepted round before closing the captured inventory. */

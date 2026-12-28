@@ -15,6 +15,19 @@ accepted plan in Coordination. The host renders it under Direction's
   stable acceptance IDs and dependencies. A proposed component names the
   missing responsibility and waits at an architectural gate.
 
+Group work by observable behavior. Trace the public action from its initial
+state to every changed effect, including failure and recovery. Identify the
+last component that actually writes each result. Bind each changed capability
+to its writer's assignment and exact acceptance criterion in behavior.effects.
+Use the same before, action and after for contributions proving a common result.
+An existing interface name alone cannot establish that a new transition works.
+Cite evidence for unchanged prerequisites. Give the consumer the assembled
+scenario and negative control. Keep each owner's edits and checks separate.
+When two changes cannot compile independently, use the linked checkpoint
+and verify the combined candidate before integration. Carry a demonstrated
+failure and its source references forward into a focused correction. Do not
+repeat a completed investigation or copy recovery logs into assignment intent.
+
 Use stable IDs for delivery dependencies. Name a predecessor only for work
 whose result must exist first. Reuse available capabilities. Build inputs,
 affected consumers, service startup, evidence retrieval and exclusive resources

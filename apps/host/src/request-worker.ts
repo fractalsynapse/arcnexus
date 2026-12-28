@@ -66,6 +66,11 @@ async function settleResult(
     if (owner.request) throw new Error('The interrupted receipt requires Host reconciliation');
     return;
   }
+  if (outcome.kind === 'blocked' && observer.pendingAdmission)
+    return requests.releaseClaim(owner, id, {
+      kind: 'deferred',
+      outcome: { ...outcome, kind: 'blocked' },
+    });
   const waiting = outcome.kind === 'blocked' || (outcome.kind === 'round' && !outcome.completed);
   await requests.settle(owner, id, outcome, waiting ? observer.held : undefined);
 }
@@ -88,6 +93,17 @@ class RequestObserver implements TaskObserver {
       submittedAt: number | null;
     },
   ) {}
+
+  /** An unobserved gate is not evidence that admission consumed the saved answer. */
+  get pendingAdmission() {
+    return (
+      !this.bind &&
+      !this.used &&
+      !this.held &&
+      this.saved.gate !== null &&
+      this.saved.reply !== null
+    );
+  }
 
   /** Relay the immutable database submission time, independent of Host startup and retries. */
   get submittedAt() {

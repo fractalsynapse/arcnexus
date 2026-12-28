@@ -228,7 +228,7 @@ function assertAssignmentFields(value: object) {
   const fields = Object.keys(value).sort();
   assert.deepEqual(
     fields,
-    'catalogPaths checkpointFrom contract contribution criteria dependsOn id intent owner'.split(
+    'behavior catalogPaths checkpointFrom contract contribution criteria dependsOn id intent owner'.split(
       ' ',
     ),
   );

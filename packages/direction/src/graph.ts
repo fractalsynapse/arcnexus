@@ -31,6 +31,7 @@ export function checkDeliveries(capture: Capture, plan: Plan, completed: number)
   const providers = team.providers(capture.components);
   const owners = new Map(plan.milestones.map((node) => [node.id, node.owner]));
   for (const node of plan.milestones.slice(completed)) {
+    validateEffects(plan, node, providers);
     const profile = capture.components[node.owner]?.dependencies;
     for (const { capability, when } of profile?.requires ?? []) {
       if (when && !when.includes(node.contribution ?? 'default')) continue;
@@ -68,4 +69,30 @@ export function dependencyReview(plan: Plan | undefined, origin: string, target?
       action:
         'These consumers already depend on this milestone. Before editing, trace each affected public call through failure, recovery and persistence at the owning boundary. Use existing capabilities where sufficient. If a consumer must change first, raise the specific missing behavior and evidence immediately. Reversing the whole path creates a cycle. Isolate the smallest independent prerequisite or use a supported joint checkpoint. Keep unrelated work downstream.',
     };
+}
+
+function validateEffects(
+  plan: Plan,
+  node: Milestone,
+  providers: ReturnType<typeof team.providers>,
+) {
+  for (const effect of node.behavior?.effects ?? []) {
+    const provider = providers.get(effect.capability);
+    if (!provider) throw Error('Unknown capability ' + effect.capability);
+    const writer = plan.milestones.find((m) => m.id === effect.writer);
+    if (
+      !writer ||
+      writer.owner !== provider.owner ||
+      (writer.id !== node.id && !node.dependsOn?.includes(writer.id))
+    )
+      throw Error(
+        node.id +
+          ' needs the accountable writer for ' +
+          effect.capability +
+          ' from ' +
+          provider.owner,
+      );
+    if (!writer.criteria.some((c) => c.id === effect.criterion))
+      throw Error('Unknown writer criterion ' + effect.criterion + ' on ' + writer.id);
+  }
 }

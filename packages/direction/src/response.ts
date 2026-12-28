@@ -174,13 +174,34 @@ function bindAssignment(capture: Capture, value: unknown, path: string) {
     'contract',
     'catalogPaths',
     'checkpointFrom',
+    'behavior',
   ]);
   ownership(entry, path, true);
+  if (capture.project.requireBehavior && entry.behavior === undefined)
+    throw new DirectorResponseError(
+      path + '.behavior: describe the observable transition and accountable effects',
+    );
   assignmentFields(entry, path);
   return directorBoundary(() => bindAssignmentSequence(capture, entry as unknown as Assignment));
 }
 
 function assignmentFields(entry: Record<string, unknown>, path: string) {
+  if (entry.behavior !== undefined) {
+    const scope = path + '.behavior';
+    const behavior = mapping(entry.behavior, scope);
+    permittedFields(behavior, scope, ['before', 'action', 'after', 'effects']);
+    for (const key of ['before', 'action', 'after']) {
+      const value = behavior[key];
+      string(value, scope + '.' + key);
+      if (!value.trim()) throw new DirectorResponseError(scope + '.' + key + ': empty behavior');
+    }
+    list(behavior.effects, scope + '.effects', (value, location) => {
+      const effect = mapping(value, location);
+      const keys = ['capability', 'writer', 'criterion'];
+      permittedFields(effect, location, keys);
+      for (const key of keys) string(effect[key], location + '.' + key);
+    });
+  }
   if (entry.catalogPaths !== undefined) list(entry.catalogPaths, path + '.catalogPaths', string);
   for (const key of ['contract', 'checkpointFrom'])
     if (entry[key] !== undefined) string(entry[key], path + '.' + key);

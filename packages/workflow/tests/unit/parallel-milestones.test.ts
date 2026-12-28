@@ -170,3 +170,27 @@ test('a new supplier is a real delivery prerequisite even when project concurren
     'required',
   ]);
 });
+
+test('WFL-16 independent work uses an idle agent slot while a sibling verifies', async () => {
+  const { task, first, finish, started, limit } = concurrent();
+  const { duringVerification } = await import('../../../execution/src/index.js');
+  task.agent.execute = async (_session, node) => {
+    started.push(node.id);
+    if (node.id === 'invoice') {
+      const checks = async () => {
+        first.release();
+        await finish.ready;
+      };
+      await duringVerification(checks);
+    }
+    return { kind: 'completed', evidence: [] };
+  };
+  const run = task.run();
+  await first.ready;
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const overlap = started.slice();
+  finish.release();
+  limit.release();
+  assert.equal((await run).kind, 'merged');
+  assert.deepEqual(overlap, ['invoice', 'ledger', 'proof']);
+});

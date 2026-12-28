@@ -481,3 +481,18 @@ test('EX-26 restored thread charges only new provider usage, including cache and
   assert.deepEqual(turn.usage, { input_tokens: 7, cached_input_tokens: 0, output_tokens: 2 });
   assert.equal(turn.firstInference.inputTokens, 7);
 });
+
+test('a Director revision retains the initial strategy thread inside one task only', async () => {
+  const { withTaskConversations } = await import('../../src/index.js');
+  const task = managedTask(new IsolatedTurns());
+  configureReflection(task);
+  const view = { ...fixtureView, actor: 'director' as const, conversation: 'strategy' };
+  const plan = (milestone: string) => correctionTurn(task, view, { milestone, goal: 'deliver' });
+  const original = await withTaskConversations(async () => {
+    const first = await plan('Initial planning');
+    assert.ok(first.path);
+    assert.equal((await plan('Pending plan revision')).path, first.path);
+    return first.path;
+  });
+  assert.notEqual((await withTaskConversations(() => plan('Initial planning'))).path, original);
+});

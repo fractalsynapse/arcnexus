@@ -65,6 +65,7 @@ const timing = z
 const projectSchema = z.object({
   capabilities: capabilityCatalog,
   checks: policies,
+  requireBehavior: z.boolean().optional(),
   milestoneTiming: timing.optional(),
   contributionFamilies: contributionFamilies.optional(),
 });

@@ -1,8 +1,10 @@
+import { DeadlineLedger } from './deadline-ledger.js';
 import { supplierEpisodes } from './supplier-episodes.js';
 import type { JournalEvent } from './journal-types.js';
 import { RunMeasurements } from './measurements.js';
 
 interface Node {
+  behavior?: { before: string; action: string; after: string; effects: { writer: string }[] };
   id: string;
   owner: string;
   criteria?: { id: string }[];
@@ -210,7 +212,7 @@ class Contribution {
   }
 
   /** Preserve original observations by sequence, including corrections and failed attempts. */
-  report(node: Node, now: number) {
+  report(node: Node, now: number, ledger: DeadlineLedger) {
     const window = this.window(now);
     const dispatch = this.clocks.findLast((c) => c.phase === 'dispatched' || c.phase === 'trial');
     const rows = this.frames.map((f) => f.observation as Observation);
@@ -234,6 +236,7 @@ class Contribution {
       endedAt: window?.end,
       target: dispatch?.target,
       deadline: dispatch?.deadline,
+      wallClock: window ? ledger.window(window.start, window.end) : null,
       ...phases(this.frames, window),
       ...measured(this.frames, now),
       ...this.evidence(rows),
@@ -291,6 +294,7 @@ function criticalPath(nodes: Node[], work: Map<string, Contribution>, now: numbe
 
 /** Reconstruct a receipt from its own append-only observations, including interleaved siblings. */
 class Accounting {
+  private readonly ledger = new DeadlineLedger();
   readonly work = new Map<string, Contribution>();
   private readonly actors = new Map<string, string>();
   private readonly revisions: unknown[] = [];
@@ -303,6 +307,7 @@ class Accounting {
   /** A task-wide verdict is charged only after the finishing contribution enters assembly. */
   accept(record: Observation, frame?: JournalEvent) {
     if (!record) return;
+    if (frame) this.ledger.observe(frame);
     if (record.outcome?.kind === 'blocked')
       this.heldAt = frame?.timestamp ? Date.parse(frame.timestamp) : undefined;
     if (record.plan?.milestones) {
@@ -341,7 +346,29 @@ class Accounting {
   /** Only the closing node needs a live scorecard. Remaining nodes are summarized on delivery. */
   closing(id: string, at: number) {
     const node = this.nodes.find((n) => n.id === id);
-    return node && this.work.get(id)?.report(node, at);
+    return node && this.work.get(id)?.report(node, at, this.ledger);
+  }
+
+  /** A producer's checkpoint alone cannot deliver the assembled public scenario. */
+  private behaviors(commit?: string) {
+    const scenarios = new Map<
+      string,
+      { before: string; action: string; after: string; writers: Set<string> }
+    >();
+    for (const { id, behavior } of this.nodes) {
+      if (!behavior) continue;
+      const { before, action, after, effects } = behavior;
+      const key = JSON.stringify([before, action, after]);
+      const group = scenarios.get(key) ?? { before, action, after, writers: new Set<string>() };
+      group.writers.add(id);
+      for (const { writer } of effects) group.writers.add(writer);
+      scenarios.set(key, group);
+    }
+    return [...scenarios.values()].map(({ writers, ...scenario }) => {
+      const contributions = [...writers];
+      const pending = contributions.filter((id) => !this.work.get(id)?.closure);
+      return { ...scenario, contributions, pending, delivered: Boolean(commit && !pending.length) };
+    });
   }
 
   /** Keep accepted original outcomes separate from graph additions and failed landings. */
@@ -349,7 +376,7 @@ class Accounting {
     const milestones = Object.fromEntries(
       this.nodes.flatMap((n) => {
         const item = this.work.get(n.id);
-        return item ? [[n.id, item.report(n, now)] as const] : [];
+        return item ? [[n.id, item.report(n, now, this.ledger)] as const] : [];
       }),
     );
     const acceptedOriginal = (this.original ?? []).filter((id) => this.work.get(id)?.closure);
@@ -360,6 +387,7 @@ class Accounting {
     return {
       commit,
       acceptedOriginal,
+      behaviors: this.behaviors(commit),
       original: this.original,
       graph: this.revisions,
       milestones,

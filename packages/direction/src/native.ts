@@ -46,6 +46,19 @@ const milestoneIdentity = {
 
 const plannedAssignment = {
   ...milestoneIdentity,
+  behavior: {
+    before: 'Initial observable state including any unconsumed input',
+    action: 'Public operation including failure or recovery',
+    after: 'Observable result and negative control on the assembled candidate',
+    effects: [
+      {
+        capability:
+          'Declared capability whose behavior must change. Trace through the final writer before dispatch. Omit unchanged effects already proven at baseline.',
+        writer: 'Exact owning milestone id, either self or a direct dependency',
+        criterion: 'Acceptance id on that writer proving this effect',
+      },
+    ],
+  },
   contract:
     'optional exact registered contract file owned by this milestone when a change requires separate human approval before work; otherwise omit',
   catalogPaths: [
