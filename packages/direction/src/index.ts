@@ -1,5 +1,5 @@
 import { checkDeliveries, dependencyPaths } from './graph.js';
-export { dependencyReview } from './graph.js';
+export { dependencyReview, privateDeliveriesReady } from './graph.js';
 import type { VerifiedGoalRun } from '../../execution/src/index.js';
 import { team } from '../../team/src/index.js';
 import { assertCatalogReview, type Capture } from '../../architecture/src/index.js';

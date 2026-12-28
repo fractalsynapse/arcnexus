@@ -373,7 +373,7 @@ test(
     const read = () => project.check('redis-cli GET receipt');
     assert.doesNotMatch((await right.work.run(read)).output, /^private$/m);
     assert.match((await left.work.run(read)).output, /^private$/m);
-    assert.equal((await left.run('arc-stack down')).status, 0);
+    await left.work.release(t.signal);
     await assert.rejects(fetch(left.url));
     assert.equal(await discover(right.run.client), right.url);
     await project.broker.close();

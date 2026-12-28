@@ -204,14 +204,12 @@ export class Journal extends JournalHistory {
 
   /** Append only while the native backend still owns this project. */
   record(event: unknown) {
+    // One writer owns this run. Replay its committed prefix before taking the shared lock.
+    const observation = scoredClosure(event, () => this.timeline());
     this.database.exec('BEGIN IMMEDIATE');
     try {
       this.database.guard(this.run);
-      const frame = append(
-        this.database,
-        this,
-        scoredClosure(event, () => this.timeline()),
-      );
+      const frame = append(this.database, this, observation);
       if (isArchitecture(event)) this.architecture = true;
       this.observeTiming(event);
       this.database.exec('COMMIT');

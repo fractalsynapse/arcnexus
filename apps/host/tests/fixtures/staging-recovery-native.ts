@@ -332,8 +332,10 @@ class NativeRecovery {
       criteria: [criterion.id],
       evidence: ['prior-evidence.log'],
     };
-    journal.record({ councilStarted: { members, candidate } });
-    journal.record({ councilDecision: { members, verdict } });
+    if (this.variant !== 'clean') {
+      journal.record({ councilStarted: { members, candidate } });
+      journal.record({ councilDecision: { members, verdict } });
+    }
     journal.record({ candidate: { digest: candidate }, verdict });
   }
 

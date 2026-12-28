@@ -6,7 +6,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Milestone, Plan } from '../../direction/src/index.js';
-import { provisionServices } from './test-stack.js';
+import { manageServices } from './test-stack.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
 
@@ -174,7 +174,7 @@ export class ContributionWorkspace {
     try {
       return await active.run(this, async () => {
         if (signal && !this.prepared && this.task.config.testStackSocket) {
-          await this.task.measure('services', () => provisionServices(this.task, signal));
+          await this.task.measure('services', () => manageServices(this.task, signal, 'up'));
           this.prepared = true;
         }
         return work();
@@ -182,6 +182,15 @@ export class ContributionWorkspace {
     } finally {
       leases.delete(this.path);
     }
+  }
+
+  /** Release the isolated services after integration and Reflection have both completed. */
+  async release(signal: AbortSignal) {
+    if (!this.prepared) return;
+    await this.run(() =>
+      this.task.measure('services', () => manageServices(this.task, signal, 'down')),
+    );
+    this.prepared = false;
   }
 
   /** Resolve only a clean, historically recorded contribution under the original task claim. */

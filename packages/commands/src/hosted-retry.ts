@@ -59,8 +59,17 @@ export class HostedRetry {
     };
   }
 
-  /** Project a capability only for the caller and the exact finished receipt they can reopen. */
+  /** Project a capability only for the caller and the exact retained receipt they can reopen. */
   async present(scope: DataScope, caller: Caller, receipt: OwnedReceipt) {
+    if (receipt.state === 'waiting') {
+      const held = await this.requests.retryCheckpoint(caller, receipt);
+      if (held?.kind === 'admission')
+        return workflowReceipt.parse({
+          ...receipt,
+          gate: null,
+          retryable: await this.allowed(scope),
+        });
+    }
     if (receipt.state !== 'finished') return workflowReceipt.parse(receipt);
     const checkpoint = await this.checkpoint(scope, caller, receipt);
     return workflowReceipt.parse({ ...receipt, retryable: !('reason' in checkpoint) });
@@ -94,7 +103,6 @@ export class HostedRetry {
   ): Promise<
     NonNullable<Awaited<ReturnType<WorkflowRequests['retryCheckpoint']>>> | { reason: string }
   > {
-    if (receipt.state !== 'finished' || receipt.gate) return { reason: noCheckpoint };
     if (!workflowRequest.safeParse(receipt.request).success)
       return {
         reason: 'This historical request cannot be retried with the current command format.',

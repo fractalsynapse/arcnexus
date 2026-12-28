@@ -285,19 +285,19 @@ export function assemblyExit(result: Awaited<ReturnType<typeof runStackCheck>>) 
   };
 }
 
-/** Bring up the captured source and retain readiness and image evidence before activation. */
-export async function provisionServices(task: HostTask, signal: AbortSignal) {
+/** Start or retire only the bound milestone stack and retain its lifecycle evidence. */
+export async function manageServices(task: HostTask, signal: AbortSignal, action: 'up' | 'down') {
   const cwd = task.worktree;
   const scope = serviceScope();
   if (!cwd || !scope) throw Error('Missing milestone service binding');
   const prepared = await runStackCheck(
     task,
     'development services',
-    { executable: 'arc-stack', args: ['up'], cwd, stack: { action: 'up' } },
-    task.artifact('provision.log'),
+    { executable: 'arc-stack', args: [action], cwd, stack: { action } },
+    task.artifact(action === 'up' ? 'provision.log' : 'teardown.log'),
     signal,
   );
-  task.note({ developmentServices: { scope, ...prepared } });
+  task.note({ developmentServices: { scope, action, ...prepared } });
   signal.throwIfAborted();
   if (prepared.status !== 0)
     throw Error('Development environment unavailable: ' + readFileSync(prepared.log, 'utf8'));

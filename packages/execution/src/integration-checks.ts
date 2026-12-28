@@ -15,11 +15,11 @@ export async function recheckIntegration(
   signal: AbortSignal,
 ) {
   const { task } = space;
-  const scope = integrationScope(space, node);
+  const scopes = integrationScopes(space, node);
   const tree = git(task.worktree!, 'rev-parse', commit + '^{tree}');
   return active.run(space, () =>
     withOverlay(task, commit, tree, async (context) => {
-      for (const target of [scope, ...affectedConsumers(task, node, scope)]) {
+      for (const target of scopes) {
         const { owner, activity } = target;
         const { shell } = task.capture.inspectVerification(owner, activity).grants;
         for (const command of shell.verification) {
@@ -35,16 +35,22 @@ export async function recheckIntegration(
   );
 }
 
-function integrationScope(space: ContributionWorkspace, node: Milestone) {
+function integrationScopes(space: ContributionWorkspace, node: Milestone) {
   const { task } = space;
   const owner = node.owner;
   if (space.binding.id !== node.id || space.binding.owner !== owner)
     throw Error('Foreign integration scope');
   const gate = task.capture.components[owner]!.activityFlow.verification;
-  if (!gate) throw Error('Missing contribution verification for ' + owner);
-  return {
-    owner,
-    activity: gate.after,
-    activityVerification: { mode: 'revalidation' as const, milestone: node.id },
-  };
+  const activities = gate
+    ? [gate.after]
+    : node.steps.filter((step) => !step.inapplicable).map((step) => step.activity);
+  if (!activities.length) throw Error('Missing contribution verification for ' + owner);
+  return activities.flatMap((activity) => {
+    const scope = {
+      owner,
+      activity,
+      activityVerification: { mode: 'revalidation' as const, milestone: node.id },
+    };
+    return [scope, ...affectedConsumers(task, node, scope)];
+  });
 }

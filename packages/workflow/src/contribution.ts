@@ -33,6 +33,7 @@ function openWork(
       : services.delivery.contribution?.(session, milestone, lifetime);
   return {
     deliveryConflict: scope?.deliveryConflict,
+    release: scope?.release,
     run: <T>(work: () => Promise<T>) => (scope ? scope.run(work) : work()),
     integrate: (signal: AbortSignal) => scope?.integrate(signal),
   };
@@ -55,6 +56,7 @@ async function finishContribution(
   signal.throwIfAborted();
   const result = integration.value;
   if (result?.kind === 'conflict') return conflict(node, result.diagnostic, session);
+  await work.release?.(signal);
   return {
     id: node.id,
     owner: node.owner,

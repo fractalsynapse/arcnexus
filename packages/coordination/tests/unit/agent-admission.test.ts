@@ -217,3 +217,16 @@ test(
     });
   },
 );
+
+test('a matching hosted objective cannot import another operator’s strategy', native, async (t) => {
+  const { journal, fixture, owner } = await setup(t);
+  const goal = journal.goal;
+  journal.record({ graph: { identity: randomUUID() }, plan: { focus: 'Private criteria' } });
+  const outcome = { kind: 'failed', reason: 'Interrupted', evidence: [] };
+  journal.finish(outcome);
+  await fixture.requests.settle(owner, owner.request, outcome);
+  journal.close();
+  fixture.caller.principal = randomUUID();
+  const next = await fixture.admit(goal);
+  assert.equal(next.journal.priorGraph(), undefined);
+});

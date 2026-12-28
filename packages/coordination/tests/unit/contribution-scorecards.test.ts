@@ -1,3 +1,5 @@
+import { DatabaseSync } from 'node:sqlite';
+import { journalPath } from '../../src/journal-path.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,13 +8,21 @@ import test, { type TestContext } from 'node:test';
 import { Coordination, Journal, engineeringReport } from '../../src/index.js';
 
 export const suite = { owner: 'coordination', level: 'unit', tags: ['regression'] } as const;
-function start(t: TestContext) {
+function verifyUnlocked(t: TestContext, journal: Journal, path: string) {
+  const sibling = new DatabaseSync(path);
+  t.after(() => sibling.close());
+  const read = journal.timeline.bind(journal);
+  t.mock.method(journal, 'timeline', () => {
+    sibling.exec('BEGIN IMMEDIATE; ROLLBACK');
+    return read();
+  });
+}
+
+function start(t: TestContext, probeLock = false) {
   const storage = mkdtempSync(join(tmpdir(), 'scorecards-'));
   t.after(() => rmSync(storage, { recursive: true, force: true }));
-  const journal = new Coordination(storage).admit(
-    'https://example.invalid/warehouse.git',
-    'Keep stock accurate',
-  );
+  const remote = 'https://example.invalid/warehouse.git';
+  const journal = new Coordination(storage).admit(remote, 'Keep stock accurate');
   assert(journal instanceof Journal);
   t.after(() => journal.close());
   const milestones = [
@@ -33,6 +43,7 @@ function start(t: TestContext) {
       milestoneTiming: { phase: 'dispatched', node, at: startedAt, startedAt, queuedMs: 4 },
     });
   }
+  if (probeLock) verifyUnlocked(t, journal, journalPath(storage, remote));
   return journal;
 }
 function close(journal: Journal, id: string, at: number, final = false) {
@@ -49,7 +60,7 @@ function stage(journal: Journal, node: string, phase: string, at: number, elapse
 }
 
 test('CO-25 closure saves independent scorecards for overlapping work without sibling attribution', (t) => {
-  const j = start(t);
+  const j = start(t, true);
   stage(j, 'sku', 'verification', 10, 50);
   stage(j, 'billing', 'activation', 30, 40);
   stage(j, 'sku', 'integration', 50, 30);

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Keep hosted strategy reuse within the originating operator, pause deferred
+  admissions for retry, serialize verification decisions, release completed
+  services, check private dependencies and merged activities, and reconcile
+  earlier staging effects before requiring council approval for a new landing (#861).
+
 - Preserve unconsumed answers during deferred admission, bind changed behavior
   to accountable writers and acceptance, share Director context across revisions,
   overlap independent engineering with checks and report elapsed time separately

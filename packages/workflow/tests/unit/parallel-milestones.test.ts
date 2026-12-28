@@ -194,3 +194,30 @@ test('WFL-16 independent work uses an idle agent slot while a sibling verifies',
   assert.equal((await run).kind, 'merged');
   assert.deepEqual(overlap, ['invoice', 'ledger', 'proof']);
 });
+
+test('a dynamically discovered verification review excludes sibling dispatch until adoption', async () => {
+  const { task, started, limit, finish } = concurrent(true);
+  const entered = pause();
+  const resume = pause();
+  const stage = { ...milestone('review-scope', 'supplier', []), catalogPaths: ['profile.yaml'] };
+  let approved = false;
+  let calls = 0;
+  task.agent.verificationPrerequisite = (_, consumer) =>
+    !approved && consumer.id === 'invoice' ? { stage, index: 0, expected: 'scope' } : undefined;
+  task.agent.approveProtectedChanges = async () => {
+    calls++;
+    entered.release();
+    await resume.ready;
+    approved = true;
+  };
+  const running = task.run();
+  await entered.ready;
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const pending = { calls, active: started.slice() };
+  resume.release();
+  finish.release();
+  limit.release();
+  const outcome = await running;
+  assert.deepEqual(pending, { calls: 1, active: [] });
+  assert.equal(outcome.kind, 'merged');
+});

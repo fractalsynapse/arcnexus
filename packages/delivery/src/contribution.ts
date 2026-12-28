@@ -58,6 +58,7 @@ export const hostContribution: NonNullable<WorkflowServices['delivery']['contrib
   return {
     deliveryConflict: workspace.deliveryConflict,
     run: (work) => workspace.run(work, lifetime),
+    release: (signal) => workspace.release(signal),
     integrate: (signal) =>
       integrateContribution(
         workspace,

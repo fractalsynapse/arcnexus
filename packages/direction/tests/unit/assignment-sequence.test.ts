@@ -481,3 +481,12 @@ test('a captured behavior requirement rejects a plan with only a broad capabilit
     /behavior/,
   );
 });
+
+test('DI-1 reject a requester waiting on a client of its private supplier', () => {
+  const supplier = { ...assignment('handoff', 'supplier'), checkpointFrom: 'requester' };
+  const client = assignment('client', 'supplier', ['handoff']);
+  assert.throws(
+    () => decode(supplier, client, assignment('requester', 'consumer', ['client', 'handoff'])),
+    /handoff|paused requester/,
+  );
+});

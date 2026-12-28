@@ -42,6 +42,7 @@ import {
   acceptedIdentity,
   currentAcceptance,
   validateRetainedAcceptance,
+  requireCouncil,
   type PublicationHistory,
 } from './acceptance.js';
 import { ProtectedChecks } from './protected-checks.js';
@@ -127,10 +128,9 @@ export async function resume(
   publisher?: HostedGitDelivery,
 ): Promise<TaskOutcome | undefined> {
   const task = hostTask(session);
-  const retained = task.retainedPublication();
-  if (!retained) return task.config.fresh ? undefined : staleAdmission(task);
-  const publication = recover(task, retained);
-  if (!publication) return undefined;
+  const prior = recover(task);
+  if (!prior) return prior === null && !task.config.fresh ? staleAdmission(task) : undefined;
+  const { publication, events, verdict } = prior;
   if (!publisher || !task.journal.parallelPublication) return unavailable(task, signal);
   try {
     if (await repreparePolicyHold(task, publication, signal)) return;
@@ -139,6 +139,8 @@ export async function resume(
     if (recovered) return recovered;
     if (await refreshUnmerged(task, publication, signal, publisher))
       return task.config.fresh ? undefined : staleAdmission(task);
+    // Only observation and reconciliation may rely on a pre-council verdict.
+    requireCouncil(events, verdict, task.capture.project.council);
   } catch (error) {
     if (error instanceof StagingCheckFailure) throw error;
     return publicationFailure(task, signal, retainProviderFailure(task, publication, error));
@@ -224,10 +226,9 @@ async function canPrepare(task: HostTask, publication: Publication, observedHead
 }
 
 /** Recover the journaled publication without substituting current acceptance for its history. */
-function recover(
-  task: HostTask,
-  retained: NonNullable<ReturnType<HostTask['retainedPublication']>>,
-): Publication | undefined {
+function recover(task: HostTask) {
+  const retained = task.retainedPublication();
+  if (!retained) return null;
   const events = retained.events as PublicationHistory[];
   const publication = events.findLast((event) => event.publication)?.publication;
   if (!publication) return undefined;
@@ -240,8 +241,7 @@ function recover(
     )
   )
     throw new Error('The retained publication has no matching accepted candidate');
-  validateRetainedAcceptance(publication, events);
-  return publication;
+  return { publication, events, verdict: validateRetainedAcceptance(publication, events) };
 }
 
 /** Require the original imported PR binding or the normal generated issue branch. */

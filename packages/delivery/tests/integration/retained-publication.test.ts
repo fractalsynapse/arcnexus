@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import nativeTest from 'node:test';
+import { HostTask } from '../../../execution/src/index.js';
 import type { TaskEvent } from '../../../workflow/src/index.js';
 import {
   PreparedRecoveryFixture,
@@ -51,6 +52,24 @@ function preserved(
   assert.equal(fixture.git('merge-base', '7-task', original.checkpoint), original.checkpoint);
 }
 
+/** Model a retained landing from the predecessor, whose journal predates council events. */
+function predecessor(t: import('node:test').TestContext) {
+  const retained = HostTask.prototype.retainedPublication;
+  t.mock.method(HostTask.prototype, 'retainedPublication', function (this: HostTask) {
+    const prior = retained.call(this);
+    return (
+      prior && {
+        ...prior,
+        events: prior.events.filter(
+          (e) =>
+            !Object.hasOwn(e as object, 'councilDecision') &&
+            !Object.hasOwn(e as object, 'councilStarted'),
+        ),
+      }
+    );
+  });
+}
+
 for (const effect of ['push', 'open', 'merge'] as const) {
   test('lost ' + effect + ' response resumes final delivery with one issue and PR', async (t) => {
     const fixture = new PreparedRecoveryFixture(t);
@@ -67,6 +86,7 @@ for (const effect of ['push', 'open', 'merge'] as const) {
     );
     const merged = effect === 'merge' ? provider.pull?.commit : undefined;
     if (merged) fixture.advance('after-merge.txt', 'Later independent staging work\n');
+    if (merged) predecessor(t);
     const offset = provider.calls.length;
     const recovered = await fixture.run();
     assert.equal(recovered.kind, 'merged', JSON.stringify(recovered));

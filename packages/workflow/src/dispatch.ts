@@ -1,5 +1,6 @@
 import type { Milestone, Plan } from '../../direction/src/index.js';
 import type { PlanningContext } from './assembly.js';
+import { verificationScope } from './adopted-activity-plan.js';
 import { readyMilestones } from './milestone-graph.js';
 import type { MilestoneTimers } from './milestone-timing.js';
 import { withStewardContribution } from '../../execution/src/index.js';
@@ -129,6 +130,19 @@ export class Dispatch {
     }
   }
 
+  /** Resume only the requesting assignment while its shared authority decision is outstanding. */
+  private pendingReview(ready: readonly Milestone[]) {
+    const saved = this.context.session
+      .history?.()
+      .findLast((e) => 'position' in e)?.verificationReview;
+    const candidates = saved?.requester
+      ? ready.filter((node) => node.id === saved.requester)
+      : ready;
+    if (saved && !candidates.length && !this.active.size)
+      throw Error('Verification requester unavailable');
+    return { saved, candidates };
+  }
+
   /** Serialize changes to shared authority. Release a dependent as soon as its own parents close. */
   private admit() {
     const { plan, accepted, timing } = this.schedule;
@@ -143,10 +157,14 @@ export class Dispatch {
     );
     if (!ready.length && !this.active.size && accepted.size !== plan.milestones.length)
       throw Error('No ready milestone in unfinished execution graph');
-    for (const node of ready) {
-      const only = exclusive(this.context, node);
+    const { saved, candidates } = this.pendingReview(ready);
+    for (const node of candidates) {
+      const only =
+        saved ||
+        exclusive(this.context, node) ||
+        verificationScope(this.context, plan, node, accepted);
       if (only && this.active.size) break;
-      this.serial = only;
+      this.serial = Boolean(only);
       timing?.dispatch(node.id);
       this.active.set(node.id, this.start(node));
       if (only || this.active.size - this.checking.size >= this.limit) break;

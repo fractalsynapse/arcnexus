@@ -7,6 +7,7 @@ import { AdoptionFixture } from '../../../execution/tests/fixtures/architecture-
 import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
 import {
   reconcileCheckpoint,
+  recheckIntegration,
   editFingerprint,
   openContribution,
   saveCheckpoint,
@@ -25,6 +26,22 @@ async function edit(space: ContributionWorkspace, path: string, content: string)
   });
 }
 
+/** Exercise the production recheck with a component declaring activity-level verification. */
+async function checkActivities(space: ContributionWorkspace, commit: string, signal: AbortSignal) {
+  await recheckIntegration(
+    space,
+    {
+      id: 'B',
+      owner: 'work',
+      intent: 'Record baseline',
+      criteria: [],
+      steps: [{ activity: 'implementation', checklist: [] }],
+    },
+    commit,
+    signal,
+  );
+}
+
 test('DE-16 parallel verified contributions merge both parents and recheck changed inputs', async (t) => {
   const project = new RecoveredProject(t);
   const { task } = project;
@@ -35,6 +52,7 @@ test('DE-16 parallel verified contributions merge both parents and recheck chang
   const seen: string[] = [];
   const passing = async (commit: string) => {
     seen.push(commit);
+    await checkActivities(b, commit, t.signal);
   };
   const [first, second] = await Promise.all([
     integrateContribution(a, headA, passing, t.signal),

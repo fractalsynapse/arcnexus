@@ -28,6 +28,7 @@ export function orderMilestones(nodes: readonly Milestone[]) {
 
 /** Check declared unmet deliveries. A consumer must identify its accountable provider. */
 export function checkDeliveries(capture: Capture, plan: Plan, completed: number) {
+  if (plan.milestones.some((m) => m.checkpointFrom)) validateHandoffs(plan.milestones);
   const providers = team.providers(capture.components);
   const owners = new Map(plan.milestones.map((node) => [node.id, node.owner]));
   for (const node of plan.milestones.slice(completed)) {
@@ -95,4 +96,37 @@ function validateEffects(
     if (!writer.criteria.some((c) => c.id === effect.criterion))
       throw Error('Unknown writer criterion ' + effect.criterion + ' on ' + writer.id);
   }
+}
+
+/** Verify reachability after proposed private deliveries are linked to their requesters. */
+function validateHandoffs(nodes: readonly Milestone[]) {
+  const done = new Set<string>();
+  while (done.size < nodes.length) {
+    const next = nodes.find(
+      (n) =>
+        !done.has(n.id) &&
+        !n.dependsOn?.some((id) => !done.has(id)) &&
+        privateDeliveriesReady(n, nodes, done),
+    );
+    if (!next) throw Error('Cyclic private handoff through a paused requester');
+    done.add(next.id);
+  }
+}
+
+/** Only the paused requester may use a private supplier before the requester integrates. */
+export function privateDeliveriesReady(
+  node: Milestone,
+  nodes: readonly Milestone[],
+  done: ReadonlySet<string>,
+) {
+  for (const id of node.dependsOn ?? []) {
+    let supplier = nodes.find((m) => m.id === id);
+    const seen = new Set<string>();
+    while (supplier?.checkpointFrom && supplier.checkpointFrom !== node.id) {
+      if (seen.has(supplier.id) || !done.has(supplier.checkpointFrom)) return false;
+      seen.add(supplier.id);
+      supplier = nodes.find((m) => m.id === supplier!.checkpointFrom);
+    }
+  }
+  return true;
 }

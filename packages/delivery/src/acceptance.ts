@@ -95,11 +95,11 @@ export function validateRetainedAcceptance(
     assessment.checks.some(({ status, diagnostic }) => status !== 0 || diagnostic)
   )
     throw new Error('The retained publication has no matching accepting verification identity');
-  requireCouncil(events, accepted.verdict);
+  return accepted.verdict;
 }
 
 /** An interrupted or superseded council cannot authorize another effect. */
-function requireCouncil(
+export function requireCouncil(
   events: readonly PublicationHistory[],
   verdict?: Verdict,
   expected?: Council,

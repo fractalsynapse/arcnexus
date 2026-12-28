@@ -216,7 +216,7 @@ export class WorkflowRequests extends RequiredCheckContributions {
       `UPDATE ${store} SET state='queued', reply=$5,
           answers=CASE WHEN gate->'review'->>'kind'='architecture'
             THEN answers || jsonb_build_object($4::text,$5::text) ELSE answers END
-       WHERE project=$1 AND principal=$2 AND id=$3 AND state='waiting'
+       WHERE project=$1 AND principal=$2 AND id=$3 AND state='waiting' AND reply IS NULL
          AND NOT documentation_only AND gate->>'id'=$4
          AND (gate->'review'->>'kind' IS DISTINCT FROM 'architecture' OR NOT (answers ? $4)
               OR (answers->>$4=$5 AND reply IS NULL AND worker IS NULL AND NOT cancellation))
@@ -391,7 +391,7 @@ export class WorkflowRequests extends RequiredCheckContributions {
     const deferred = transition.kind === 'deferred' ? JSON.stringify(transition.outcome) : null;
     const result = await this.database.query(
       `UPDATE ${store}
-       SET worker=NULL,state=CASE WHEN cancellation THEN 'finished' ELSE 'queued' END,
+       SET worker=NULL,state=CASE WHEN cancellation THEN 'finished' WHEN $5::jsonb IS NOT NULL THEN 'waiting' ELSE 'queued' END,
            outcome=CASE WHEN cancellation THEN $4::jsonb || ${retainedReason} ELSE COALESCE($5::jsonb,outcome) END,
            gate=CASE WHEN cancellation THEN NULL ELSE gate END,
            reply=CASE WHEN cancellation THEN NULL ELSE reply END

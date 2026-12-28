@@ -87,6 +87,21 @@ export function currentPlan(session: TaskSession, { plan, completed, positions, 
   return next;
 }
 
+/** Determine whether dispatch requires exclusive ownership of a shared verification amendment. */
+export function verificationScope(
+  { session, services }: Pick<PlanningContext, 'session' | 'services'>,
+  plan: Plan,
+  consumer: Milestone,
+  done?: ReadonlySet<string>,
+  supplier?: string,
+  completed = 0,
+) {
+  const pending = plan.milestones
+    .slice(completed)
+    .filter((n) => n.id !== consumer.id && !done?.has(n.id) && (!supplier || n.id === supplier));
+  return services.agent.verificationPrerequisite?.(session, consumer, pending);
+}
+
 /** Stage the narrow approval at the caller's cursor without completing or reordering its supplier. */
 export async function prepareVerification(
   { services, session, signal }: PlanningContext,
@@ -94,18 +109,21 @@ export async function prepareVerification(
   supplier?: string,
 ) {
   const consumer = node ?? plan.milestones[completed]!;
-  const pending = plan.milestones
-    .slice(completed)
-    .filter((n) => n.id !== consumer.id && !done?.has(n.id) && (!supplier || n.id === supplier));
   const saved = session.history?.().findLast((e) => 'position' in e)?.verificationReview;
-  const review = saved ?? services.agent.verificationPrerequisite?.(session, consumer, pending);
+  if (saved?.requester && saved.requester !== consumer.id)
+    throw Error('Verification review belongs to another assignment');
+  const review =
+    saved ?? verificationScope({ services, session }, plan, consumer, done, supplier, completed);
   if (!review) return false;
   if (plan.milestones.some((m) => m.id === review.stage.id))
     throw new Error('Verification review conflicts with an accepted assignment');
   if (!saved) {
     const start = positions.get(consumer.id) ?? 0;
     positions.set(consumer.id, Math.min(start, review.index));
-    recordPosition(session, completed, positions, { done, verificationReview: review });
+    recordPosition(session, completed, positions, {
+      done,
+      verificationReview: { ...review, requester: consumer.id },
+    });
   }
   await withStewardContribution(review.stage, () =>
     approveScope(services, session, review.stage, signal),

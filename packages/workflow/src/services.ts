@@ -115,6 +115,7 @@ export interface CompletedRefinementRound {
 }
 
 export interface VerificationReview {
+  requester?: string;
   stage: Milestone;
   expected: unknown;
   index: number;
@@ -325,6 +326,7 @@ export interface RoundOutcome {
 }
 
 export interface Contribution {
+  release?(signal: AbortSignal): Promise<void>;
   readonly deliveryConflict?: string;
   run<T>(work: () => Promise<T>): Promise<T>;
   integrate(

@@ -99,6 +99,24 @@ async function seedAnsweredGate({ requests, operator, owner }: Harness) {
 
 type Retained = Awaited<ReturnType<typeof seedAnsweredGate>>;
 
+async function retryHeld({ requests, operator, owner }: Harness, siblingID: string) {
+  const held = await requests.read(operator, owner.request);
+  assert.equal(held.state, 'waiting');
+  assert.deepEqual(
+    (await requests.loadAssignments(owner.remote)).map((a) => a.id),
+    [siblingID],
+  );
+  assert.equal(await requests.claim({ ...owner, worker: randomUUID() }), undefined);
+  await assert.rejects(
+    requests.answer(operator, owner.request, gate.id, 'replace'),
+    /no longer open/,
+  );
+  const checkpoint = await requests.retryCheckpoint(operator, held);
+  assert(checkpoint);
+  assert.equal((await requests.queueRetry(operator, checkpoint))?.state, 'queued');
+  assert.equal(await requests.queueRetry(operator, checkpoint), undefined);
+}
+
 export async function verifyAdmissionHold(t: TestContext) {
   const host = await setup(t, goal);
   const { requests, operator, owner, run } = host;
@@ -109,6 +127,7 @@ export async function verifyAdmissionHold(t: TestContext) {
 
   assert.equal(await run(owner, async () => hold), true);
   await verifyHeldReceipt(host, saved);
+  await retryHeld(host, sibling.request);
   const replacement = { ...owner, worker: randomUUID() };
   const outcome = {
     kind: 'satisfied',
