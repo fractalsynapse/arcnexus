@@ -448,7 +448,8 @@ for (const dependent of [false, true, 'catalog'] as const)
       new AbortController().signal,
     );
     assert.equal(result.kind, 'merged', JSON.stringify(result));
-    assert.deepEqual(task.calls.slice(0, 2), ['approval/owner', 'activity/owner']);
+    if (dependent === 'catalog') assert(!task.calls.includes('activity/owner'));
+    else assert.deepEqual(task.calls.slice(0, 2), ['approval/owner', 'activity/owner']);
     assert.deepEqual(
       task.calls.filter((v) => !v.startsWith('activity/')),
       ['approval/owner', 'reflect/owner', 'approval/supplier', 'reflect/supplier'],

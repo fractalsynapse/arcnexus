@@ -1,3 +1,4 @@
+import { SupplierTask } from '../../../workflow/tests/fixtures/supplier-task.js';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -114,11 +115,24 @@ test('EX-11 checks bind to the scoped milestone even when the same owner has an 
   assert.equal(assigned?.obligation?.assignment, 'later');
 });
 
-test('declared development services require a broker before any engineering turn, even without a service request', async (t) => {
-  const { task } = new RecoveredProject(t, { services: ['ledger'] });
-  const work = openContribution(task, { id: 'statement', owner: 'work' });
-  await assert.rejects(
-    work.run(async () => assert.fail('Engineering entered without the provider'), t.signal),
-    /development service provider/i,
+for (const required of [true, false])
+  test(
+    'Workflow holds only for missing declared development services, required=' + required,
+    async (t) => {
+      const { task } = new RecoveredProject(t, required ? { services: ['ledger'] } : {});
+      if (!required) task.config.testStackSocket = join(task.worktree!, 'unused.socket');
+      const flow = new SupplierTask('already-complete');
+      const work = openContribution(task, { id: 'statement', owner: 'work' });
+      flow.delivery.contribution = () => ({
+        run: (action) => work.run(action, t.signal),
+        integrate: async () => ({ kind: 'integrated', head: work.head() }),
+      });
+      const result = await flow.run();
+      assert.equal(result.kind, required ? 'blocked' : 'merged', JSON.stringify(result));
+      if (required) {
+        assert('reason' in result);
+        assert.match(result.reason, /development service provider/i);
+        assert.deepEqual(flow.calls, []);
+      }
+    },
   );
-});

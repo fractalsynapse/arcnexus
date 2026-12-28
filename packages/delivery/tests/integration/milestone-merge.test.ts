@@ -13,7 +13,7 @@ import {
   saveCheckpoint,
   type ContributionWorkspace,
 } from '../../../execution/src/index.js';
-import { integrateContribution } from '../../src/index.js';
+import { hostContribution, integrateContribution } from '../../src/index.js';
 
 export const suite = { owner: 'delivery', level: 'integration', tags: ['regression'] } as const;
 
@@ -28,21 +28,18 @@ async function edit(space: ContributionWorkspace, path: string, content: string)
 
 /** Exercise the production recheck with a component declaring activity-level verification. */
 async function checkActivities(space: ContributionWorkspace, commit: string, signal: AbortSignal) {
-  await recheckIntegration(
-    space,
-    {
-      id: 'B',
-      owner: 'work',
-      criteria: [],
-      steps: [
-        { activity: 'implementation', checklist: [] },
-        { activity: 'release', checklist: [] },
-      ],
-    },
-    commit,
-    signal,
-  );
+  await recheckIntegration(space, checkedNode, commit, signal);
 }
+
+const checkedNode = {
+  id: 'B',
+  owner: 'work',
+  criteria: [],
+  steps: [
+    { activity: 'implementation', checklist: [] },
+    { activity: 'release', checklist: [] },
+  ],
+} as const;
 
 test('DE-16 parallel verified contributions merge both parents and recheck changed inputs', async (t) => {
   const project = new RecoveredProject(t);
@@ -396,6 +393,17 @@ test('DE-16 refuse an unrelated paused requester or a changed private checkpoint
   assert.throws(() => openContribution(task, supplier), /changed/i);
 });
 
+function localPublication(t: import('node:test').TestContext, task: ContributionWorkspace['task']) {
+  const provider = task.provider(t.signal);
+  let head: string | undefined;
+  t.mock.method(task, 'provider', () => provider);
+  t.mock.method(provider, 'remoteHead', async () => head);
+  t.mock.method(provider, 'push', async (_root: string, _branch: string, sha: string) => {
+    head = sha;
+  });
+  t.mock.method(provider, 'workComment', async () => {});
+}
+
 for (const pass of [false, true])
   test(
     'DE-16 run the owner check on the prospective merge, pass=' + pass,
@@ -409,15 +417,11 @@ for (const pass of [false, true])
       const a = openContribution(task, { id: 'A', owner: 'work' }),
         b = openContribution(task, { id: 'B', owner: 'work' });
       const first = await edit(a, 'checked.txt', 'sibling');
-      const second = await edit(b, 'baseline.txt', pass ? 'compatible' : 'invalid');
+      await edit(b, 'baseline.txt', pass ? 'compatible' : 'invalid');
       await integrateContribution(a, first, async () => {}, t.signal);
       const original = project.git(task.worktree!, 'rev-parse', 'HEAD');
-      const result = integrateContribution(
-        b,
-        second,
-        (commit) => checkActivities(b, commit, t.signal),
-        t.signal,
-      );
+      localPublication(t, task);
+      const result = hostContribution(task, checkedNode, t.signal)!.integrate(t.signal);
       if (pass) assert.equal((await result).kind, 'integrated');
       else {
         await assert.rejects(result, /Contribution integration check failed: node probe.cjs/);

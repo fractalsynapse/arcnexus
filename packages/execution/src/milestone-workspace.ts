@@ -1,3 +1,4 @@
+import { AgentActivityHold } from '../../agent/src/index.js';
 import { linkedProducer, type RequestEvent } from './paused-requester.js';
 import { receiveDeliveries } from './contribution-commit.js';
 import { currentAssignment } from './correction-turns.js';
@@ -176,13 +177,15 @@ export class ContributionWorkspace {
         if (
           signal &&
           !this.prepared &&
-          !this.task.config.testStackSocket &&
           Object.values(this.task.capture.project.capabilities.environments).some(
             (env) => env.services?.length,
           )
-        )
-          throw Error('Missing development service provider for the captured project');
-        if (signal && !this.prepared && this.task.config.testStackSocket) {
+        ) {
+          if (!this.task.config.testStackSocket)
+            throw new AgentActivityHold(
+              'Missing development service provider for the captured project',
+              [],
+            );
           await this.task.measure('services', () => manageServices(this.task, signal, 'up'));
           this.prepared = true;
         }

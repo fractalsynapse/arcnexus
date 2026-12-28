@@ -2,6 +2,8 @@ export { integrateContribution, hostContribution } from './contribution.js';
 import { DeliveryRecords, gitDraft, verifiedReview } from './collaboration-records.js';
 import type { Context } from 'cordis';
 import {
+  deferReviewUpdates,
+  releaseReviewUpdates,
   verifyIsolation,
   boundContributor,
   hostTask,
@@ -89,7 +91,10 @@ export async function integrate(
     throw new Error('Delivery requires an accepting verdict for this candidate');
   const task = hostTask(session);
   try {
-    return await deliver(task, preparePublication(task, candidate, verdict), signal, publisher);
+    const publication = preparePublication(task, candidate, verdict);
+    await releaseReviewUpdates(task, publication.head, signal);
+    task.note({ publication });
+    return await deliver(task, publication, signal, publisher);
   } catch (error) {
     return publicationFailure(task, signal, error);
   }
@@ -105,7 +110,7 @@ function preparePublication(
   const imported = boundContributor(task);
   const correction = stagedCorrection(task);
   const { branch, issue, head } = task.commit(candidate);
-  const publication = {
+  return {
     target: task.config.base,
     ...(imported && { contributor: { pr: imported.pr, issue: imported.issue } }),
     branch,
@@ -116,8 +121,6 @@ function preparePublication(
     parent: task.config.capture.source.revision,
     ...correction,
   };
-  task.note({ publication });
-  return publication;
 }
 
 /** Retry the retained publication through normal admission without reactivating stewards. */
@@ -222,6 +225,7 @@ async function canPrepare(task: HostTask, publication: Publication, observedHead
     throw new PublicationHold(
       `Reconcile the unresolved staging merge before changing its publication: ${publication.branch}`,
     );
+  if (!unresolved && observedHead) deferReviewUpdates(task, observedHead);
   return !unresolved;
 }
 

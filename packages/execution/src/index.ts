@@ -21,7 +21,7 @@ import type { Agent, ActivationInput } from '../../agent/src/index.js';
 import type { ActivitySelection, Capture, TaskContext } from '../../architecture/src/index.js';
 import type { HostPhase, Journal, JournalEvent } from '../../coordination/src/index.js';
 import type { Candidate } from '../../verification/src/index.js';
-import { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
+import { reconcileCheckpoint, saveCheckpoint, validateWorkspaceHead } from './checkpoint.js';
 import type { TaskEvent, TaskOutcome, TaskSession } from '../../workflow/src/index.js';
 import { openGitHubAdapter } from '../../collaboration/src/index.js';
 import { activateActor, type ContextRefresh } from './activation.js';
@@ -61,7 +61,12 @@ export { Execution, Clarifications, boundContributor, prepareContributor };
 export { siblingInvocation } from './sibling-invocation.js';
 export { guestWorkspace, verifyCheckSandbox, environment } from './check-sandbox.js';
 export { type CheckedEdit, editFingerprint } from './edits.js';
-export { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
+export {
+  deferReviewUpdates,
+  releaseReviewUpdates,
+  reconcileCheckpoint,
+  saveCheckpoint,
+} from './checkpoint.js';
 export { citesVerifiedRun, verifiedGoalRun, type VerifiedGoalRun } from './goal-evidence.js';
 export { applicationStorage } from './host-config.js';
 export { InvalidCodexResponse } from './codex.js';
@@ -292,7 +297,7 @@ export class HostTask extends TaskCheckout implements TaskSession {
     const { root } = this.capture.source;
     if (!git(root, 'for-each-ref', '--format=%(objectname)', ref))
       git(root, 'update-ref', ref, base, '0'.repeat(40));
-    this.validateWorkspaceHead(base);
+    validateWorkspaceHead(this, base);
     this.note({ branch: this.branch, issue, workspace: this.journal.run, baseRevision: base });
     this.removeWorktree();
     const worktree = join(workspaceFolder(this, this.journal.run), 'worktree');
@@ -321,16 +326,6 @@ export class HostTask extends TaskCheckout implements TaskSession {
     const saved = saveCheckpoint(this);
     this.removeWorktree();
     return saved;
-  }
-
-  /** Check the current branch tip against the last observed durable checkpoint. */
-  private validateWorkspaceHead(base: string) {
-    const expected = this.observations<{ confirmed?: string }>().findLast(
-      ({ confirmed }) => confirmed,
-    )?.confirmed;
-    const local = git(this.capture.source.root, 'rev-parse', `refs/heads/${this.branch}`);
-    if (local !== (expected ?? base))
-      throw new Error('The task branch diverged from its recorded checkpoint');
   }
 
   /** Protect uncommitted authorized edits, then remove only this attempt's worktree. */

@@ -30,7 +30,6 @@ function openWork(
   const scope =
     input.planning ||
     input.inbox ||
-    milestone.catalogPaths ||
     amendment ||
     !milestone.steps.some((s) => executesStep(milestone, s))
       ? undefined

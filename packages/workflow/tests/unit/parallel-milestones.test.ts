@@ -249,7 +249,13 @@ test('a pending review resumes before a ready sibling can reserve the same resou
   finish.release();
   limit.release();
   await task.run();
-  assert.equal(events.findLast((e) => 'position' in e)?.verificationReview?.requester, 'ledger');
+  const review = events.findLast((e) => 'position' in e)?.verificationReview;
+  assert.equal(review?.requester, 'ledger');
+  // Replay the durable review with both siblings still eligible for the shared resource.
+  events.splice(events.findLastIndex((e) => 'plan' in e) + 1, events.length, {
+    position: { completed: 0, accepted: [], activities: { ledger: 0 } },
+    verificationReview: review,
+  });
   started.length = 0;
   task.agent.verificationPrerequisite = () => undefined;
   task.agent.approveProtectedChanges = async () => {
@@ -267,32 +273,51 @@ function serviceTask() {
     plan: { ...task.initial, milestones: [node] },
   });
   const events: string[] = [];
-  task.delivery.contribution = () => ({
-    async run(work) {
-      if (!events.length) events.push('ready');
-      return work();
-    },
-    async integrate() {
-      events.push('integration');
-      return { kind: 'integrated', head: 'integrated' };
-    },
-    async release() {
-      events.push('release');
-    },
-  });
   task.agent.execute = async () => {
     events.push('activity');
     return { kind: 'completed', evidence: [] };
   };
-  return { task, events };
+  return { task, events, effect: serviceLifetime(task, events) };
+}
+
+function serviceLifetime(task: SupplierTask, events: string[]) {
+  let active = false;
+  const joined = new Set<string>();
+  async function effect(name: string) {
+    events.push(name);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    if (name === 'reflection') assert(active);
+    joined.add(name);
+  }
+  task.delivery.contribution = () => ({
+    async run(work) {
+      active = true;
+      if (!events.length) events.push('ready');
+      try {
+        return await work();
+      } finally {
+        active = false;
+      }
+    },
+    async integrate() {
+      await effect('integration');
+      return { kind: 'integrated', head: 'integrated' };
+    },
+    async release() {
+      assert.deepEqual(joined, new Set(['integration', 'reflection']));
+      events.push('release');
+    },
+  });
+  return effect;
 }
 
 for (const inbox of [false, true])
   test('engineering environment follows integration and reflection, inbox=' + inbox, async () => {
-    const { task, events } = serviceTask();
+    const { task, events, effect } = serviceTask();
     const services = Object.assign(task, {
       reflect: async (_s: unknown, _o: unknown, _a: unknown, id?: string) => {
-        if (id) events.push('reflection');
+        if (id && inbox) events.push('reflection');
+        else if (id) await effect('reflection');
       },
     });
     const result = await new Workflow(services).run(

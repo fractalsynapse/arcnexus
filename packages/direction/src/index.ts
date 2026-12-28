@@ -43,9 +43,13 @@ export interface Milestone {
   steps: readonly Step[];
 }
 
-/** Retained plans may contain an unbound release step that never executes. */
+/** Catalog work runs through protected preparation only. Retained unbound release steps never execute. */
 export function executesStep(node: Milestone, step: Step) {
-  return !step.inapplicable && (step.activity !== 'release' || Boolean(node.intent));
+  return (
+    !node.catalogPaths &&
+    !step.inapplicable &&
+    (step.activity !== 'release' || Boolean(node.intent))
+  );
 }
 
 export interface Assignment extends Omit<Milestone, 'steps'> {

@@ -203,3 +203,24 @@ export class PublicationProvider {
     throw new Error('Lost ' + effect + ' acknowledgment after upstream effect');
   }
 }
+
+import { HostTask } from '../../../execution/src/index.js';
+export function beforeCouncil(t: TestContext, provider: PublicationProvider, offset: number) {
+  const note = HostTask.prototype.note;
+  let decisions = 0;
+  t.mock.method(
+    HostTask.prototype,
+    'note',
+    function (this: HostTask, ...args: Parameters<typeof note>) {
+      if ('councilDecision' in args[0]) {
+        assert(
+          provider.calls.slice(offset).every((call) => call.startsWith('observe ')),
+          JSON.stringify(provider.calls.slice(offset)),
+        );
+        decisions++;
+      }
+      return note.apply(this, args);
+    },
+  );
+  return () => assert.equal(decisions, 1);
+}

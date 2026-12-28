@@ -9,7 +9,7 @@ import {
   prepared,
   withIntegrationLease,
 } from '../fixtures/prepared-publication.js';
-import { PublicationProvider } from '../fixtures/publication-provider.js';
+import { beforeCouncil, PublicationProvider } from '../fixtures/publication-provider.js';
 
 export const suite = {
   owner: 'delivery',
@@ -113,8 +113,10 @@ test('outdated open PR is reconciled to fresh recovered acceptance and the same 
   const reviewed = fixture.reviews.length;
   const { staging } = fixture.advance();
   const offset = provider.calls.length;
+  const decided = beforeCouncil(t, provider, offset);
   const result = await fixture.run();
   assert.equal(result.kind, 'merged', JSON.stringify(result));
+  decided();
   assert(result.kind === 'merged');
   recoveredMerge(fixture, provider, prior?.url, reviewed, result.commit, staging);
   assert.equal(provider.calls[offset], 'observe PR 7-task');
