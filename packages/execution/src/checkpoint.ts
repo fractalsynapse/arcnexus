@@ -70,9 +70,15 @@ export function saveCheckpoint(
 }
 
 /** Publish only the accepted tip using the original observed ref as the lease. */
-export async function releaseReviewUpdates(task: HostTask, head: string, signal: AbortSignal) {
+export async function releaseReviewUpdates(
+  task: HostTask,
+  head: string,
+  signal: AbortSignal,
+  checkBase: () => Promise<void>,
+) {
   const previous = await validateReviewLease(task, signal);
   if (!previous) return;
+  await checkBase();
   const pending = pendingCheckpoints(task.observations<CheckpointEvent>());
   const latest = pending.at(-1);
   if (latest) {
@@ -92,7 +98,7 @@ export async function reconcileCheckpoint(task: HostTask, signal: AbortSignal) {
   if (pending.length) {
     const latest = pending.at(-1)!;
     if (reviewLease(task) && !currentContribution(task)) {
-      ensureLocal(task, branch, latest, latest.head);
+      await retainReviewedCheckpoint(task, branch, latest, signal);
       return;
     }
     for (const saved of pending) {
@@ -314,4 +320,18 @@ export function validateWorkspaceHead(task: HostTask, base: string) {
   const local = git(task.capture.source.root, 'rev-parse', 'refs/heads/' + task.branch);
   if (local !== (expected ?? base))
     throw Error('The task branch diverged from its recorded checkpoint');
+}
+
+/** Confirm a previously pushed candidate only after both the PR and branch independently match it. */
+async function retainReviewedCheckpoint(
+  task: HostTask,
+  branch: string,
+  latest: CommitCheckpoint,
+  signal: AbortSignal,
+) {
+  const observed = reviewLease(task)!.head;
+  if ((await taskRepository(task, signal).remoteHead(branch)) !== observed)
+    throw new AgentActivityHold('Open review and branch differ during recovery', []);
+  ensureLocal(task, branch, latest, latest.head);
+  if (observed === latest.head) task.note({ confirmed: observed });
 }

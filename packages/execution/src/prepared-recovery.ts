@@ -41,7 +41,7 @@ async function observedPull(task: HostTask, signal: AbortSignal) {
     : provider.publication(task.branch!);
 }
 
-/** Recheck the provider binding and staging parent immediately before updating an open review. */
+/** Recheck the provider binding immediately before updating an open review. */
 export async function validateReviewLease(task: HostTask, signal: AbortSignal) {
   const lease = reviewLease(task);
   if (!lease) return;
@@ -51,11 +51,13 @@ export async function validateReviewLease(task: HostTask, signal: AbortSignal) {
     pull.url !== lease.url ||
     pull.state !== 'open' ||
     pull.head !== lease.head ||
-    pull.target !== lease.target ||
-    (await taskRepository(task, signal).remoteHead(task.config.base)) !==
-      task.config.capture.source.revision
+    pull.target !== lease.target
   )
-    throw new AgentActivityHold('Open review or staging changed before checkpoint publication', []);
+    throw new AgentActivityHold(
+      'Open review changed before checkpoint publication ' +
+        JSON.stringify({ expected: lease, observed: pull ?? null }),
+      [],
+    );
   return lease.head;
 }
 

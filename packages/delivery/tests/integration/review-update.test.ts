@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import nativeTest from 'node:test';
 import { HostTask } from '../../../execution/src/index.js';
@@ -23,6 +24,7 @@ for (const change of ['target', 'staging', 'interrupt'] as const)
     const offset = provider.calls.length;
     const result = await fixture.run();
     assert.notEqual(result.kind, 'merged');
+    if (change === 'target') assert.match(providerDiagnostic(result), /another/);
     assert.equal(provider.head, head);
     assert(
       provider.calls.slice(offset).every((call) => call.startsWith('observe ')),
@@ -56,4 +58,39 @@ function changeDuringReview(
       return note.apply(this, args);
     },
   );
+}
+
+test('replacement review recovers a lost push followed by an interrupted replacement without moving the observed PR', async (t) => {
+  const fixture = new PreparedRecoveryFixture(t);
+  const provider = new PublicationProvider(fixture, t);
+  await prepared(fixture);
+  provider.lose = 'open';
+  assert.equal((await fixture.run()).kind, 'failed');
+  const original = provider.head;
+  fixture.advanceImplementation();
+  provider.lose = 'push';
+  const lost = await fixture.run();
+  assert.equal(lost.kind, 'blocked', JSON.stringify(lost));
+  assert.match(providerDiagnostic(lost), /Lost push acknowledgment[\s\S]*PublicationProvider/);
+  const observed = provider.head;
+  assert.notEqual(observed, original);
+  fixture.advanceImplementation('staging.txt', 'changed staging\n');
+  const hook = changeDuringReview(t, provider, fixture, 'staging');
+  const moved = await fixture.run();
+  hook.mock.restore();
+  assert.equal(moved.kind, 'blocked', JSON.stringify(moved));
+  assert.equal(provider.head, observed);
+  const result = await fixture.run();
+  assert.equal(result.kind, 'merged', JSON.stringify(result));
+  assert.equal(provider.opened, 1);
+  assert.equal(provider.calls.filter((c) => c === 'push ' + observed).length, 1);
+});
+
+function providerDiagnostic(result: Awaited<ReturnType<PreparedRecoveryFixture['run']>>) {
+  assert(result.kind === 'blocked');
+  const path = result.evidence.findLast((file) =>
+    file.endsWith('publication-provider-failure.log'),
+  );
+  assert(path);
+  return readFileSync(path, 'utf8');
 }

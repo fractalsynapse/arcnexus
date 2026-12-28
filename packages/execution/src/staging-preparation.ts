@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { taskRepository } from './repository.js';
 import { validateCapture, type Architecture, type Capture } from '../../architecture/src/index.js';
 import { executesStep, type Milestone } from '../../direction/src/index.js';
-import { mergeCheckpoint } from './prepared-recovery.js';
+import { mergeCheckpoint, observePreparedPublication } from './prepared-recovery.js';
 import { stagingRepair } from './staging-repair.js';
 import { validateRetainedWork } from './architecture-adoption.js';
 import { git, gitChangedPaths } from './git.js';
@@ -55,6 +55,7 @@ export async function refreshPreparedStaging(
     failedChildLanding(task, change.expected);
   const capture = await compatibleStaging(task, architecture, change.revision, signal, landing);
   await requireStagingHead(task, change.revision, signal);
+  if (!landing) await observePreparedPublication(task, signal);
   const parent = git(task.worktree, 'rev-parse', 'HEAD');
   const tree = mergeCheckpoint(task, change.expected, parent, change.revision);
   task.note({ stagingPreparation: { ...change, landing, preview: { parent, tree } } });

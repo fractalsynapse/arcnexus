@@ -2,7 +2,6 @@ export { integrateContribution, hostContribution } from './contribution.js';
 import { DeliveryRecords, gitDraft, verifiedReview } from './collaboration-records.js';
 import type { Context } from 'cordis';
 import {
-  releaseReviewUpdates,
   verifyIsolation,
   boundContributor,
   hostTask,
@@ -21,7 +20,12 @@ import {
   StagingBaseMoved,
   StagingProviderUnavailable,
 } from './staging-integration.js';
-import { observePublication, prepareReview, type Publication } from './publication.js';
+import {
+  publishReplacement,
+  observePublication,
+  prepareReview,
+  type Publication,
+} from './publication.js';
 import {
   GitHubCheckFailure,
   type CollaborationServices,
@@ -56,9 +60,7 @@ export {
   gitDeliveryWithMerge,
   type GitPublicationJournal,
 } from './git-delivery.js';
-export { prepareReview, type Publication } from './publication.js';
-export { StagingBaseMoved } from './staging-integration.js';
-export { PublicationCheckFailure } from './check-failure.js';
+export { prepareReview, type Publication, StagingBaseMoved, PublicationCheckFailure };
 export {
   StagingCheckFailure,
   type FailedStagingCheck,
@@ -92,9 +94,7 @@ export async function integrate(
   try {
     const publication = preparePublication(task, candidate, verdict);
     task.note({ publication });
-    await releaseReviewUpdates(task, publication.head, signal).catch((error: unknown) => {
-      throw new PublicationHold(error instanceof Error ? error.message : String(error));
-    });
+    await publishReplacement(task, publication, signal);
     return await deliver(task, publication, signal, publisher);
   } catch (error) {
     return publicationFailure(task, signal, error);

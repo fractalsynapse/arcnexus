@@ -17,7 +17,6 @@ export const suite = {
   tags: ['native', 'regression'],
 } as const;
 
-// These callers launch real HostTask.check sandboxes from the trusted Host boundary.
 // The ordinary confined suite cannot launch nested namespaces; its skips provide no native proof.
 const test = process.env.ARCNEXUS_NATIVE_TESTS === '1' ? nativeTest : nativeTest.skip;
 
@@ -252,6 +251,7 @@ for (const scenario of ['conflict', 'owner-check', 'unchanged'] as const) {
         fixture.repairCheckedFile(task, checked + sibling + 'owner repaired\n');
     };
     provider.onVerify = () => {
+      if (!staging) beforeCouncil(t, provider, provider.calls.length);
       staging ??=
         scenario === 'owner-check'
           ? fixture.advanceImplementation()
