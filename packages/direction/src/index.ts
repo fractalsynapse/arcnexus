@@ -43,6 +43,11 @@ export interface Milestone {
   steps: readonly Step[];
 }
 
+/** Retained plans may contain an unbound release step that never executes. */
+export function executesStep(node: Milestone, step: Step) {
+  return !step.inapplicable && (step.activity !== 'release' || Boolean(node.intent));
+}
+
 export interface Assignment extends Omit<Milestone, 'steps'> {
   intent: string;
   dependsOn: readonly string[];

@@ -111,6 +111,7 @@ export function readyMilestones(
   nodes: readonly Milestone[],
   accepted: readonly string[],
   active: readonly string[],
+  requester?: string,
 ) {
   const { done, engaged, index } = checkedState(nodes, accepted, active);
   const occupied = new Set<string>();
@@ -125,6 +126,7 @@ export function readyMilestones(
     if (!reserve(index.get(id)!)) throw Error('Conflicting active milestone resources: ' + id);
   return nodes.filter(
     (node) =>
+      (!requester || requester === node.id) &&
       handoffReady(node, nodes, done) &&
       !engaged.has(node.id) &&
       !node.dependsOn?.some((id) => !done.has(id)) &&

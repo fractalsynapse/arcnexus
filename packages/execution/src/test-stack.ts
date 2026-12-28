@@ -297,7 +297,10 @@ export async function manageServices(task: HostTask, signal: AbortSignal, action
     task.artifact(action === 'up' ? 'provision.log' : 'teardown.log'),
     signal,
   );
-  task.note({ developmentServices: { scope, action, ...prepared } });
+  const evidence = { scope, action, ...prepared };
+  task.note(
+    action === 'up' ? { developmentServices: evidence } : { developmentServicesStopped: evidence },
+  );
   signal.throwIfAborted();
   if (prepared.status !== 0)
     throw Error('Development environment unavailable: ' + readFileSync(prepared.log, 'utf8'));

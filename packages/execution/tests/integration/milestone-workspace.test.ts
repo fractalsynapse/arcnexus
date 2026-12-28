@@ -113,3 +113,12 @@ test('EX-11 checks bind to the scoped milestone even when the same owner has an 
     .findLast((e) => e.obligation);
   assert.equal(assigned?.obligation?.assignment, 'later');
 });
+
+test('declared development services require a broker before any engineering turn, even without a service request', async (t) => {
+  const { task } = new RecoveredProject(t, { services: ['ledger'] });
+  const work = openContribution(task, { id: 'statement', owner: 'work' });
+  await assert.rejects(
+    work.run(async () => assert.fail('Engineering entered without the provider'), t.signal),
+    /development service provider/i,
+  );
+});

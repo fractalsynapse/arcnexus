@@ -130,35 +130,25 @@ export class Dispatch {
     }
   }
 
-  /** Resume only the requesting assignment while its shared authority decision is outstanding. */
-  private pendingReview(ready: readonly Milestone[]) {
-    const saved = this.context.session
-      .history?.()
-      .findLast((e) => 'position' in e)?.verificationReview;
-    const candidates = saved?.requester
-      ? ready.filter((node) => node.id === saved.requester)
-      : ready;
-    if (saved && !candidates.length && !this.active.size)
-      throw Error('Verification requester unavailable');
-    return { saved, candidates };
-  }
-
   /** Serialize changes to shared authority. Release a dependent as soon as its own parents close. */
   private admit() {
     const { plan, accepted, timing } = this.schedule;
     timing?.queue(plan, accepted);
     if (this.serial || this.active.size - this.checking.size >= this.limit) return;
     const active = [...this.active.keys()].filter((id) => !accepted.has(id));
+    const saved = this.context.session
+      .history?.()
+      .findLast((e) => 'position' in e)?.verificationReview;
     const ready = readyMilestones(
       this.context.session.capture,
       plan.milestones,
       [...accepted],
       active,
+      saved?.requester,
     );
     if (!ready.length && !this.active.size && accepted.size !== plan.milestones.length)
       throw Error('No ready milestone in unfinished execution graph');
-    const { saved, candidates } = this.pendingReview(ready);
-    for (const node of candidates) {
+    for (const node of ready) {
       const only =
         saved ||
         exclusive(this.context, node) ||

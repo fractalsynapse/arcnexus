@@ -374,6 +374,12 @@ test(
     assert.doesNotMatch((await right.work.run(read)).output, /^private$/m);
     assert.match((await left.work.run(read)).output, /^private$/m);
     await left.work.release(t.signal);
+    assert.equal(
+      project.task
+        .observations<{ developmentServices?: unknown }>()
+        .filter((e) => e.developmentServices).length,
+      2,
+    );
     await assert.rejects(fetch(left.url));
     assert.equal(await discover(right.run.client), right.url);
     await project.broker.close();

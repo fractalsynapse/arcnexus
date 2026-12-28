@@ -1,5 +1,5 @@
 import { affectedConsumers } from './sequence-checks.js';
-import type { Milestone } from '../../direction/src/index.js';
+import { executesStep, type Milestone } from '../../direction/src/index.js';
 import type { ContributionWorkspace } from './milestone-workspace.js';
 import { active } from './contribution-context.js';
 import { checkMatches } from './check.js';
@@ -43,7 +43,7 @@ function integrationScopes(space: ContributionWorkspace, node: Milestone) {
   const gate = task.capture.components[owner]!.activityFlow.verification;
   const activities = gate
     ? [gate.after]
-    : node.steps.filter((step) => !step.inapplicable).map((step) => step.activity);
+    : node.steps.filter((step) => executesStep(node, step)).map((step) => step.activity);
   if (!activities.length) throw Error('Missing contribution verification for ' + owner);
   return activities.flatMap((activity) => {
     const scope = {

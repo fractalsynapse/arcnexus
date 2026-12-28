@@ -1,5 +1,5 @@
 import { unmeasured } from './services.js';
-import type { Milestone } from '../../direction/src/index.js';
+import { executesStep, type Milestone } from '../../direction/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import type { PlanningContext } from './assembly.js';
 import type { DirectionRepairVerification } from './candidate-repair.js';
@@ -28,7 +28,11 @@ function openWork(
   const amendment =
     milestone.contribution && flow?.sequences?.[milestone.contribution]?.contractOnly;
   const scope =
-    input.planning || input.inbox || amendment || !milestone.steps.some((s) => !s.inapplicable)
+    input.planning ||
+    input.inbox ||
+    milestone.catalogPaths ||
+    amendment ||
+    !milestone.steps.some((s) => executesStep(milestone, s))
       ? undefined
       : services.delivery.contribution?.(session, milestone, lifetime);
   return {
@@ -95,7 +99,7 @@ async function executeSteps(
   const { start, position } = progress;
   const recheck = retainedActivityCheck(services, session, position, start);
   for (const [index, step] of node.steps.entries()) {
-    if (step.inapplicable || (step.activity === 'release' && !node.intent)) continue;
+    if (!executesStep(node, step)) continue;
     signal.throwIfAborted();
     const result =
       index < start

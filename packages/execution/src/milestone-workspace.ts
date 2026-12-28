@@ -173,6 +173,15 @@ export class ContributionWorkspace {
     leases.add(this.path);
     try {
       return await active.run(this, async () => {
+        if (
+          signal &&
+          !this.prepared &&
+          !this.task.config.testStackSocket &&
+          Object.values(this.task.capture.project.capabilities.environments).some(
+            (env) => env.services?.length,
+          )
+        )
+          throw Error('Missing development service provider for the captured project');
         if (signal && !this.prepared && this.task.config.testStackSocket) {
           await this.task.measure('services', () => manageServices(this.task, signal, 'up'));
           this.prepared = true;

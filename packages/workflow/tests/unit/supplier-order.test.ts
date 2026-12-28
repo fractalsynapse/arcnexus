@@ -424,10 +424,12 @@ test('an interrupted review remains mandatory across restart even if discovery c
   assert.equal(task.calls[0], 'review');
 });
 
-for (const dependent of [false, true])
+for (const dependent of [false, true, 'catalog'] as const)
   test(`finish the dispatched amendment before preparing its sibling (dependent=${dependent})`, async () => {
     const task = new SupplierTask('already-complete');
     const services = amendmentServices(task, dependent);
+    services.delivery.contribution = () =>
+      assert.fail('Protected-only work allocated engineering services');
     services.agent.approveProtectedChanges = async (_, m) => {
       task.calls.push('approval/' + m.id);
     };
@@ -453,13 +455,19 @@ for (const dependent of [false, true])
     );
   });
 
-function amendmentServices(task: SupplierTask, dependent: boolean) {
+function amendmentServices(task: SupplierTask, dependent: boolean | 'catalog') {
   const captured = { ...sequenceCapture(), contracts: [...capture.contracts] };
   const services = sequenceServices(task, captured);
   const input = sequencePlan(captured);
   for (const m of input.plan.milestones) {
     const flow = captured.components[m.owner]!.activityFlow!;
     captured.components[m.owner]!.owns = [m.owner];
+    if (dependent === 'catalog' && m.owner === 'owner') {
+      captured.project = catalogProject(captured.project, m.owner);
+      captured.components.owner!.owns = ['owner', '.arc'];
+      m.catalogPaths = ['.arc/architecture/project.yaml'];
+      continue;
+    }
     flow.sequences = {
       amendment: { contractOnly: true, sequence: flow.sequence, purpose: 'Only a contract' },
     };
@@ -476,4 +484,8 @@ function amendmentServices(task: SupplierTask, dependent: boolean) {
   if (dependent) input.plan.milestones[1]!.dependsOn = ['owner'];
   services.direction.plan = async () => input;
   return services;
+}
+
+function catalogProject(project: Capture['project'], component: string) {
+  return { ...project, architect: { component, activity: 'documentation' } };
 }

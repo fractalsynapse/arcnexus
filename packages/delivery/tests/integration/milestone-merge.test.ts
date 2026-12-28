@@ -33,9 +33,11 @@ async function checkActivities(space: ContributionWorkspace, commit: string, sig
     {
       id: 'B',
       owner: 'work',
-      intent: 'Record baseline',
       criteria: [],
-      steps: [{ activity: 'implementation', checklist: [] }],
+      steps: [
+        { activity: 'implementation', checklist: [] },
+        { activity: 'release', checklist: [] },
+      ],
     },
     commit,
     signal,
@@ -393,3 +395,38 @@ test('DE-16 refuse an unrelated paused requester or a changed private checkpoint
   writeFileSync(join(source.path, 'src/service.txt'), 'unrecorded');
   assert.throws(() => openContribution(task, supplier), /changed/i);
 });
+
+for (const pass of [false, true])
+  test(
+    'DE-16 run the owner check on the prospective merge, pass=' + pass,
+    { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+    async (t) => {
+      const project = new RecoveredProject(t, {
+        check:
+          "const read=p=>require('node:fs').readFileSync(p,'utf8'); if(read('checked.txt')!=='sibling'||read('baseline.txt')!=='compatible')process.exit(1);",
+      });
+      const { task } = project;
+      const a = openContribution(task, { id: 'A', owner: 'work' }),
+        b = openContribution(task, { id: 'B', owner: 'work' });
+      const first = await edit(a, 'checked.txt', 'sibling');
+      const second = await edit(b, 'baseline.txt', pass ? 'compatible' : 'invalid');
+      await integrateContribution(a, first, async () => {}, t.signal);
+      const original = project.git(task.worktree!, 'rev-parse', 'HEAD');
+      const result = integrateContribution(
+        b,
+        second,
+        (commit) => checkActivities(b, commit, t.signal),
+        t.signal,
+      );
+      if (pass) assert.equal((await result).kind, 'integrated');
+      else {
+        await assert.rejects(result, /Contribution integration check failed: node probe.cjs/);
+        assert.equal(project.git(task.worktree!, 'rev-parse', 'HEAD'), original);
+      }
+      assert(
+        task
+          .observations<{ check?: { id: string; status: number } }>()
+          .some((e) => e.check?.id === 'node probe.cjs' && e.check.status === (pass ? 0 : 1)),
+      );
+    },
+  );

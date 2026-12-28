@@ -108,6 +108,7 @@ test('outdated open PR is reconciled to fresh recovered acceptance and the same 
   const original = await prepared(fixture);
   provider.lose = 'open';
   assert.equal((await fixture.run()).kind, 'failed');
+  predecessor(t);
   const prior = structuredClone(provider.pull);
   const reviewed = fixture.reviews.length;
   const { staging } = fixture.advance();

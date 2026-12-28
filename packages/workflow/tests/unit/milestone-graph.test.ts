@@ -60,9 +60,10 @@ test('WFL-16 independent ready nodes share neither exclusive resources nor unres
     ...milestone(id, id, ['implementation']),
     dependsOn: id === 'exporter' ? ['billing'] : [],
   }));
-  const ready = (done: string[], active: string[]) =>
-    flow.readyMilestones(scoped, nodes, done, active).map((item) => item.id);
+  const ready = (done: string[], active: string[], requester?: string) =>
+    flow.readyMilestones(scoped, nodes, done, active, requester).map((item) => item.id);
   assert.deepEqual(ready([], []), ['accounting', 'billing']);
+  assert.deepEqual(ready([], [], 'shipping'), ['shipping']);
   assert.deepEqual(ready([], ['accounting']), ['billing']);
   assert.deepEqual(ready(['billing'], ['shipping']), ['exporter']);
   assert.deepEqual(ready(['billing', 'accounting'], []), ['exporter', 'shipping']);

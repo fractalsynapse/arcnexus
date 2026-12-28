@@ -95,7 +95,10 @@ class PlannerCorrectionScenario {
             };
       },
     },
-    delivery: { integrate: async () => ({ kind: 'merged', commit: 'staging', evidence: [] }) },
+    delivery: {
+      contribution: () => assert.fail('Planner requested an engineering workspace'),
+      integrate: async () => ({ kind: 'merged', commit: 'staging', evidence: [] }),
+    },
   };
 
   /** Drive one structured planning invocation through independent review and delivery. */

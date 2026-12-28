@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { type TaskEvent } from '../../src/index.js';
+import { Workflow, type TaskEvent } from '../../src/index.js';
 import { milestone, SupplierTask } from '../fixtures/supplier-task.js';
 export const suite = { owner: 'workflow', level: 'unit', tags: ['regression'] } as const;
 
@@ -221,3 +221,94 @@ test('a dynamically discovered verification review excludes sibling dispatch unt
   assert.deepEqual(pending, { calls: 1, active: [] });
   assert.equal(outcome.kind, 'merged');
 });
+
+function sharedResource(task: SupplierTask) {
+  const admit = task.execution.admit;
+  task.execution.admit = async (...args) => {
+    const session = await admit(...args);
+    if (!('capture' in session)) return session;
+    const components = Object.fromEntries(
+      Object.entries(session.capture.components).map(([id, c]) => [
+        id,
+        { ...c, dependencies: { exclusive: ['books'] } },
+      ]),
+    );
+    return { ...session, capture: { ...session.capture, components } };
+  };
+}
+
+test('a pending review resumes before a ready sibling can reserve the same resource', async () => {
+  const { task, events, finish, limit, started } = concurrent(true);
+  sharedResource(task);
+  const stage = { ...milestone('review-scope', 'owner', []), catalogPaths: ['catalog.yaml'] };
+  task.agent.verificationPrerequisite = (_, m) =>
+    m.id === 'ledger' ? { stage, index: 0, expected: 'scope' } : undefined;
+  task.agent.approveProtectedChanges = async () => {
+    throw Error('interrupt review');
+  };
+  finish.release();
+  limit.release();
+  await task.run();
+  assert.equal(events.findLast((e) => 'position' in e)?.verificationReview?.requester, 'ledger');
+  started.length = 0;
+  task.agent.verificationPrerequisite = () => undefined;
+  task.agent.approveProtectedChanges = async () => {
+    started.push('review');
+  };
+  assert.equal((await task.run()).kind, 'merged');
+  assert.equal(started[0], 'review');
+});
+
+function serviceTask() {
+  const task = new SupplierTask('correction');
+  const node = milestone('invoice', 'owner', ['implementation']);
+  task.direction.plan = async () => ({
+    kind: 'plan',
+    plan: { ...task.initial, milestones: [node] },
+  });
+  const events: string[] = [];
+  task.delivery.contribution = () => ({
+    async run(work) {
+      if (!events.length) events.push('ready');
+      return work();
+    },
+    async integrate() {
+      events.push('integration');
+      return { kind: 'integrated', head: 'integrated' };
+    },
+    async release() {
+      events.push('release');
+    },
+  });
+  task.agent.execute = async () => {
+    events.push('activity');
+    return { kind: 'completed', evidence: [] };
+  };
+  return { task, events };
+}
+
+for (const inbox of [false, true])
+  test('engineering environment follows integration and reflection, inbox=' + inbox, async () => {
+    const { task, events } = serviceTask();
+    const services = Object.assign(task, {
+      reflect: async (_s: unknown, _o: unknown, _a: unknown, id?: string) => {
+        if (id) events.push('reflection');
+      },
+    });
+    const result = await new Workflow(services).run(
+      {
+        directory: '.',
+        goal: 'Fix the fixture',
+        ...(inbox && { inbox: { owner: 'owner', question: 'Review this scope' } }),
+      },
+      { progress() {} },
+      new AbortController().signal,
+    );
+    assert.equal(result.kind, 'merged', JSON.stringify(result));
+    assert.deepEqual(
+      events,
+      inbox
+        ? ['activity', 'reflection']
+        : ['ready', 'activity', 'integration', 'reflection', 'release'],
+    );
+  });
