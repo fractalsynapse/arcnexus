@@ -355,21 +355,25 @@ function downstreamFixture(task: HostTask, requester: Milestone) {
   ];
 }
 
-test('a steward can link the current supplier before its first handoff', async (t) => {
+test('a downstream handoff returns to the steward before Direction', async (t) => {
   const { task } = new SupplierLinkScenario(t);
   const requester = plan.milestones[1]!;
   const consumers = downstreamFixture(task, requester);
+  let calls = 0;
   t.mock.method(task, 'activate', async (_agent: Agent, _selection: unknown, data: TaskContext) => {
-    const { dependencyReview } = data.assignment as { dependencyReview?: { consumers: unknown } };
-    assert.deepEqual(dependencyReview?.consumers, consumers);
-    const { supplierLinks } = data.assignment as {
+    if (++calls > 1) {
+      assert.match(JSON.stringify(data.assignment), /requester -> bridge -> other-migration/);
+      return { ...request, milestone: 'independent-fix' };
+    }
+    const { supplierLinks, dependencyReview } = data.assignment as {
+      dependencyReview: { consumers: unknown };
       supplierLinks: { milestone: string; owner: string; criteria: string[] }[];
     };
+    assert.deepEqual(dependencyReview.consumers, consumers);
     assert.deepEqual(supplierLinks, [
       { milestone: 'other-migration', owner: 'other', criteria: ['supplier'] },
     ]);
-    const link = supplierLinks[0]!;
-    return { ...request, milestone: link.milestone, criterion: link.criteria[0] };
+    return { ...request, milestone: 'other-migration', criterion: 'supplier' };
   });
   const result = await steward(
     new Agent(new Architecture()),
@@ -379,8 +383,7 @@ test('a steward can link the current supplier before its first handoff', async (
     new AbortController().signal,
   );
   assert.equal(result.kind, 'supplier');
-  assert.equal(result.milestone, 'other-migration');
-  assert.equal(result.criterion, 'supplier');
+  assert.equal(result.milestone, 'independent-fix');
 });
 
 /** Replay the request, Director revision and reply in journal order. */

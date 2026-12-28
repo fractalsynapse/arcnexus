@@ -464,6 +464,9 @@ export function supplierLinkDiagnostic(
   if (linked.owner !== request.owner)
     return `Supplier milestone ${linked.id} belongs to ${linked.owner}, but the request names ${String(request.owner)}. Link accepted work owned by the requested supplier, or name a distinct new contribution. Preserve the accepted milestone's owner and criteria.`;
   const requester = plan?.milestones.find(({ id }) => id === request.requester);
+  const path = plan && requester && dependencyPaths(plan, requester.id).get(linked.id);
+  if (path)
+    return `Cannot request downstream work as a prerequisite (${path.join(' -> ')}). Preserve that assignment and request a distinct independent prerequisite with its own outcome and evidence.`;
   if (
     (linked.intent !== undefined ||
       requester?.intent !== undefined ||
