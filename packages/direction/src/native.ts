@@ -20,6 +20,7 @@ import {
 import type { TaskSession } from '../../workflow/src/index.js';
 import {
   assignmentPlanning,
+  dependencyReview,
   type Feedback,
   type Plan,
   type StandingGoalEvidence,
@@ -117,6 +118,11 @@ function directorResult(
   return reply;
 }
 
+function supplierReview(plan?: Plan, finding?: Feedback) {
+  if (finding?.kind === 'supplier')
+    return { dependencyReview: dependencyReview(plan, finding.requester, finding.milestone) };
+}
+
 /** Preserve the assessment inputs and artifact references for the selected Director activity. */
 function directorInput(
   task: HostTask,
@@ -131,6 +137,7 @@ function directorInput(
       ...actorAssignment(task, assigned, feedback, standing, revision),
       ...(assigned && !revision && !standing && planningInputs(task)),
       ...completedSupplier(task, plan, revision),
+      ...supplierReview(plan, revision?.finding),
       ...escalationReplay(task, plan, revision?.finding),
       ...(assigned && historicalPendingAssignments(plan, revision?.position)),
     },

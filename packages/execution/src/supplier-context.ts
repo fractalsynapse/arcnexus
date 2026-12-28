@@ -3,7 +3,11 @@ import { taskPlan } from './task-records.js';
 import { runnerAvailability } from './runner-availability.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { ActivityCheckpoint, TaskEvent } from '../../workflow/src/index.js';
-import { supplierLinkDiagnostic, type Milestone } from '../../direction/src/index.js';
+import {
+  dependencyReview,
+  supplierLinkDiagnostic,
+  type Milestone,
+} from '../../direction/src/index.js';
 import type { HostTask } from './index.js';
 import type { correctionFinding } from './correction.js';
 
@@ -59,6 +63,7 @@ export function supplierAssignment(
   const requests = context.supplierRequests;
   return {
     ...context,
+    dependencyReview: dependencyReview(plan, milestone.id),
     provisioning: provisioning(task, milestone, activity),
     runnerAvailability: runnerAvailability(task, milestone, plan, requests),
     supplierLinks: plan?.milestones

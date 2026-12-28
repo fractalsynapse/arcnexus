@@ -336,12 +336,32 @@ for (const boundary of ['acknowledgment', 'activation'] as const) {
   });
 }
 
+function downstreamFixture(task: HostTask, requester: Milestone) {
+  const bridge = { ...requester, id: 'bridge', dependsOn: [requester.id] };
+  const supplier = {
+    ...plan.milestones[2]!,
+    id: 'other-migration',
+    intent: 'Upgrade',
+    dependsOn: [bridge.id],
+  };
+  task.record({ plan: { ...plan, milestones: [requester, bridge, supplier] } });
+  return [
+    {
+      path: [requester.id, bridge.id, supplier.id],
+      owner: supplier.owner,
+      intent: supplier.intent,
+      criteria: supplier.criteria,
+    },
+  ];
+}
+
 test('a steward can link the current supplier before its first handoff', async (t) => {
   const { task } = new SupplierLinkScenario(t);
   const requester = plan.milestones[1]!;
-  const supplier = { ...plan.milestones[2]!, id: 'other-migration', intent: 'Upgrade' };
-  task.record({ plan: { ...plan, milestones: [requester, supplier] } });
+  const consumers = downstreamFixture(task, requester);
   t.mock.method(task, 'activate', async (_agent: Agent, _selection: unknown, data: TaskContext) => {
+    const { dependencyReview } = data.assignment as { dependencyReview?: { consumers: unknown } };
+    assert.deepEqual(dependencyReview?.consumers, consumers);
     const { supplierLinks } = data.assignment as {
       supplierLinks: { milestone: string; owner: string; criteria: string[] }[];
     };

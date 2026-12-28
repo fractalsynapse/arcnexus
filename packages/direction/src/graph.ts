@@ -41,3 +41,31 @@ export function checkDeliveries(capture: Capture, plan: Plan, completed: number)
     }
   }
 }
+
+/** Retain one witness per downstream node in the validated delivery order. */
+export function dependencyPaths(plan: Plan, origin: string) {
+  const paths = new Map<string, string[]>([[origin, [origin]]]);
+  for (const node of plan.milestones) {
+    const parent = node.dependsOn?.find((id) => paths.has(id));
+    if (parent) paths.set(node.id, [...paths.get(parent)!, node.id]);
+  }
+  return paths;
+}
+
+/** Show a reverse dependency before edits and again at the corresponding revision. */
+export function dependencyReview(plan: Plan | undefined, origin: string, target?: string) {
+  const requester = plan?.milestones.find((m) => m.id === origin);
+  if (!plan || !requester) return;
+  const paths = dependencyPaths(plan, origin);
+  const consumers = plan.milestones.flatMap(({ id, owner, intent, criteria }) => {
+    const path = paths.get(id);
+    if (!path || owner === requester.owner || (target && target !== id)) return [];
+    return [{ path, owner, intent, criteria }];
+  });
+  if (consumers.length)
+    return {
+      consumers,
+      action:
+        'These consumers already depend on this milestone. Before editing, trace each affected public call through failure, recovery and persistence at the owning boundary. Use existing capabilities where sufficient. If a consumer must change first, raise the specific missing behavior and evidence immediately. Reversing the whole path creates a cycle. Isolate the smallest independent prerequisite or use a supported joint checkpoint. Keep unrelated work downstream.',
+    };
+}

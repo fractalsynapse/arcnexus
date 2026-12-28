@@ -1,4 +1,5 @@
-import { checkDeliveries } from './graph.js';
+import { checkDeliveries, dependencyPaths } from './graph.js';
+export { dependencyReview } from './graph.js';
 import type { VerifiedGoalRun } from '../../execution/src/index.js';
 import { team } from '../../team/src/index.js';
 import { assertCatalogReview, type Capture } from '../../architecture/src/index.js';
@@ -217,22 +218,12 @@ function validateBoundaries(capture: Capture, plan: Plan, milestone: Milestone, 
       !requester ||
       requester.owner === owner ||
       requester.checkpointFrom === id ||
-      requiresCompleted(plan, milestone, checkpointFrom)
+      dependencyPaths(plan, checkpointFrom).has(milestone.id)
     )
       throw new Error(
         'Checkpoint needs a distinct paused requester, not a completed dependency: ' + id,
       );
   }
-}
-
-function requiresCompleted(plan: Plan, supplier: Milestone, paused: string) {
-  const required = new Set(supplier.dependsOn);
-  // Dependency order is validated before this boundary. Walk each predecessor once.
-  for (let i = plan.milestones.indexOf(supplier) - 1; i >= 0; i--) {
-    const prior = plan.milestones[i]!;
-    if (required.has(prior.id)) for (const id of prior.dependsOn ?? []) required.add(id);
-  }
-  return required.has(paused);
 }
 
 /** Require every named prerequisite to be a distinct earlier assignment. */

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Show stewards and the Director downstream acceptance and dependency paths
+  before changes and when resolving supplier requests (#861).
+
 - Show the current Testing obligation separately from failed historical replays
   to stewards, Direction and research. Resume an explicitly identified stale
   escalation on the verified checkpoint without granting verification credit (#861).
