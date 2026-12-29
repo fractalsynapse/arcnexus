@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digest } from '../../src/edits.js';
@@ -432,21 +432,19 @@ test('a removed contribution is reattached to its exact recorded branch before a
 
 test('a timestamp on its own cannot authorize a new attempt', async (t) => {
   const { task, proof, gate, events } = heldArchive(t);
+  git(task.capture.source.root, 'worktree', 'remove', task.worktree!);
   gate.answer = JSON.stringify({ ...proof, startNewAttempt: undefined });
   await assert.rejects(isolatedTrial(task, t.signal), /separate isolated attempt/);
+  assert(!existsSync(task.worktree!));
   assert(!events.some((e) => 'operatorObservation' in e));
 });
 
 test('a Markdown template outside the approved documentation manifest cannot earn a waiver', async (t) => {
-  const { task, events } = documented(t, 'template');
+  const { task, milestone } = documented(t, 'template');
   await assert.rejects(isolatedTrial(task, t.signal), /unchanged behavior/);
-  assert(
-    !events.some(
-      (e) =>
-        'operatorObservation' in e &&
-        (e.operatorObservation as { evidenceOnly?: unknown }).evidenceOnly,
-    ),
-  );
+  const records = task.observations<import('../../src/evidence-only.js').RecordEntry>();
+  assert(!records.some((e) => e.operatorObservation?.evidenceOnly));
+  assert(missingPrediction(task, milestone, 'implementation'));
 });
 
 test('ordinary Workflow feedback cannot authorize isolated recovery', async (t) => {
@@ -494,5 +492,8 @@ test('a replacement tree cannot stand in for the recorded contribution', async (
   const replacement = commitArchive(root);
   git(root, 'update-ref', 'refs/heads/' + proof.branch, proof.head, replacement);
   git(root, 'replace', proof.head, replacement);
-  await assert.rejects(isolatedTrial(task, t.signal));
+  assert.equal(git(root, 'branch', '--show-current'), proof.branch);
+  await assert.rejects(isolatedTrial(task, t.signal), /changed/i);
+  git(root, 'restore', '--source=HEAD', '--staged', '--worktree', '--', '.');
+  assert(await isolatedTrial(task, t.signal));
 });

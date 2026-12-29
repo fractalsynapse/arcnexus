@@ -173,35 +173,6 @@ for (const catalog of [true, false])
     },
   );
 
-test('EX-11 redispatch after trial acknowledgement admits only recorded interrupted edits', async (t) => {
-  const project = new RecoveredProject(t);
-  const { task } = project;
-  const node = { id: 'recovered', owner: 'work' };
-  const space = openContribution(task, node);
-  task.note({
-    milestoneTiming: {
-      phase: 'trial',
-      node: node.id,
-      evidence: 'recovery',
-      answer: { ordinal: 1 },
-    },
-  });
-  const path = 'checked.txt';
-  await space.run(async () => {
-    const expected = editFingerprint(space.path, task.capture, node.owner, path);
-    task.edits(node.owner, 'implementation', [{ path, expected, content: 'authorized' }]);
-  });
-  const file = join(space.path, path);
-  const resume = () => openContribution(task, node).run(async () => readFileSync(file, 'utf8'));
-  writeFileSync(file, 'foreign');
-  await assert.rejects(resume(), /Unrecorded/);
-  project.git(space.path, 'add', path);
-  writeFileSync(file, 'authorized');
-  await assert.rejects(resume(), /Unrecorded/);
-  project.git(space.path, 'restore', '--staged', path);
-  assert.equal(await resume(), 'authorized');
-});
-
 function stoppedWorkspace(t: import('node:test').TestContext, exit: number) {
   const { task } = new RecoveredProject(t, { check: 'process.exit(' + exit + ')' });
   t.mock.getter(task.journal, 'stagingReceipt', () => 'receipt');
@@ -410,54 +381,24 @@ for (const exit of [0, 1])
     },
   );
 
-test('EX-11 ignored local files cannot reach a resumed steward', async (t) => {
-  const project = new RecoveredProject(t);
-  const { task } = project;
-  const space = openContribution(task, { id: 'audit', owner: 'work' });
-  const excludes = join(project.directory, 'ignore');
-  writeFileSync(excludes, '.env\n');
-  project.git(space.path, 'config', 'core.excludesFile', excludes);
-  writeFileSync(join(space.path, '.env'), 'unrecorded');
-  assert.throws(() => space.verifiedHead(), /ignored/i);
-  let ran = false;
-  await assert.rejects(
-    space.run(async () => {
-      ran = true;
-    }),
-    /ignored/i,
-  );
-  assert(!ran);
-});
-
-for (const flag of ['--assume-unchanged', '--skip-worktree'])
-  test('EX-11 refuse tracked bytes omitted by Git status ' + flag, async (t) => {
-    const project = new RecoveredProject(t);
-    const space = openContribution(project.task, { id: 'receipt', owner: 'work' });
-    assert.equal(space.verifiedHead(), space.head());
-    project.git(space.path, 'update-index', flag, 'checked.txt');
-    writeFileSync(join(space.path, 'checked.txt'), 'unrecorded');
-    assert.equal(project.git(space.path, 'status', '--porcelain'), '');
-    assert.throws(() => space.verifiedHead(), /Unrecorded/);
-    await assert.rejects(
-      space.run(async () => {}),
-      /Unrecorded/,
-    );
-  });
-
-for (const stale of [false, true])
+for (const refusal of ['attempt', 'clock', 'action'])
   test(
-    'EX-11 a refused attempt can be corrected through Workflow on the original journal, stale clock=' +
-      stale,
+    'EX-11 a refused attempt can be corrected through Workflow on the original journal, reason=' +
+      refusal,
     async (t) => {
       const fixture = answerArchive(t, 0);
       const { task, proof } = fixture;
-      if (stale) {
+      if (refusal !== 'attempt') {
         const gate = task.history().findLast((e) => 'clarification' in e)!;
         task.note({
           ...gate,
           clarification: {
             ...gate.clarification,
-            answer: JSON.stringify({ ...proof, startNewAttempt: true, trialStartedAt: 1 }),
+            answer: JSON.stringify({
+              ...proof,
+              startNewAttempt: true,
+              ...(refusal === 'clock' ? { trialStartedAt: 1 } : { action: 'resumeEscaltion' }),
+            }),
           },
         });
       }

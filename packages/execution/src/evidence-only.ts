@@ -168,6 +168,7 @@ export function committedObservation(events: readonly RecordEntry[], id: string,
 
 /** A committed rewind or superseding answer ends the frozen disposition. */
 export function clearance(task: HostTask, id: string) {
+  if (!task.config.localExploration) return;
   const latest = committedObservation(task.observations<RecordEntry>(), id);
   return latest?.evidenceOnly && latest;
 }

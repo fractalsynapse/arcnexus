@@ -158,7 +158,8 @@ function disposition(answer: string, last: ActivityCheckpoint) {
     !raw ||
     typeof raw !== 'object' ||
     !('action' in raw) ||
-    (raw.action !== 'resolveCapability' &&
+    (last.outcome.kind !== 'escalation' &&
+      raw.action !== 'resolveCapability' &&
       raw.action !== 'resumeInvestigation' &&
       raw.action !== 'resumeEscalation')
   )
@@ -201,7 +202,7 @@ function matchesCheckpoint(
     return false;
   const space = new ContributionWorkspace(task, binding);
   space.attach(proof.head);
-  return space.verifiedHead() === proof.head;
+  return space.verifiedHead(true) === proof.head;
 }
 
 /** Identify the precise stopped request, including reissues with identical prose. */
@@ -218,7 +219,7 @@ function verifiedDecision(
     proof.receipt !== task.journal.stagingReceipt ||
     proof.execution !== task.taskID ||
     !task.evidence.includes(evidence) ||
-    !matchesCheckpoint(task, history, activation, proof)
+    (proof.action !== 'resumeEscalation' && !matchesCheckpoint(task, history, activation, proof))
   )
     throw new InvalidDisposition('Stale provisioning disposition');
   return { ...proof, activation, evidence };
@@ -391,6 +392,8 @@ function recordAnswer(task: HostTask, node: Milestone, decision: Escalation) {
   const prior = task
     .observations<Event>()
     .findLast((e) => e.operatorObservation?.evidence === evidence);
+  if (!matchesCheckpoint(task, task.observations<Event>(), decision.activation, decision))
+    throw new InvalidDisposition('Stale provisioning disposition');
   if (!prior) task.note({ operatorObservation, contributionNode: milestone });
   else if (!isDeepStrictEqual(prior.operatorObservation, operatorObservation))
     throw new InvalidDisposition('Escalation answer changed');

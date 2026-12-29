@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
+import { editFingerprint, openContribution } from '../../src/index.js';
+export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
+test('EX-11 ordinary dispatch accepts clean Git conversions and tracked links', async (t) => {
+  const project = new RecoveredProject(t);
+  const { task } = project;
+  const root = task.worktree!;
+  writeFileSync(join(root, '.gitattributes'), 'eol.txt text eol=crlf\n');
+  writeFileSync(join(root, 'eol.txt'), 'converted\n');
+  symlinkSync('eol.txt', join(root, 'link'));
+  project.commit(root, 'attributes');
+  const space = openContribution(task, { id: 'ordinary', owner: 'work' });
+  assert.equal(readFileSync(join(space.path, 'link'), 'utf8'), 'converted\r\n');
+  await space.run(async () => assert.equal(space.verifiedHead(), space.head()));
+});
+function trial({ task }: RecoveredProject, id: string) {
+  Object.assign(task.config, { localExploration: {} });
+  task.note({
+    milestoneTiming: {
+      phase: 'trial',
+      node: id,
+      evidence: 'recovery',
+      answer: { ordinal: 1 },
+    },
+  });
+}
+test('EX-11 redispatch after trial acknowledgement admits only recorded interrupted edits', async (t) => {
+  const project = new RecoveredProject(t);
+  const { task } = project;
+  const node = { id: 'recovered', owner: 'work' };
+  const space = openContribution(task, node);
+  trial(project, node.id);
+  const path = 'checked.txt';
+  await space.run(async () => {
+    const expected = editFingerprint(space.path, task.capture, node.owner, path);
+    task.edits(node.owner, 'implementation', [{ path, expected, content: 'authorized' }]);
+  });
+  const file = join(space.path, path);
+  const resume = () => openContribution(task, node).run(async () => readFileSync(file, 'utf8'));
+  writeFileSync(file, 'foreign');
+  await assert.rejects(resume(), /Unrecorded/);
+  project.git(space.path, 'add', path);
+  writeFileSync(file, 'authorized');
+  await assert.rejects(resume(), /Unrecorded/);
+  project.git(space.path, 'restore', '--staged', path);
+  assert.equal(await resume(), 'authorized');
+});
+
+test('EX-11 ignored local files cannot reach a resumed steward', async (t) => {
+  const project = new RecoveredProject(t);
+  const { task } = project;
+  const space = openContribution(task, { id: 'audit', owner: 'work' });
+  trial(project, 'audit');
+  const excludes = join(project.directory, 'ignore');
+  writeFileSync(excludes, '.env\n');
+  project.git(space.path, 'config', 'core.excludesFile', excludes);
+  writeFileSync(join(space.path, '.env'), 'unrecorded');
+  assert.throws(() => space.verifiedHead(), /ignored/i);
+  let ran = false;
+  await assert.rejects(
+    space.run(async () => {
+      ran = true;
+    }),
+    /ignored/i,
+  );
+  assert(!ran);
+});
+
+for (const flag of ['--assume-unchanged', '--skip-worktree'])
+  test('EX-11 refuse tracked bytes omitted by Git status ' + flag, async (t) => {
+    const project = new RecoveredProject(t);
+    const space = openContribution(project.task, { id: 'receipt', owner: 'work' });
+    trial(project, 'receipt');
+    assert.equal(space.verifiedHead(), space.head());
+    project.git(space.path, 'update-index', flag, 'checked.txt');
+    writeFileSync(join(space.path, 'checked.txt'), 'unrecorded');
+    assert.equal(project.git(space.path, 'status', '--porcelain'), '');
+    assert.throws(() => space.verifiedHead(), /Unrecorded/);
+    await assert.rejects(
+      space.run(async () => {}),
+      /Unrecorded/,
+    );
+  });

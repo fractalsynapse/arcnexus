@@ -177,7 +177,7 @@ export class ContributionWorkspace {
     try {
       return await active.run(this, async () => {
         // Restore interrupted checked edits under the lease before exposing any bytes.
-        if (this.dirty())
+        if (this.recovering() && this.dirty())
           verifyContributionBytes(this.path, stageCheckedTree(this.task), this.verified);
         if (
           signal &&
@@ -210,6 +210,23 @@ export class ContributionWorkspace {
     this.prepared = false;
   }
 
+  /** Limit strict byte checks to the acknowledged isolated escalation, including restored answers. */
+  private recovering() {
+    return (
+      this.task.config.localExploration &&
+      this.task
+        .history()
+        .some((e) =>
+          'recoveredAnswer' in e
+            ? e.recoveredAnswer.activation.milestone === this.binding.id
+            : 'milestoneTiming' in e &&
+              e.milestoneTiming.phase === 'trial' &&
+              e.milestoneTiming.node === this.binding.id &&
+              e.milestoneTiming.answer,
+        )
+    );
+  }
+
   /** Include untracked files even when the developer hides them from status. */
   private dirty() {
     const status = contributionStatus(this.path, this.verified);
@@ -219,9 +236,10 @@ export class ContributionWorkspace {
   }
 
   /** Resolve only a clean, historically recorded contribution under the original task claim. */
-  verifiedHead() {
+  verifiedHead(strict = this.recovering()) {
     const head = this.recordedHead();
-    if (this.dirty()) throw Error('Contribution changed after its recorded checkpoint');
+    if (strict ? this.dirty() : git(this.path, 'status', '--porcelain'))
+      throw Error('Contribution changed after its recorded checkpoint');
     return head;
   }
 
