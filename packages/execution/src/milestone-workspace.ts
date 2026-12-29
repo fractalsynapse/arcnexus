@@ -13,6 +13,7 @@ import {
   checkoutHistory,
   contributionStatus,
   git,
+  pendingDependency,
   requirePrivateCheckout,
   verifyContributionBytes,
 } from './git.js';
@@ -32,6 +33,8 @@ interface Entry extends RequestEvent {
 
   contributionWorkspace?: Binding;
   contributionBranch?: string;
+  materializationIntent?: string;
+  contributionMaterialized?: string;
   contributionCheckpoint?: { head: string; parent: string };
   contributionConfirmed?: string;
   editIntent?: unknown;
@@ -216,10 +219,9 @@ export class ContributionWorkspace {
 
   /** Reconcile interrupted writes under the lease before exposing a resumed dependency. */
   private checkInterruptedEdits() {
-    if (this.received) requirePrivateCheckout(this.path, this.path);
     const changed = this.recovering()
       ? this.dirty()
-      : this.received && git(this.path, 'status', '--porcelain');
+      : this.received && pendingDependency(this.path);
     if (changed)
       verifyContributionBytes(
         this.path,
@@ -317,25 +319,41 @@ export class ContributionWorkspace {
     if (existsSync(this.path)) {
       if (!here || !here.includes('HEAD ' + expected) || this.head() !== expected)
         throw Error('Foreign contribution registration');
+      if (this.pendingCheckout(expected)) this.materialize(expected);
       return;
     }
     const options = here ? ['--force'] : [];
     if (!strict) return void git(root, 'worktree', 'add', ...options, this.path, this.branch);
+    if (!this.pendingCheckout(expected))
+      this.task.note({ contributionBranch: this.branch, materializationIntent: expected });
     git(root, 'worktree', 'add', '--no-checkout', ...options, this.path, this.branch);
-    this.materialize(root, expected);
-    this.task.note({ contributionBranch: this.branch, contributionMaterialized: expected });
+    this.materialize(expected);
   }
 
-  /** Inspect destination-specific Git configuration before materializing the recorded branch. */
-  private materialize(root: string, expected: string) {
-    try {
-      requirePrivateCheckout(this.path, this.path);
-      if (this.head() !== expected) throw Error('Changed contribution branch');
+  /** Identify only the unfinished restoration of this branch under the current claim. */
+  private pendingCheckout(expected: string) {
+    const latest = this.task
+      .observations<Entry>()
+      .findLast(
+        (e) =>
+          e.contributionBranch === this.branch &&
+          (e.materializationIntent || e.contributionMaterialized),
+      );
+    if (!latest?.materializationIntent) return false;
+    if (latest.materializationIntent !== expected) throw Error('Changed checkout intent');
+    return true;
+  }
+
+  /** Complete an empty registration or confirm the exact previously rendered checkout. */
+  private materialize(expected: string) {
+    requirePrivateCheckout(this.path, this.path);
+    if (this.head() !== expected) throw Error('Changed contribution branch');
+    const index = git(this.path, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
+    if (!existsSync(index))
       git(this.path, 'read-tree', '--no-sparse-checkout', '-m', '-u', expected);
-    } catch (error) {
-      git(root, 'worktree', 'remove', '--force', this.path);
-      throw error;
-    }
+    if (contributionStatus(this.path, { base: expected, updates: [] }))
+      throw Error('Changed materialized checkout');
+    this.task.note({ contributionBranch: this.branch, contributionMaterialized: expected });
   }
 
   /** Recover the write-ahead checkpoint only at its recorded parent or exact saved head. */

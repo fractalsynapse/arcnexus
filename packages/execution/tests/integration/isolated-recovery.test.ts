@@ -1,3 +1,4 @@
+import { git } from '../../src/git.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -115,6 +116,10 @@ test('EX-11 ordinary redispatch with an integrated prerequisite refuses foreign 
     milestoneClosed: { id: 'provider', checkpoint: head },
   });
   assert.equal(openContribution(task, node).head(), head);
+  const projectRoot = task.capture.source.root;
+  git(projectRoot, 'config', 'filter.unused.clean', 'cat');
+  await openContribution(task, node).run(async () => {});
+  git(projectRoot, 'config', '--unset', 'filter.unused.clean');
   writeFileSync(join(workspace.path, 'checked.txt'), 'unrecorded');
   let exposed = false;
   await assert.rejects(
@@ -198,3 +203,46 @@ for (const path of ['checked.txt', '.gitattributes'])
       await assert.rejects(resume(), /Unrecorded/);
     },
   );
+
+async function checkpointForRestore(t: import('node:test').TestContext) {
+  const project = new RecoveredProject(t);
+  const { task } = project;
+  const node = { id: 'copy', owner: 'work' };
+  const space = openContribution(task, node);
+  trial(project, node.id);
+  const path = 'checked.txt';
+  await space.run(async () => {
+    const expected = editFingerprint(space.path, task.capture, node.owner, path);
+    task.edits(node.owner, 'implementation', [{ path, expected, content: 'authorized\n' }]);
+    assert(saveCheckpoint(task));
+  });
+  return { task, node, space, path };
+}
+
+for (const stage of ['registered', 'rendered'])
+  test('EX-11 reconcile missing checkout after interruption at ' + stage, async (t) => {
+    const { task, node, space, path } = await checkpointForRestore(t);
+    const root = task.capture.source.root;
+    const head = space.head();
+    git(root, 'worktree', 'remove', space.path);
+    git(root, 'config', 'core.autocrlf', 'true');
+    task.note({ contributionBranch: space.branch, materializationIntent: head });
+    git(
+      root,
+      'worktree',
+      'add',
+      ...(stage === 'registered' ? ['--no-checkout'] : []),
+      space.path,
+      space.branch,
+    );
+    const resume = () =>
+      openContribution(task, node).run(async () => readFileSync(join(space.path, path), 'utf8'));
+    assert.equal(await resume(), 'authorized\r\n');
+    assert.equal(await resume(), 'authorized\r\n');
+    assert.equal(
+      task
+        .observations<{ contributionMaterialized?: string }>()
+        .filter((e) => e.contributionMaterialized === head).length,
+      1,
+    );
+  });

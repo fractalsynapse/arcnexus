@@ -131,12 +131,30 @@ export function requirePrivateCheckout(root: string, checkout: string) {
     if (!directory.isDirectory() || !control.isFile() || control.nlink !== 1)
       throw Error('Untrusted Git control file');
   }
-  if (
-    git(root, 'config', '--name-only', '--null', '--list')
-      .split('\0')
-      .some((name) => /^filter\..+\.(process|clean|smudge)$/i.test(name))
-  )
+  if (externalFilters(root).size)
     throw Error('External Git filters are unavailable for isolated recovery');
+}
+
+function externalFilters(root: string) {
+  const keys = git(root, 'config', '--name-only', '--null', '--list').split('\0');
+  return new Set(
+    keys.flatMap((key) => /^(filter\..+)\.(process|clean|smudge)$/i.exec(key)?.[1] ?? []),
+  );
+}
+
+/** Allow an ordinary clean dependency to proceed without executing any configured filters. */
+export function pendingDependency(root: string) {
+  const flags = [...externalFilters(root)].flatMap((key) => [
+    '-c',
+    key + '.required=false',
+    '-c',
+    key + '.process=',
+    '-c',
+    key + '.clean=',
+  ]);
+  if (!git(root, ...flags, 'status', '--porcelain', '--untracked-files=all')) return false;
+  requirePrivateCheckout(root, root);
+  return true;
 }
 
 /** Read an exact tracked preimage without removing significant trailing source bytes. */
