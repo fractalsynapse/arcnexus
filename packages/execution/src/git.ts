@@ -1,5 +1,8 @@
+import { digest, type ObservedEdit } from './edits.js';
 import { execFileSync } from 'node:child_process';
 import {
+  linkSync,
+  existsSync,
   readFileSync,
   lstatSync,
   realpathSync,
@@ -23,13 +26,14 @@ interface CheckoutEvent {
   contributionMaterialized?: string;
   contributionCheckpoint?: { head: string; parent: string };
   dependencyIntent?: unknown;
+  edits?: ObservedEdit[];
 }
 
 /** Keep the last actual checkout separate from commits made without rewriting the working files. */
 export function checkoutHistory(task: import('./index.js').HostTask, id: string) {
   const events = task.observations<CheckoutEvent>();
   const binding = events.findLast((e) => e.contributionWorkspace?.id === id)?.contributionWorkspace;
-  if (!binding) return { base: 'HEAD', updates: [] };
+  if (!binding) return { base: 'HEAD', updates: [], writes: [] };
   const own = events.filter((e) => e.contributionBranch === binding.branch);
   const last = own.findLastIndex((e) => e.contributionMaterialized);
   const base = own[last]?.contributionMaterialized ?? binding.base;
@@ -40,7 +44,8 @@ export function checkoutHistory(task: import('./index.js').HostTask, id: string)
         ? [{ ...e.contributionCheckpoint, delivery: !!e.dependencyIntent }]
         : [],
     );
-  return { base, updates };
+  const writes = own.slice(last + 1).flatMap((e) => e.edits ?? []);
+  return { base, updates, writes };
 }
 type Checkout = ReturnType<typeof checkoutHistory>;
 
@@ -75,7 +80,13 @@ export function verifyContributionBytes(root: string, tree: string, history: Che
     for (const entry of files) {
       const path = entry.slice(entry.indexOf('\t') + 1);
       const source = sources.get(path);
-      verifyEntry(root, source === null ? undefined : render(source ?? history.base), entry, path);
+      verifyEntry(
+        root,
+        source === null ? undefined : render(source ?? history.base),
+        entry,
+        path,
+        history.writes,
+      );
     }
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -101,11 +112,33 @@ function renderer(root: string, directory: string) {
 }
 
 /** Compare exact working bytes with the last delivery or validated checked write for this path. */
-function verifyEntry(root: string, checkout: string | undefined, entry: string, path: string) {
+function verifyEntry(
+  root: string,
+  checkout: string | undefined,
+  entry: string,
+  path: string,
+  writes: ObservedEdit[],
+) {
   const tab = entry.indexOf('\t');
 
   const [mode, type, blob] = entry.slice(0, tab).split(' ');
   const file = join(root, path);
+  checkRegularEntry(file, path, mode, type);
+  const expected = checkout ? readFileSync(join(checkout, path)) : gitBlob(root, blob!);
+  const actualBytes = readFileSync(file);
+  if (actualBytes.equals(expected)) return;
+  const receipt = writes.findLast((e) => e.path === path);
+  if (
+    !receipt ||
+    receipt.before !== digest(expected) ||
+    receipt.after !== digest(actualBytes) ||
+    !actualBytes.equals(gitBlob(root, blob!))
+  )
+    throw Error('Unrecorded contribution contents: ' + path);
+}
+
+/** Reject aliases and Git mode changes before reading a working file. */
+function checkRegularEntry(file: string, path: string, mode?: string, type?: string) {
   const stat = lstatSync(file, { bigint: true });
   const actual = stat.mode & 0o100n ? '100755' : '100644';
   if (
@@ -116,9 +149,6 @@ function verifyEntry(root: string, checkout: string | undefined, entry: string, 
     realpathSync(file) !== file
   )
     throw Error('Unrecorded contribution entry: ' + path);
-  const expected = checkout ? readFileSync(join(checkout, path)) : gitBlob(root, blob!);
-  if (!readFileSync(file).equals(expected))
-    throw Error('Unrecorded contribution contents: ' + path);
 }
 
 /** Trusted isolated recovery must not run external conversion programs on the Host. */
@@ -155,6 +185,27 @@ export function pendingDependency(root: string) {
   if (!git(root, ...flags, 'status', '--porcelain', '--untracked-files=all')) return false;
   requirePrivateCheckout(root, root);
   return true;
+}
+
+/**
+ * An interrupted Git writer can strand only its own scratch index. Publish
+ * without replacing a live index or touching another writer's lock.
+ */
+export function populateRegistration(root: string, expected: string) {
+  const index = git(root, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
+  if (existsSync(index)) return;
+  const dir = mkdtempSync(join(dirname(index), 'restoring-'));
+  const env = { GIT_INDEX_FILE: join(dir, 'index') };
+  try {
+    command(root, ['read-tree', '--no-sparse-checkout', expected], env);
+    const paths = command(root, ['ls-files', '-z'], env).toString().split('\0').filter(Boolean);
+    const missing = paths.filter((path) => !lstatSync(join(root, path), { throwIfNoEntry: false }));
+    if (missing.length)
+      command(root, ['checkout-index', '--stdin', '-z'], env, missing.join('\0') + '\0');
+    linkSync(env.GIT_INDEX_FILE, index);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** Read an exact tracked preimage without removing significant trailing source bytes. */

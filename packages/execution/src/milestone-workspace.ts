@@ -14,6 +14,7 @@ import {
   contributionStatus,
   git,
   pendingDependency,
+  populateRegistration,
   requirePrivateCheckout,
   verifyContributionBytes,
 } from './git.js';
@@ -348,10 +349,8 @@ export class ContributionWorkspace {
   private materialize(expected: string) {
     requirePrivateCheckout(this.path, this.path);
     if (this.head() !== expected) throw Error('Changed contribution branch');
-    const index = git(this.path, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
-    if (!existsSync(index))
-      git(this.path, 'read-tree', '--no-sparse-checkout', '-m', '-u', expected);
-    if (contributionStatus(this.path, { base: expected, updates: [] }))
+    populateRegistration(this.path, expected);
+    if (contributionStatus(this.path, { base: expected, updates: [], writes: [] }))
       throw Error('Changed materialized checkout');
     this.task.note({ contributionBranch: this.branch, contributionMaterialized: expected });
   }

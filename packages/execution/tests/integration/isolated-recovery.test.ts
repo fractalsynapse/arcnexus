@@ -219,7 +219,7 @@ async function checkpointForRestore(t: import('node:test').TestContext) {
   return { task, node, space, path };
 }
 
-for (const stage of ['registered', 'rendered'])
+for (const stage of ['registered', 'rendered', 'lock'])
   test('EX-11 reconcile missing checkout after interruption at ' + stage, async (t) => {
     const { task, node, space, path } = await checkpointForRestore(t);
     const root = task.capture.source.root;
@@ -227,17 +227,17 @@ for (const stage of ['registered', 'rendered'])
     git(root, 'worktree', 'remove', space.path);
     git(root, 'config', 'core.autocrlf', 'true');
     task.note({ contributionBranch: space.branch, materializationIntent: head });
-    git(
-      root,
-      'worktree',
-      'add',
-      ...(stage === 'registered' ? ['--no-checkout'] : []),
-      space.path,
-      space.branch,
-    );
+    const flags = stage === 'rendered' ? [] : ['--no-checkout'];
+    git(root, 'worktree', 'add', ...flags, space.path, space.branch);
+    const lock =
+      git(space.path, 'rev-parse', '--path-format=absolute', '--git-path', 'index') + '.lock';
+    if (stage === 'lock') writeFileSync(lock, 'unrelated');
     const resume = () =>
       openContribution(task, node).run(async () => readFileSync(join(space.path, path), 'utf8'));
     assert.equal(await resume(), 'authorized\r\n');
+    if (stage === 'lock') {
+      assert.equal(readFileSync(lock, 'utf8'), 'unrelated');
+    }
     assert.equal(await resume(), 'authorized\r\n');
     assert.equal(
       task
@@ -246,3 +246,28 @@ for (const stage of ['registered', 'rendered'])
       1,
     );
   });
+
+test('EX-11 Git-clean normalized bytes require the exact checked edit', async (t) => {
+  const project = new RecoveredProject(t);
+  const { task } = project;
+  project.git(task.worktree!, 'config', 'core.autocrlf', 'true');
+  const node = { id: 'normal', owner: 'work' };
+  const space = openContribution(task, node);
+  trial(project, node.id);
+  const path = 'checked.txt';
+  const file = join(space.path, path);
+  const original = readFileSync(file, 'utf8');
+  const content = original.replaceAll('\r\n', '\n');
+  assert.notEqual(original, content);
+  const resume = () => openContribution(task, node).run(async () => readFileSync(file, 'utf8'));
+  writeFileSync(file, content);
+  await assert.rejects(resume(), /Unrecorded/);
+  writeFileSync(file, original);
+  await space.run(async () => {
+    const expected = editFingerprint(space.path, task.capture, node.owner, path);
+    task.edits(node.owner, 'implementation', [{ path, expected, content }]);
+  });
+  git(space.path, 'add', path);
+  assert.equal(git(space.path, 'status', '--porcelain'), '');
+  assert.equal(await resume(), content);
+});
