@@ -1,4 +1,4 @@
-import { existsSync, chmodSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, existsSync, chmodSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { digest } from '../../src/edits.js';
 import { git } from '../../src/git.js';
@@ -394,4 +394,22 @@ test('a replacement tree cannot stand in for the recorded contribution', async (
   await assert.rejects(isolatedTrial(task, t.signal), /changed/i);
   git(root, 'restore', '--source=HEAD', '--staged', '--worktree', '--', '.');
   assert(await isolatedTrial(task, t.signal));
+});
+
+test('EX-5 isolated admission refuses linked Git control files', async (t) => {
+  const { task } = heldArchive(t);
+  linkSync(join(task.worktree!, '.git'), join(task.capture.source.root, 'alias'));
+  await assert.rejects(isolatedTrial(task, t.signal), /control/);
+});
+
+test('EX-11 reattachment never invokes configured checkout filters', async (t) => {
+  const { task } = heldArchive(t);
+  const root = task.capture.source.root;
+  const marker = join(root, 'filter-ran');
+  git(root, 'worktree', 'remove', task.worktree!);
+  writeFileSync(join(root, '.git', 'info', 'attributes'), '* filter=fixture\n');
+  git(root, 'config', 'filter.fixture.smudge', 'touch "' + marker + '"; cat');
+  await assert.rejects(isolatedTrial(task, t.signal), /filter/);
+  assert(!existsSync(marker));
+  assert(!existsSync(task.worktree!));
 });

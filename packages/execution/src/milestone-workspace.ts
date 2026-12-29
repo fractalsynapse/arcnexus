@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Milestone, Plan } from '../../direction/src/index.js';
 import { manageServices } from './test-stack.js';
-import { contributionStatus, git, verifyContributionBytes } from './git.js';
+import { contributionStatus, git, requirePrivateCheckout, verifyContributionBytes } from './git.js';
 import type { HostTask } from './index.js';
 
 type Node = Pick<Milestone, 'id' | 'owner'>;
@@ -155,6 +155,7 @@ export function openContribution(task: HostTask, node: Assignment) {
 export class ContributionWorkspace {
   deliveryConflict?: string;
   private prepared = false;
+  private received = false;
   private readonly verified = new Map<string, string>();
   readonly path: string;
   readonly branch: string;
@@ -176,9 +177,7 @@ export class ContributionWorkspace {
     leases.add(this.path);
     try {
       return await active.run(this, async () => {
-        // Restore interrupted checked edits under the lease before exposing any bytes.
-        if (this.recovering() && this.dirty())
-          verifyContributionBytes(this.path, stageCheckedTree(this.task), this.verified);
+        this.checkInterruptedEdits();
         if (
           signal &&
           !this.prepared &&
@@ -210,6 +209,14 @@ export class ContributionWorkspace {
     this.prepared = false;
   }
 
+  /** Reconcile interrupted writes under the lease before exposing a resumed dependency. */
+  private checkInterruptedEdits() {
+    const changed = this.recovering()
+      ? this.dirty()
+      : this.received && git(this.path, 'status', '--porcelain');
+    if (changed) verifyContributionBytes(this.path, stageCheckedTree(this.task), this.verified);
+  }
+
   /** Limit strict byte checks to the acknowledged isolated escalation, including restored answers. */
   private recovering() {
     return (
@@ -237,6 +244,7 @@ export class ContributionWorkspace {
 
   /** Resolve only a clean, historically recorded contribution under the original task claim. */
   verifiedHead(strict = this.recovering()) {
+    if (strict) requirePrivateCheckout(this.task.capture.source.root, this.path);
     const head = this.recordedHead();
     if (strict ? this.dirty() : git(this.path, 'status', '--porcelain'))
       throw Error('Contribution changed after its recorded checkpoint');
@@ -244,7 +252,13 @@ export class ContributionWorkspace {
   }
 
   /** Check ancestry without admitting worktree contents for use or integration. */
-  recordedHead() {
+  dependencyHead() {
+    this.received = true;
+    return this.recordedHead();
+  }
+
+  /** Read the committed identity without consuming interrupted edits. */
+  private recordedHead() {
     this.task.journal.assertWriter();
     const head = this.head();
     const latest = this.task
@@ -272,7 +286,8 @@ export class ContributionWorkspace {
   }
 
   /** Reattach only an intact recorded ref under the original writer claim. */
-  attach(expected: string) {
+  attach(expected: string, strict = this.recovering()) {
+    if (strict) requirePrivateCheckout(this.task.capture.source.root, this.path);
     this.task.journal.assertWriter();
     if (existsSync(this.path)) return;
     const root = this.task.capture.source.root;

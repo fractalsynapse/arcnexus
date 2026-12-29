@@ -198,7 +198,7 @@ function matchesCheckpoint(
   )
     return false;
   const space = new ContributionWorkspace(task, binding);
-  space.attach(proof.head);
+  space.attach(proof.head, true);
   return space.verifiedHead(true) === proof.head;
 }
 

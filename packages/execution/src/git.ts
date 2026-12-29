@@ -20,6 +20,7 @@ export function git(root: string, ...args: string[]) {
 
 /** A private contribution cannot inherit even ignored files from a previous writer. */
 export function contributionStatus(root: string, verified?: Map<string, string>) {
+  requirePrivateCheckout(root, root);
   const status = git(
     root,
     'status',
@@ -76,14 +77,28 @@ function checkContents(root: string, path: string, oid: string) {
 
 /** Accept only an exact CRLF checkout of an explicitly attributed blob, without running filters. */
 function convertedDocument(root: string, path: string, oid: string, bytes: Buffer) {
+  if (!bytes.includes('\r\n')) return false;
+  const attrs = git(root, 'check-attr', '--cached', '-z', 'filter', 'eol', '--', path).split('\0');
+  if (attrs[5] !== 'crlf' || !['unspecified', 'unset'].includes(attrs[2]!)) return false;
+  return bytes.equals(command(root, ['cat-file', '--filters', '--path=' + path, oid]));
+}
+
+/** Trusted isolated recovery must not run external conversion programs on the Host. */
+export function requirePrivateCheckout(root: string, checkout: string) {
+  if (realpathSync(dirname(checkout)) !== dirname(checkout))
+    throw Error('Aliased contribution parent');
+  const directory = lstatSync(checkout, { throwIfNoEntry: false });
+  if (directory) {
+    const control = lstatSync(join(checkout, '.git'));
+    if (!directory.isDirectory() || !control.isFile() || control.nlink !== 1)
+      throw Error('Untrusted Git control file');
+  }
   if (
-    !bytes.includes('\r\n') ||
-    git(root, 'check-attr', '--cached', '-z', 'eol', '--', path).split('\0')[2] !== 'crlf'
+    git(root, 'config', '--name-only', '--null', '--list')
+      .split('\0')
+      .some((name) => /^filter\..+\.(process|clean|smudge)$/i.test(name))
   )
-    return false;
-  const original = gitBlob(root, oid);
-  if (original.includes('\r\n')) return false;
-  return bytes.equals(Buffer.from(original.toString('latin1').replaceAll('\n', '\r\n'), 'latin1'));
+    throw Error('External Git filters are unavailable for isolated recovery');
 }
 
 /** Read an exact tracked preimage without removing significant trailing source bytes. */

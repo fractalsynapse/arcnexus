@@ -100,3 +100,37 @@ test('EX-5 isolated recovery rejects a tracked symlink', (t) => {
   const space = openContribution(project.task, { id: 'links', owner: 'work' });
   assert.throws(() => space.verifiedHead(true), /Unrecorded/);
 });
+
+test('EX-11 ordinary redispatch with an integrated prerequisite refuses foreign edits', async (t) => {
+  const { task } = new RecoveredProject(t);
+  const node = { id: 'consumer', owner: 'work', dependsOn: ['provider'] };
+  const workspace = openContribution(task, node);
+  const head = workspace.head();
+  task.note({
+    milestoneIntegrated: { node: 'provider', head },
+    milestoneClosed: { id: 'provider', checkpoint: head },
+  });
+  assert.equal(openContribution(task, node).head(), head);
+  writeFileSync(join(workspace.path, 'checked.txt'), 'unrecorded');
+  let exposed = false;
+  await assert.rejects(
+    openContribution(task, node).run(async () => {
+      exposed = true;
+    }),
+    /unrecorded/i,
+  );
+  assert(!exposed);
+});
+
+test('EX-11 disabling text conversion forbids a hidden line-ending rewrite', (t) => {
+  const project = new RecoveredProject(t);
+  const root = project.task.worktree!;
+  writeFileSync(join(root, '.gitattributes'), 'literal.txt -text eol=crlf\n');
+  writeFileSync(join(root, 'literal.txt'), 'exact\n');
+  project.commit(root, 'literal');
+  const space = openContribution(project.task, { id: 'literal', owner: 'work' });
+  assert.equal(readFileSync(join(space.path, 'literal.txt'), 'utf8'), 'exact\n');
+  project.git(space.path, 'update-index', '--skip-worktree', 'literal.txt');
+  writeFileSync(join(space.path, 'literal.txt'), 'exact\r\n');
+  assert.throws(() => space.verifiedHead(true), /Unrecorded/);
+});

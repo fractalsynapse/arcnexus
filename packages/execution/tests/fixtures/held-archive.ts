@@ -109,6 +109,8 @@ function archiveBase(root: string, executable: boolean) {
   git(root, 'init', '-b', 'central');
   git(root, 'config', 'user.name', 'Archive');
   git(root, 'config', 'user.email', 'archive@example.org');
+  writeFileSync(join(root, 'edition.txt'), 'first');
+  git(root, 'add', 'edition.txt');
   if (executable) {
     writeFileSync(join(root, 'guide.md'), '#!/bin/sh\n', { mode: 0o755 });
     git(root, 'add', 'guide.md');
