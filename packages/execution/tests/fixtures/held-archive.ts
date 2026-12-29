@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { digest } from '../../src/edits.js';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -127,14 +128,43 @@ export function commitArchive(root: string) {
 export function stageDocument(root: string, variant: string) {
   const path =
     variant === 'code' ? 'behavior.ts' : variant === 'template' ? 'template.md' : 'guide.md';
-  if (variant === 'converted') git(root, 'config', 'core.autocrlf', 'input');
-  writeFileSync(join(root, path), variant === 'converted' ? 'recorded\r\n' : 'recorded');
+  if (['converted', 'equivalent'].includes(variant)) git(root, 'config', 'core.autocrlf', 'input');
+  const text =
+    variant === 'converted' ? 'recorded\r\n' : variant === 'equivalent' ? 'recorded\n' : 'recorded';
+  writeFileSync(join(root, path), text);
   if (variant === 'demote') chmodSync(join(root, path), 0o644);
   if (variant === 'mode') chmodSync(join(root, path), 0o755);
   git(root, 'add', path);
-  const receipt =
-    variant === 'converted'
-      ? { path, after: digest('recorded\r\n'), normalized: digest('recorded\n') }
-      : { path, after: digest(variant === 'digest' ? 'different' : 'recorded') };
+  const receipt = {
+    path,
+    after: digest(variant === 'digest' ? 'different' : text),
+    ...(variant === 'converted' && { normalized: digest('recorded\n') }),
+  };
   return { path, receipt };
+}
+
+export function documentWrites(
+  events: object[],
+  root: string,
+  contributionBranch: string,
+  variant: string,
+  receipt: ReturnType<typeof stageDocument>['receipt'],
+) {
+  const writer = {
+    contributionNode: node.id,
+    contributionBranch,
+    activity: 'documentation',
+    owner: node.owner,
+  };
+  events.splice(3, 0, { ...writer, edits: variant === 'missing' ? [] : [receipt] });
+  if (variant !== 'equivalent') return;
+  const later = stageDocument(root, 'converted').receipt;
+  assert.equal(git(root, 'status', '--porcelain'), '');
+  const edits = [{ ...later, before: receipt.after }];
+  events.splice(
+    5,
+    0,
+    { ...writer, authority: fixture.revision, editIntent: edits },
+    { ...writer, edits },
+  );
 }

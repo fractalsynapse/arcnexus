@@ -38,6 +38,9 @@ interface CheckpointEvent {
 
 type Converted = { path: string; digest: string };
 interface CheckoutEvent extends CheckpointEvent {
+  contributionNode?: string;
+  activity?: string;
+  edits?: ObservedEdit[];
   contributionWorkspace?: { id: string; branch: string; base: string };
   contributionBranch?: string;
   contributionMaterialized?: string;
@@ -83,24 +86,33 @@ function writeHistory(root: string, path: string, blob: string | null, events: C
   );
   const remaining = events.slice(at + 1);
   const change = events[at];
-  if (!change || change.dependencyIntent) return { original: blob, remaining };
+  if (!change || change.dependencyIntent) return { original: blob, at, remaining };
   const saved = change.contributionCheckpoint?.converted?.find((e) => e.path === path);
-  return { original: saved?.digest ?? blob, remaining };
+  return { original: saved?.digest ?? blob, at, remaining };
 }
 
 /** A normalized blob needs both the recorded checked write and its actual checkpoint digest. */
 export function matchesCheckedDocument(
   task: HostTask,
   branch: string,
-  edit: ObservedEdit,
+  node: { id: string; owner: string },
+  path: string,
   blob: string,
 ) {
   const root = task.config.capture.source.root;
   const stored = digest(gitBlob(root, blob));
-  if (stored === edit.after) return true;
-  if (stored !== edit.normalized) return false;
   const records = task.observations<CheckoutEvent>().filter((e) => e.contributionBranch === branch);
-  return writeHistory(root, edit.path, stored, records).original === edit.after;
+  const { at, original } = writeHistory(root, path, stored, records);
+  if (at < 0 || records[at]?.dependencyIntent) return false;
+  const writer = records.slice(0, at).findLast((e) => e.edits?.some((edit) => edit.path === path));
+  const edit = writer?.edits?.findLast((e) => e.path === path);
+  return (
+    writer?.contributionNode === node.id &&
+    writer.owner === node.owner &&
+    writer.activity === 'documentation' &&
+    edit?.after === original &&
+    (stored === edit.after || stored === edit.normalized)
+  );
 }
 
 /** Commit checked work and move the activity cursor only after the remote checkpoint is observed. */

@@ -8,6 +8,7 @@ import { supplierAssignment } from '../../src/supplier-context.js';
 import { isolatedTrial as proposedTrial } from '../../src/provisioning.js';
 import {
   stageDocument,
+  documentWrites,
   fixture,
   node,
   heldArchive,
@@ -87,7 +88,11 @@ function unchangedArchive(t: import('node:test').TestContext, executable = false
     ...task.capture,
     contracts: [],
     components: {
-      library: { activityFlow: { verification: { after: 'review', regression: 'required' } } },
+      library: {
+        id: 'library',
+        owns: ['guide.md'],
+        activityFlow: { verification: { after: 'review', regression: 'required' } },
+      },
     },
   };
   Object.assign(task, { capture, config: { ...task.config, capture } });
@@ -288,8 +293,7 @@ function documented(t: import('node:test').TestContext, variant: string) {
   };
   const original = events[4] as { operatorObservation: { head: string } };
   original.operatorObservation.head = head;
-  const edits = variant === 'missing' ? [] : [receipt];
-  events.splice(3, 0, { contributionNode, activity: 'documentation', owner: node.owner, edits });
+  documentWrites(events, root, proof.branch, variant, receipt);
   const nonBehavioralDocuments = [variant === 'template' ? 'guide.md' : path];
   gate.answer = JSON.stringify({
     ...proof,
@@ -305,6 +309,7 @@ test('only checked documentation can precede a freeze and a clean changed commit
     assert(missingPrediction(task, milestone, 'implementation'));
   }
   assert(await isolatedTrial(documented(t, 'converted').task, t.signal));
+  assert(await isolatedTrial(documented(t, 'equivalent').task, t.signal));
   const { task, gate, events, milestone } = documented(t, 'permitted');
   await isolatedTrial(task, t.signal);
   events.push(trialRecord(gate.evidence));

@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import type { Milestone } from '../../direction/src/index.js';
 import type { HostTask } from './index.js';
-import { requiresArchitectureApproval, type ObservedEdit } from './edits.js';
+import { requiresArchitectureApproval } from './edits.js';
 import { contributionStatus, git, gitChangedPaths } from './git.js';
 
 /** An invalid submitted decision needs a corrected answer, while infrastructure failures are retryable. */
@@ -39,8 +39,6 @@ export interface RecordEntry {
   contributionWorkspace?: import('./milestone-workspace.js').ContributionWorkspace['binding'];
   contributionNode?: string;
   owner?: string;
-  activity?: string;
-  edits?: ObservedEdit[];
 }
 
 /** Only the operator can bind an already retained observation to unchanged acceptance. */
@@ -66,27 +64,12 @@ export function confirmEvidence(
     !isDeepStrictEqual(proof.criteria, node.criteria)
   )
     throw new InvalidDisposition('Missing or stale evidence-only authorization');
-  const edits = documentation(events, node, branch, proof.base);
-  verifyBranch(task, branch, proof, answer.head, edits);
-}
-
-function documentation(
-  events: readonly RecordEntry[],
-  node: Milestone,
-  branch: string,
-  base: string,
-) {
   const binding = events.findLast(
     (e) => e.contributionWorkspace?.id === node.id,
   )?.contributionWorkspace;
-  if (binding?.branch !== branch || binding.owner !== node.owner || binding.base !== base)
+  if (binding?.branch !== branch || binding.owner !== node.owner || binding.base !== proof.base)
     throw new InvalidDisposition('Changed contribution workspace');
-  return events
-    .filter(
-      (e) =>
-        e.contributionNode === node.id && e.owner === node.owner && e.activity === 'documentation',
-    )
-    .flatMap((e) => e.edits ?? []);
+  verifyBranch(task, branch, proof, answer.head, node);
 }
 
 function entry(root: string, head: string, path: string) {
@@ -99,7 +82,7 @@ function verifyBranch(
   branch: string,
   proof: z.output<typeof evidenceOnly>,
   head: string,
-  edits: ObservedEdit[],
+  node: Milestone,
 ) {
   const { base, nonBehavioralDocuments } = proof;
   const root = task.config.capture.source.root;
@@ -109,17 +92,15 @@ function verifyBranch(
   )
     throw new InvalidDisposition('Evidence-only branch changed');
   for (const path of gitChangedPaths(root, base, head)) {
-    const edit = edits.findLast((e) => e.path === path);
     const [mode, , blob] = entry(root, head, path);
     if (
-      !edit ||
       !nonBehavioralDocuments?.includes(path) ||
       !path.endsWith('.md') ||
       requiresArchitectureApproval(task.capture, path) ||
       !['', '100644'].includes(entry(root, base, path)[0] ?? '') ||
       mode !== '100644' ||
       !blob ||
-      !matchesCheckedDocument(task, branch, edit, blob)
+      !matchesCheckedDocument(task, branch, node, path, blob)
     )
       throw new InvalidDisposition('Evidence-only completion requires unchanged behavior: ' + path);
   }
