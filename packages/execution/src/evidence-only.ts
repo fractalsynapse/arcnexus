@@ -1,0 +1,137 @@
+import { isDeepStrictEqual } from 'node:util';
+import { z } from 'zod';
+import type { Milestone } from '../../direction/src/index.js';
+import type { HostTask } from './index.js';
+import { digest, requiresArchitectureApproval, type ObservedEdit } from './edits.js';
+import { git, gitBlob, gitChangedPaths } from './git.js';
+
+export const evidenceOnly = z.strictObject({
+  source: z.string().trim().min(1),
+  base: z.string().regex(/^[a-f0-9]{40}$/),
+  criteria: z.array(z.strictObject({ id: z.string(), description: z.string() })).nonempty(),
+});
+
+export interface Observation {
+  milestone: string;
+  owner: string;
+  step: string;
+  evidence: string;
+  observations: string;
+  authority: string;
+  head: string;
+  evidenceOnly?: z.output<typeof evidenceOnly>;
+}
+interface RecordEntry {
+  operatorObservation?: Observation;
+  contributionWorkspace?: { id: string; owner: string; branch: string; base: string };
+  contributionNode?: string;
+  owner?: string;
+  activity?: string;
+  edits?: ObservedEdit[];
+}
+
+/** Only the operator can bind an already retained observation to unchanged acceptance. */
+export function confirmEvidence(
+  task: HostTask,
+  node: Milestone,
+  branch: string,
+  answer: Observation,
+) {
+  const proof = answer.evidenceOnly;
+  if (!proof) return;
+  const events = task.observations<RecordEntry>();
+  const original = events.find(
+    (e) => e.operatorObservation?.evidence === proof.source,
+  )?.operatorObservation;
+  if (
+    !original ||
+    original.evidence === answer.evidence ||
+    original.milestone !== node.id ||
+    original.owner !== node.owner ||
+    original.authority !== answer.authority ||
+    original.head !== answer.head ||
+    original.observations !== answer.observations ||
+    !task.evidence.includes(proof.source) ||
+    !isDeepStrictEqual(proof.criteria, node.criteria)
+  )
+    throw Error('Missing or stale evidence-only authorization');
+  const edits = documentation(events, node, branch, proof.base);
+  verifyBranch(task, branch, proof.base, answer.head, edits);
+}
+
+function documentation(
+  events: readonly RecordEntry[],
+  node: Milestone,
+  branch: string,
+  base: string,
+) {
+  const binding = events.findLast(
+    (e) => e.contributionWorkspace?.id === node.id,
+  )?.contributionWorkspace;
+  if (binding?.branch !== branch || binding.owner !== node.owner || binding.base !== base)
+    throw Error('Changed contribution workspace');
+  return events
+    .filter(
+      (e) =>
+        e.contributionNode === node.id && e.owner === node.owner && e.activity === 'documentation',
+    )
+    .flatMap((e) => e.edits ?? []);
+}
+
+/** Only checked, non-executable documentation may predate the frozen contribution. */
+function verifyBranch(
+  task: HostTask,
+  branch: string,
+  base: string,
+  head: string,
+  edits: ObservedEdit[],
+) {
+  const root = task.config.capture.source.root;
+  if (
+    git(root, 'rev-parse', 'refs/heads/' + branch) !== head ||
+    git(root, 'merge-base', base, head) !== base
+  )
+    throw Error('Evidence-only branch changed');
+  for (const path of gitChangedPaths(root, base, head)) {
+    const edit = edits.findLast((e) => e.path === path);
+    const [mode, type, blob] = git(root, '--literal-pathspecs', 'ls-tree', head, '--', path).split(
+      /\s+/,
+    );
+    if (
+      !edit ||
+      !path.endsWith('.md') ||
+      requiresArchitectureApproval(task.capture, path) ||
+      mode !== '100644' ||
+      type !== 'blob' ||
+      !blob ||
+      digest(gitBlob(root, blob)) !== edit.after
+    )
+      throw Error('Evidence-only completion requires unchanged behavior: ' + path);
+  }
+}
+
+/** A disposition is read-only even if subsequent work invalidates the recorded proof. */
+export function clearance(task: HostTask, id: string) {
+  return task
+    .observations<RecordEntry>()
+    .findLast((e) => e.operatorObservation?.milestone === id && e.operatorObservation.evidenceOnly)
+    ?.operatorObservation;
+}
+
+export function unchanged(task: HostTask, node: Milestone) {
+  const grant = clearance(task, node.id);
+  const root = task.worktree;
+  return !!(
+    grant &&
+    root &&
+    grant.owner === node.owner &&
+    task.config.localExploration &&
+    task.evidence.includes(grant.evidence) &&
+    grant.evidenceOnly &&
+    task.evidence.includes(grant.evidenceOnly.source) &&
+    grant.authority === task.capture.source.revision &&
+    isDeepStrictEqual(node.criteria, grant.evidenceOnly.criteria) &&
+    git(root, 'rev-parse', 'HEAD') === grant.head &&
+    !git(root, 'status', '--porcelain', '--untracked-files=all')
+  );
+}

@@ -1,3 +1,4 @@
+import { unchanged } from './evidence-only.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -35,7 +36,9 @@ export function missingPrediction(task: HostTask, node: Milestone, activity: str
   const gate = flow?.verification;
   if (!gate || !['testing', 'implementation', gate.after].includes(activity)) return false;
   const policy = contribution ? flow.sequences?.[contribution] : gate;
-  return policy?.regression === 'required' && !recorded(task, id, owner).length;
+  return (
+    policy?.regression === 'required' && !recorded(task, id, owner).length && !unchanged(task, node)
+  );
 }
 
 interface Started {

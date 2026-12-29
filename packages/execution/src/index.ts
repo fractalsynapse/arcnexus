@@ -1,3 +1,4 @@
+import { clearance } from './evidence-only.js';
 export { escalationReplay } from './replay-status.js';
 import { isolatedTrial, resolveProvisioning } from './provisioning.js';
 import { BuildOutputs } from './build-outputs.js';
@@ -425,6 +426,8 @@ export class HostTask extends TaskCheckout implements TaskSession {
   edits(owner: string, activity: string, edits: readonly CheckedEdit[], activation?: string) {
     const scope = currentContribution(this);
     if (scope && owner !== scope.binding.owner) throw Error('Foreign milestone owner');
+    if (scope && edits.length && clearance(this, scope.binding.id))
+      throw Error('Evidence-only contribution is read-only');
     if (!this.worktree || !canEdit(this.capture, owner, activity) || amendmentOnly(this, owner))
       throw new Error(`Checked edits are unavailable in ${owner}/${activity}`);
     const authority = this.capture.source.revision;

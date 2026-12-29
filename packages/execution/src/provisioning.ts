@@ -1,3 +1,4 @@
+import { confirmEvidence, evidenceOnly, type Observation } from './evidence-only.js';
 import { authorizedTrial } from './isolated-attempt.js';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
@@ -19,15 +20,7 @@ type Event = {
   contributionBranch?: string;
   activation?: ActivityCheckpoint;
   capabilityResolution?: Resolution;
-  operatorObservation?: {
-    milestone: string;
-    owner: string;
-    step: string;
-    evidence: string;
-    observations: string;
-    authority: string;
-    head: string;
-  };
+  operatorObservation?: Observation;
 };
 
 function authorizedChecks(task: HostTask, owner: string, activity: string, predecessor?: Binding) {
@@ -54,10 +47,8 @@ export function provisioning(task: HostTask, node: Milestone, activity: string) 
     !checks.some((check) => isDeepStrictEqual(check, resolution.check))
   )
     throw Error('The provisioned input changed before activation');
-  const observation = events.findLast(
-    ({ operatorObservation: o }) =>
-      o?.milestone === node.id && o.owner === node.owner && o.step === activity,
-  )?.operatorObservation;
+  const observation = operatorEvidence(events, node, activity);
+  if (observation?.evidenceOnly) return { checks, observation, scope: readOnlyScope };
   if (!checks.length) return observation && { observation };
 
   return {
@@ -87,6 +78,7 @@ const decision = z.discriminatedUnion('action', [
   }),
   trialCheckpoint.extend({
     action: z.literal('resumeEscalation'),
+    evidenceOnly: z.lazy(() => evidenceOnly).optional(),
     observations: z.string().trim().min(1),
   }),
   trialCheckpoint.extend({
@@ -236,17 +228,9 @@ export async function isolatedTrial(task: HostTask, signal: AbortSignal) {
   const held = history.findLast((e) => e.outcome)?.outcome;
   const gate = history.findLast((e) => e.clarification)?.clarification;
   if (held?.kind !== 'blocked' || held.reason !== gate?.question) return;
-  if (decision.action !== 'resolveCapability') validateCaller(task, decision);
-  if (decision.action === 'resumeEscalation') {
-    const { milestone, owner, step } = activation;
-    const { authority, head, observations } = decision;
-    const operatorObservation = { milestone, owner, step, evidence, observations, authority, head };
-    const prior = task
-      .observations<Event>()
-      .findLast((e) => e.operatorObservation?.evidence === evidence);
-    if (!prior) task.note({ operatorObservation, contributionNode: milestone });
-    else if (!isDeepStrictEqual(prior.operatorObservation, operatorObservation))
-      throw Error('Escalation answer changed');
+  if (decision.action !== 'resolveCapability') {
+    const node = validateCaller(task, decision);
+    if (decision.action === 'resumeEscalation') recordAnswer(task, node, decision);
   }
   const trial = { node: activation.milestone, startedAt, evidence };
   if (decision.action !== 'resumeInvestigation') return trial;
@@ -270,4 +254,49 @@ function validateCaller(task: HostTask, proof: Exclude<Disposition, Resolution>)
     proof.trialStartedAt > Date.now()
   )
     throw Error('Stale escalation trial');
+  return node;
 }
+
+/** Retain the operator's exact observation once, even after interrupted recovery. */
+function recordAnswer(
+  task: HostTask,
+  node: Milestone,
+  decision: Extract<Disposition, { action: 'resumeEscalation' }>,
+) {
+  const {
+    evidence,
+    authority,
+    head,
+    observations,
+    activation: { milestone, owner, step },
+  } = decision;
+  const operatorObservation = {
+    milestone,
+    owner,
+    step,
+    evidence,
+    observations,
+    authority,
+    head,
+    ...(decision.evidenceOnly && { evidenceOnly: decision.evidenceOnly }),
+  };
+  confirmEvidence(task, node, decision.branch, operatorObservation);
+  const prior = task
+    .observations<Event>()
+    .findLast((e) => e.operatorObservation?.evidence === evidence);
+  if (!prior) task.note({ operatorObservation, contributionNode: milestone });
+  else if (!isDeepStrictEqual(prior.operatorObservation, operatorObservation))
+    throw Error('Escalation answer changed');
+}
+
+function operatorEvidence(events: readonly Event[], node: Milestone, activity: string) {
+  return events.findLast(
+    ({ operatorObservation: o }) =>
+      o?.milestone === node.id &&
+      o.owner === node.owner &&
+      (o.step === activity || !!o.evidenceOnly),
+  )?.operatorObservation;
+}
+
+const readOnlyScope =
+  'Evidence only. The approved checkpoint is read-only. Evaluate the retained evidence against each criterion. No prediction is required for unchanged behavior. Complete every activity and all formal checks. Escalate any gap.';

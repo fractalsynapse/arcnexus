@@ -1,3 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { git } from '../../src/git.js';
+import { missingPrediction } from '../../src/sequence-replay.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { supplierAssignment } from '../../src/supplier-context.js';
@@ -120,3 +125,86 @@ test('an answered escalation starts a separate isolated trial and exposes observ
     await assert.rejects(run());
   }
 });
+
+function archiveBase(root: string) {
+  git(root, 'init', '-b', 'books-work');
+  git(
+    root,
+    '-c',
+    'user.name=Archive',
+    '-c',
+    'user.email=archive@example.org',
+    'commit',
+    '--allow-empty',
+    '-m',
+    'Base',
+  );
+  return git(root, 'rev-parse', 'HEAD');
+}
+function unchangedArchive(root: string) {
+  const state = heldArchive();
+  const { task, gate, events, proof } = state;
+  const head = archiveBase(root);
+  proof.head = head;
+  const milestone = { ...node, criteria: [{ id: 'read', description: 'Read existing archive' }] };
+  const capture = {
+    ...task.capture,
+    source: { revision: proof.authority, root },
+    components: {
+      library: { activityFlow: { verification: { after: 'review', regression: 'required' } } },
+    },
+  };
+  Object.assign(task, { capture, config: { ...task.config, capture }, worktree: root });
+  events[0] = { plan: { milestones: [milestone] } };
+  const source = retainArchiveProof(state);
+  const evidenceOnly = { source, base: head, criteria: milestone.criteria };
+  gate.answer = JSON.stringify({ ...proof, evidenceOnly });
+  return { ...state, milestone, evidenceOnly };
+}
+
+test('evidence-only clearance is bound to the original acceptance, recorded proof and exact unchanged tree', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-proof-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { task, gate, milestone, proof, evidenceOnly } = unchangedArchive(root);
+  const run = () => isolatedTrial(task, new AbortController().signal);
+  const needsPrediction = () => missingPrediction(task, milestone, 'implementation');
+  assert(needsPrediction());
+  await run();
+  assert(!needsPrediction());
+  assert.match(
+    JSON.stringify(supplierAssignment(task, [], milestone, 'review', undefined)),
+    /Two simultaneous writes/,
+  );
+  for (const patch of [{ criteria: [] }, { base: 'wrong' }, { source: 'unverified' }]) {
+    gate.answer = JSON.stringify({ ...proof, evidenceOnly: { ...evidenceOnly, ...patch } });
+    await assert.rejects(run());
+  }
+  writeFileSync(join(root, 'behavior.ts'), 'export const changed=true');
+  assert(needsPrediction());
+});
+
+function retainArchiveProof({ task, proof, events }: ReturnType<typeof heldArchive>) {
+  const { head } = proof;
+  const source = 'archive-proof';
+  task.evidence.push(source);
+  const binding = { id: node.id, owner: node.owner, branch: proof.branch, base: head };
+
+  events.splice(
+    2,
+    1,
+    { contributionWorkspace: binding },
+    { contributionNode: node.id, contributionBranch: proof.branch, contributionConfirmed: head },
+    {
+      operatorObservation: {
+        milestone: node.id,
+        owner: node.owner,
+        step: 'design',
+        authority: proof.authority,
+        head,
+        observations: proof.observations,
+        evidence: source,
+      },
+    },
+  );
+  return source;
+}
