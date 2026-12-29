@@ -19,6 +19,15 @@ type Event = {
   contributionBranch?: string;
   activation?: ActivityCheckpoint;
   capabilityResolution?: Resolution;
+  operatorObservation?: {
+    milestone: string;
+    owner: string;
+    step: string;
+    evidence: string;
+    observations: string;
+    authority: string;
+    head: string;
+  };
 };
 
 function authorizedChecks(task: HostTask, owner: string, activity: string, predecessor?: Binding) {
@@ -45,9 +54,15 @@ export function provisioning(task: HostTask, node: Milestone, activity: string) 
     !checks.some((check) => isDeepStrictEqual(check, resolution.check))
   )
     throw Error('The provisioned input changed before activation');
-  if (!checks.length) return;
+  const observation = events.findLast(
+    ({ operatorObservation: o }) =>
+      o?.milestone === node.id && o.owner === node.owner && o.step === activity,
+  )?.operatorObservation;
+  if (!checks.length) return observation && { observation };
+
   return {
     checks,
+    observation,
     resolution: resolution?.activation.step === activity ? resolution.evidence : undefined,
     scope:
       'Read-only predecessor mounted only in the named check service. Shell visibility is not required. Use that exact command. Provisioning supplies no verdict. Demonstrate every regression and passing check. Delegate only new owned work.',
@@ -64,15 +79,19 @@ const checkpoint = z.strictObject({
   ordinal: z.int().positive(),
   trialStartedAt: z.int().positive().optional(),
 });
+const trialCheckpoint = checkpoint.extend({ trialStartedAt: z.int().positive() });
 const decision = z.discriminatedUnion('action', [
   checkpoint.extend({
     action: z.literal('resolveCapability'),
     check: z.strictObject({ command: z.string(), predecessor: z.lazy(() => predecessorBinding) }),
   }),
-  checkpoint.extend({
+  trialCheckpoint.extend({
+    action: z.literal('resumeEscalation'),
+    observations: z.string().trim().min(1),
+  }),
+  trialCheckpoint.extend({
     action: z.literal('resumeInvestigation'),
     log: z.string().min(1),
-    trialStartedAt: z.int().positive(),
   }),
 ]);
 type Disposition = z.output<typeof decision> & { activation: ActivityCheckpoint; evidence: string };
@@ -116,7 +135,9 @@ function disposition(answer: string, last: ActivityCheckpoint) {
     !raw ||
     typeof raw !== 'object' ||
     !('action' in raw) ||
-    (raw.action !== 'resolveCapability' && raw.action !== 'resumeInvestigation')
+    (raw.action !== 'resolveCapability' &&
+      raw.action !== 'resumeInvestigation' &&
+      raw.action !== 'resumeEscalation')
   )
     return;
   const proof = decision.parse(raw);
@@ -182,31 +203,16 @@ export async function resolveProvisioning(
   return true;
 }
 
-function retainedProbe(task: HostTask, log: string) {
-  // The trial clock precedes workspace preparation. Inspect the last committed adoption
-  // without installing its grants or allowing a caller to select the revision.
-  const fact = task.observations<ObligationFact>().findLast((e) => e.check?.log === log);
-  return { fact, capture: retainedCapture(task) };
-}
-
 /** A stopped probe can return to its caller, never certify an assertion or erase a formal failure. */
 function stoppedInvestigation(
   task: HostTask,
   proof: Extract<Disposition, { action: 'resumeInvestigation' }>,
 ) {
   const { activation, ordinal, log } = proof;
-  const { owner, step: activity, milestone, index } = activation;
-  const events = task.history();
-  const cursor = events.findLast((e) => 'position' in e)?.position;
-  const plan = events.findLast((e) => 'plan' in e)?.plan;
-  const node = plan?.milestones.find((n) => n.id === milestone);
-  const { fact, capture } = retainedProbe(task, log);
+  const { owner, step: activity, milestone } = activation;
+  const fact = task.observations<ObligationFact>().findLast((e) => e.check?.log === log);
+  const capture = retainedCapture(task);
   if (
-    proof.authority !== capture.source.revision ||
-    node?.owner !== owner ||
-    node.steps[index]?.activity !== activity ||
-    cursor?.activities[milestone] !== index ||
-    cursor.accepted?.includes(milestone) ||
     fact?.obligation?.assignment !== milestone ||
     fact.scope?.owner !== owner ||
     fact.scope.activity !== activity ||
@@ -230,7 +236,38 @@ export async function isolatedTrial(task: HostTask, signal: AbortSignal) {
   const held = history.findLast((e) => e.outcome)?.outcome;
   const gate = history.findLast((e) => e.clarification)?.clarification;
   if (held?.kind !== 'blocked' || held.reason !== gate?.question) return;
+  if (decision.action !== 'resolveCapability') validateCaller(task, decision);
+  if (decision.action === 'resumeEscalation') {
+    const { milestone, owner, step } = activation;
+    const { authority, head, observations } = decision;
+    const operatorObservation = { milestone, owner, step, evidence, observations, authority, head };
+    const prior = task
+      .observations<Event>()
+      .findLast((e) => e.operatorObservation?.evidence === evidence);
+    if (!prior) task.note({ operatorObservation, contributionNode: milestone });
+    else if (!isDeepStrictEqual(prior.operatorObservation, operatorObservation))
+      throw Error('Escalation answer changed');
+  }
   const trial = { node: activation.milestone, startedAt, evidence };
   if (decision.action !== 'resumeInvestigation') return trial;
   return { ...trial, probe: stoppedInvestigation(task, decision) };
+}
+
+/** A stopped escalation can restart only at its original, still pending activity. */
+function validateCaller(task: HostTask, proof: Exclude<Disposition, Resolution>) {
+  const { owner, step, milestone, index } = proof.activation;
+  const events = task.history();
+  const cursor = events.findLast((e) => 'position' in e)?.position;
+  const node = events
+    .findLast((e) => 'plan' in e)
+    ?.plan?.milestones.find((n) => n.id === milestone);
+  if (
+    proof.authority !== retainedCapture(task).source.revision ||
+    node?.owner !== owner ||
+    node.steps[index]?.activity !== step ||
+    cursor?.activities[milestone] !== index ||
+    cursor.accepted?.includes(milestone) ||
+    proof.trialStartedAt > Date.now()
+  )
+    throw Error('Stale escalation trial');
 }

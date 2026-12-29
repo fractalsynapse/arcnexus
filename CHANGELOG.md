@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- Resume an isolated answered escalation at its confirmed activity and show the
+  requesting steward the operator’s evidence without waiving checks (#861).
+
 
 - Keep hosted strategy reuse within the originating operator, pause deferred
   admissions for retry, serialize verification decisions, release completed
