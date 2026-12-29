@@ -1,4 +1,5 @@
 import {
+  InvalidDisposition,
   committedObservation,
   confirmEvidence,
   evidenceOnly,
@@ -169,7 +170,7 @@ function disposition(answer: string, last: ActivityCheckpoint) {
       ? last.outcome.kind !== 'supplier'
       : last.outcome.kind !== 'escalation')
   )
-    throw Error('Wrong provisioning request');
+    throw new InvalidDisposition('Wrong provisioning request');
   return proof;
 }
 
@@ -212,14 +213,14 @@ function verifiedDecision(
 ): Disposition {
   const history = task.observations<Event>();
   const count = history.filter((e) => e.activation).length;
-  if (proof.ordinal !== count) throw Error('Wrong provisioning ordinal');
+  if (proof.ordinal !== count) throw new InvalidDisposition('Wrong provisioning ordinal');
   if (
     proof.receipt !== task.journal.stagingReceipt ||
     proof.execution !== task.taskID ||
     !task.evidence.includes(evidence) ||
     !matchesCheckpoint(task, history, activation, proof)
   )
-    throw Error('Stale provisioning disposition');
+    throw new InvalidDisposition('Stale provisioning disposition');
   return { ...proof, activation, evidence };
 }
 
@@ -276,11 +277,33 @@ export async function isolatedTrial(task: HostTask, signal: AbortSignal) {
   if (!task.config.localExploration || task.parent) return;
   if (task.config.localExploration.isolatedAttempt)
     return authorizedTrial(task, task.config.localExploration.isolatedAttempt);
+  try {
+    return await stoppedTrial(task, signal);
+  } catch (error) {
+    if (error instanceof InvalidDisposition || error instanceof z.ZodError)
+      reopenDisposition(task, error);
+    throw error;
+  }
+}
+
+/** Retain the rejected answer and reopen only its own unconsumed Director question. */
+function reopenDisposition(task: HostTask, error: Error) {
+  const previous = task.history().findLast((e) => 'clarification' in e);
+  if (!previous?.clarification.answer || previous.clarification.review) return;
+  const { answer, evidence, ...clarification } = previous.clarification;
+  task.note({
+    actor: previous.actor,
+    clarification,
+    rejectedDisposition: { evidence, diagnostic: error.message },
+  });
+}
+
+async function stoppedTrial(task: HostTask, signal: AbortSignal) {
   const decision = await operatorDisposition(task, signal, true);
   if (!decision?.trialStartedAt) return;
   const { trialStartedAt: startedAt, evidence, activation } = decision;
   const history = task.observations<{ outcome?: TaskOutcome; clarification?: Clarification }>();
-  const held = history.findLast((e) => e.outcome)?.outcome;
+  const held = history.findLast((e) => e.outcome && e.outcome.kind !== 'failed')?.outcome;
   const gate = history.findLast((e) => e.clarification)?.clarification;
   if (held?.kind !== 'blocked' || held.reason !== gate?.question) return;
   if (decision.action !== 'resolveCapability') {
@@ -312,7 +335,7 @@ function validateCaller(task: HostTask, proof: Exclude<Disposition, Resolution>)
     cursor?.accepted?.includes(milestone) ||
     proof.trialStartedAt > Date.now()
   )
-    throw Error('Stale escalation trial');
+    throw new InvalidDisposition('Stale escalation trial');
   return node;
 }
 
@@ -337,7 +360,7 @@ function requireAttempt(task: HostTask, decision: Escalation) {
           e.milestoneTiming.startedAt === decision.trialStartedAt,
       )
   )
-    throw Error('Explicit authorization required for a separate isolated attempt');
+    throw new InvalidDisposition('Explicit authorization required for a separate isolated attempt');
 }
 
 /** Retain the operator's exact observation once, even after interrupted recovery. */
@@ -366,7 +389,7 @@ function recordAnswer(task: HostTask, node: Milestone, decision: Escalation) {
     .findLast((e) => e.operatorObservation?.evidence === evidence);
   if (!prior) task.note({ operatorObservation, contributionNode: milestone });
   else if (!isDeepStrictEqual(prior.operatorObservation, operatorObservation))
-    throw Error('Escalation answer changed');
+    throw new InvalidDisposition('Escalation answer changed');
 }
 
 const readOnlyScope =

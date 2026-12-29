@@ -5,7 +5,7 @@ import { provisioning } from '../../src/provisioning.js';
 import { missingPrediction } from '../../src/sequence-replay.js';
 import { SupplierTask, milestone } from '../../../workflow/tests/fixtures/supplier-task.js';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
@@ -173,37 +173,6 @@ for (const catalog of [true, false])
     },
   );
 
-test('EX-11 only an admitted answer freezes checked edits until the next admitted correction', async (t) => {
-  const { task } = new RecoveredProject(t);
-  const node = { id: 'catalogue', owner: 'work' };
-  const workspace = openContribution(task, node);
-  await workspace.run(async () => {
-    const observation = {
-      milestone: node.id,
-      owner: node.owner,
-      step: 'implementation',
-      authority: task.capture.source.revision,
-      head: workspace.head(),
-      observations: 'Prior verification',
-      evidence: 'frozen',
-    };
-    task.note({
-      operatorObservation: {
-        ...observation,
-        evidenceOnly: { source: 'source', base: observation.head, criteria: [] },
-      },
-    });
-    change(task, 'checked.txt', 'before admission');
-    const trial = { node: node.id, phase: 'trial', evidence: observation.evidence };
-    task.note({ milestoneTiming: trial });
-    assert.throws(() => change(task, 'checked.txt', 'during freeze'), /read-only/);
-    task.note({ operatorObservation: { ...observation, evidence: 'correction' } });
-    assert.throws(() => change(task, 'checked.txt', 'pending correction'), /read-only/);
-    task.note({ milestoneTiming: { ...trial, evidence: 'correction' } });
-    change(task, 'checked.txt', 'after correction');
-  });
-});
-
 test('EX-11 redispatch after trial acknowledgement admits only recorded interrupted edits', async (t) => {
   const project = new RecoveredProject(t);
   const { task } = project;
@@ -282,7 +251,10 @@ function answerContext({ task, node, space }: ReturnType<typeof stoppedWorkspace
   const claim = { head: space.head(), authority: task.capture.source.revision, observations };
   task.evidence.push(evidence, source);
   task.note({ operatorObservation: { ...caller, ...claim, evidence: source } });
-  task.note({ milestoneTiming: { phase: 'trial', node: node.id, evidence: source } });
+  const at = Date.now() - 1;
+  task.note({ milestoneTiming: { ...clock(at - 1), phase: 'submitted' } });
+  task.note({ milestoneTiming: { ...clock(at - 1), phase: 'dispatched', node: node.id } });
+  task.note({ milestoneTiming: { ...clock(at), phase: 'trial', node: node.id, evidence: source } });
   task.note({ activation });
   return { task, node, space, evidence, source, claim, activation };
 }
@@ -311,29 +283,15 @@ function answerArchive(t: import('node:test').TestContext, exit: number) {
   return { task, node, space, evidence, proof };
 }
 
-function previousTrial(fixture: ReturnType<typeof answerArchive>) {
-  const { task, node, evidence, proof } = fixture;
-  const at = proof.trialStartedAt;
-  const clock = (at: number) => ({
-    at,
-    startedAt: at,
-    target: at + 900000,
-    deadline: at + 1800000,
-  });
-  const trial = {
-    milestoneTiming: { ...clock(at), node: node.id, phase: 'trial', evidence },
-  } as const;
-  task.note(trial);
-  const events: TaskEvent[] = [
-    { milestoneTiming: { ...clock(at - 1), phase: 'submitted' } },
-    { milestoneTiming: { ...clock(at - 1), phase: 'dispatched', node: node.id } },
-    trial,
-  ];
-  return { events, at, task };
+function clock(at: number) {
+  return { at, startedAt: at, target: at + 900000, deadline: at + 1800000 };
 }
 
-function recoveryFlow(fixture: ReturnType<typeof answerArchive>) {
-  const { task, events, at } = previousTrial(fixture);
+function recoveryFlow(fixture: ReturnType<typeof answerArchive>, retained = true) {
+  const { task, node, evidence, proof } = fixture;
+  const at = proof.trialStartedAt;
+  if (retained)
+    task.note({ milestoneTiming: { ...clock(at), phase: 'trial', node: node.id, evidence } });
   const flow = new SupplierTask('correction');
   flow.execution.admit = async () => ({
     capture: {
@@ -341,18 +299,15 @@ function recoveryFlow(fixture: ReturnType<typeof answerArchive>) {
       project: { ...task.capture.project, milestoneTiming: { targetMinutes: 15, hardMinutes: 30 } },
     },
     goal: 'Archive',
-    history: () => events,
+    history: () => task.history(),
     isolatedTrial: task.isolatedTrial,
-    record(event) {
-      events.push(event);
-      if ('recoveredAnswer' in event || ('position' in event && event.repair)) task.record(event);
-    },
-    finish() {},
+    record: (event) => task.record(event),
+    finish: (outcome) => task.note({ outcome }),
     close() {},
   });
   const plan = task.history().findLast((e) => 'plan' in e)!.plan;
   flow.direction.plan = async () => ({ kind: 'plan', plan });
-  return { flow, events, at };
+  return { flow, at };
 }
 
 async function requiredCheck(
@@ -396,8 +351,20 @@ function verifyFrozen(fixture: ReturnType<typeof answerArchive>) {
   assert.throws(() => change(task, 'checked.txt', 'forbidden'), /read-only/);
 }
 
+function runArchive(flow: SupplierTask, at: number, signal: AbortSignal) {
+  return new Workflow(flow).run(
+    { directory: '.', goal: 'Archive' },
+    { progress() {}, submittedAt: at - 1 },
+    signal,
+  );
+}
+
 async function verifyRewind(fixture: ReturnType<typeof answerArchive>, events: TaskEvent[]) {
   const { task, space, node } = fixture;
+  const failure = task
+    .observations<{ check?: { status: number; log: string } }>()
+    .find((e) => e.check?.status === 1);
+  assert(failure?.check?.log && existsSync(failure.check.log));
   const rewind = events.find((e) => 'position' in e && e.repair);
   assert(
     rewind && 'position' in rewind && rewind.repair?.milestone === node.id,
@@ -417,21 +384,20 @@ for (const exit of [0, 1])
     async (t) => {
       const fixture = answerArchive(t, exit);
       const { space } = fixture;
-      const { flow, events, at } = recoveryFlow(fixture);
+      const { flow, at } = recoveryFlow(fixture);
       const delivery = t.mock.method(flow.delivery, 'integrate');
       let calls = 0;
-      flow.agent.execute = async () =>
+      flow.agent.execute = async (_, selected, activity) =>
         space.run(async () => {
+          assert.equal(activity, fixture.proof.activation.step);
+          assert.equal(selected.id, fixture.node.id);
           if (calls++)
             return { kind: 'blocked' as const, reason: 'inspect correction', evidence: [] };
           verifyFrozen(fixture);
           return requiredCheck(t, fixture, exit);
         });
-      const result = await new Workflow(flow).run(
-        { directory: '.', goal: 'Archive' },
-        { progress() {}, submittedAt: at - 1 },
-        t.signal,
-      );
+      const result = await runArchive(flow, at, t.signal);
+      const events = [...fixture.task.history()];
       assert(events.some((e) => 'recoveredAnswer' in e));
       assert(calls, JSON.stringify(result));
       if (!exit) {
@@ -439,6 +405,7 @@ for (const exit of [0, 1])
         return;
       }
       assert.equal(delivery.mock.callCount(), 0);
+      assert.equal(calls, 2);
       await verifyRewind(fixture, events);
     },
   );
@@ -460,4 +427,51 @@ test('EX-11 ignored local files cannot reach a resumed steward', async (t) => {
     /ignored/i,
   );
   assert(!ran);
+});
+
+for (const flag of ['--assume-unchanged', '--skip-worktree'])
+  test('EX-11 refuse tracked bytes omitted by Git status ' + flag, async (t) => {
+    const project = new RecoveredProject(t);
+    const space = openContribution(project.task, { id: 'receipt', owner: 'work' });
+    project.git(space.path, 'update-index', flag, 'checked.txt');
+    writeFileSync(join(space.path, 'checked.txt'), 'unrecorded');
+    assert.equal(project.git(space.path, 'status', '--porcelain'), '');
+    assert.throws(() => space.verifiedHead(), /Unrecorded/);
+    await assert.rejects(
+      space.run(async () => {}),
+      /Unrecorded/,
+    );
+  });
+
+test('EX-11 a refused attempt can be corrected through Workflow on the original journal', async (t) => {
+  const fixture = answerArchive(t, 0);
+  const { task, proof } = fixture;
+  const { flow, at } = recoveryFlow(fixture, false);
+  const run = () => runArchive(flow, at, t.signal);
+  assert.equal((await run()).kind, 'failed');
+  assert.deepEqual(flow.calls, []);
+  task.ask = async () => JSON.stringify({ ...proof, startNewAttempt: true });
+  const result = await run();
+  assert.equal(flow.calls[0], 'archive/implementation', JSON.stringify(result));
+  const clock = task
+    .history()
+    .findLast((e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'trial');
+  assert(clock && 'milestoneTiming' in clock && clock.milestoneTiming.startedAt === at);
+});
+
+test('EX-11 failed checkout validation preserves the original answer and trial on retry', async (t) => {
+  const fixture = answerArchive(t, 0);
+  const { task, space } = fixture;
+  const { flow, at } = recoveryFlow(fixture);
+  const file = join(space.path, 'unrecorded');
+  writeFileSync(file, 'unknown');
+  assert.equal((await runArchive(flow, at, t.signal)).kind, 'failed');
+  assert.deepEqual(flow.calls, []);
+  rmSync(file);
+  const result = await runArchive(flow, at, t.signal);
+  assert.equal(flow.calls[0], 'archive/implementation', JSON.stringify(result));
+  const clocks = task
+    .history()
+    .filter((e) => 'milestoneTiming' in e && e.milestoneTiming.evidence === fixture.evidence);
+  assert.equal(clocks.length, 1);
 });

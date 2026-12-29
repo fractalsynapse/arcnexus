@@ -5,6 +5,9 @@ import type { HostTask } from './index.js';
 import { digest, requiresArchitectureApproval, type ObservedEdit } from './edits.js';
 import { contributionStatus, git, gitBlob, gitChangedPaths } from './git.js';
 
+/** An invalid submitted decision needs a corrected answer, while infrastructure failures are retryable. */
+export class InvalidDisposition extends Error {}
+
 export const evidenceOnly = z.strictObject({
   nonBehavioralDocuments: z.array(z.string().min(1)).optional(),
   source: z.string().trim().min(1),
@@ -61,7 +64,7 @@ export function confirmEvidence(
     !task.evidence.includes(proof.source) ||
     !isDeepStrictEqual(proof.criteria, node.criteria)
   )
-    throw Error('Missing or stale evidence-only authorization');
+    throw new InvalidDisposition('Missing or stale evidence-only authorization');
   const edits = documentation(events, node, branch, proof.base);
   verifyBranch(task, branch, proof, answer.head, edits);
 }
@@ -76,7 +79,7 @@ function documentation(
     (e) => e.contributionWorkspace?.id === node.id,
   )?.contributionWorkspace;
   if (binding?.branch !== branch || binding.owner !== node.owner || binding.base !== base)
-    throw Error('Changed contribution workspace');
+    throw new InvalidDisposition('Changed contribution workspace');
   return events
     .filter(
       (e) =>
@@ -103,7 +106,7 @@ function verifyBranch(
     git(root, 'rev-parse', 'refs/heads/' + branch) !== head ||
     git(root, 'merge-base', base, head) !== base
   )
-    throw Error('Evidence-only branch changed');
+    throw new InvalidDisposition('Evidence-only branch changed');
   for (const path of gitChangedPaths(root, base, head)) {
     const edit = edits.findLast((e) => e.path === path);
     const [mode, type, blob] = entry(root, head, path);
@@ -117,7 +120,7 @@ function verifyBranch(
       !blob ||
       digest(gitBlob(root, blob)) !== edit.after
     )
-      throw Error('Evidence-only completion requires unchanged behavior: ' + path);
+      throw new InvalidDisposition('Evidence-only completion requires unchanged behavior: ' + path);
   }
 }
 

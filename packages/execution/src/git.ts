@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { realpathSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  readFileSync,
+  lstatSync,
+  realpathSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { isTransientReadFailure } from '../../collaboration/src/index.js';
@@ -11,7 +20,36 @@ export function git(root: string, ...args: string[]) {
 
 /** A private contribution cannot inherit even ignored files from a previous writer. */
 export function contributionStatus(root: string) {
-  return git(root, 'status', '--porcelain', '--ignored=matching', '--untracked-files=all', '-z');
+  const status = git(
+    root,
+    'status',
+    '--porcelain',
+    '--ignored=matching',
+    '--untracked-files=all',
+    '-z',
+  );
+  if (!status) verifyContributionBytes(root, 'HEAD');
+  return status;
+}
+
+/** Check bytes and modes against the admitted tree even when the index hides tracked changes. */
+export function verifyContributionBytes(root: string, tree: string) {
+  const entries = git(root, 'ls-tree', '-rz', tree).split('\0').filter(Boolean);
+  for (const entry of entries) {
+    const tab = entry.indexOf('\t');
+    const path = entry.slice(tab + 1);
+    const [mode, type, oid] = entry.slice(0, tab).split(' ');
+    const file = join(root, path);
+    const stat = lstatSync(file);
+    const actual = stat.mode & 0o111 ? '100755' : '100644';
+    if (!stat.isFile() || type !== 'blob' || !oid || mode !== actual || realpathSync(file) !== file)
+      throw Error('Unrecorded contribution entry: ' + path);
+    const bytes = readFileSync(file);
+    const hash = createHash(oid.length === 40 ? 'sha1' : 'sha256')
+      .update('blob ' + bytes.length + '\0')
+      .update(bytes);
+    if (hash.digest('hex') !== oid) throw Error('Unrecorded contribution contents: ' + path);
+  }
 }
 
 /** Read an exact tracked preimage without removing significant trailing source bytes. */

@@ -157,6 +157,7 @@ test('an answered escalation starts a separate isolated trial and exposes observ
   for (const key of ['authority', 'head', 'branch', 'receipt', 'execution', 'ordinal']) {
     gate.answer = JSON.stringify({ ...proof, [key]: key === 'ordinal' ? 2 : 'wrong' });
     await assert.rejects(run());
+    events.push({ actor: task.capture.project.director, clarification: gate });
   }
 });
 
@@ -216,6 +217,7 @@ test('evidence-only clearance is bound to the original acceptance, recorded proo
   for (const patch of [{ criteria: [] }, { base: 'wrong' }, { source: 'unverified' }]) {
     gate.answer = JSON.stringify({ ...proof, evidenceOnly: { ...evidenceOnly, ...patch } });
     await assert.rejects(run());
+    events.push({ actor: task.capture.project.director, clarification: gate });
   }
   writeFileSync(join(task.worktree!, 'behavior.ts'), 'export const changed=true');
   assert(needsPrediction());
@@ -351,6 +353,7 @@ test('a confirmed dependency advances the eligible checkpoint beyond an earlier 
   gate.answer = JSON.stringify({ ...proof, head });
   await assert.rejects(run());
   events.splice(before + 1, 0, { contributionBranch, dependencyApplied: head });
+  events.push({ actor: task.capture.project.director, clarification: gate });
   assert(await run());
 });
 
@@ -408,8 +411,9 @@ function documented(t: import('node:test').TestContext, variant: string) {
 
 test('only checked documentation can precede a freeze and a clean changed commit invalidates it', async (t) => {
   for (const variant of ['code', 'mode', 'digest', 'missing']) {
-    const { task } = documented(t, variant);
+    const { task, milestone } = documented(t, variant);
     await assert.rejects(isolatedTrial(task, t.signal), /unchanged behavior/);
+    assert(missingPrediction(task, milestone, 'implementation'));
   }
   const { task, gate, events, milestone } = documented(t, 'permitted');
   await isolatedTrial(task, t.signal);
@@ -458,4 +462,29 @@ test('ordinary Workflow feedback cannot authorize isolated recovery', async (t) 
   );
   assert.equal(await isolatedTrial(task, t.signal), undefined);
   assert(!events.some((e) => 'operatorObservation' in e));
+});
+
+test('an interrupted pre-admission check retains the stopped question and original launch time', async (t) => {
+  const { task, events, proof } = heldArchive(t);
+  const path = join(task.worktree!, 'unrecorded');
+  const run = () => isolatedTrial(task, t.signal);
+  writeFileSync(path, 'not authorized');
+  await assert.rejects(run());
+  events.push({ outcome: { kind: 'failed', reason: 'Checkout validation failed' } });
+  rmSync(path);
+  assert.equal((await run())?.startedAt, proof.trialStartedAt);
+});
+
+test('a missing directory with stale registration can recover only at its recorded head', async (t) => {
+  const { task, proof } = heldArchive(t);
+  const path = task.worktree!;
+  rmSync(path, { recursive: true });
+  const root = task.capture.source.root;
+  const other = commitArchive(root);
+  const ref = 'refs/heads/' + proof.branch;
+  git(root, 'update-ref', ref, other, proof.head);
+  await assert.rejects(isolatedTrial(task, t.signal));
+  git(root, 'update-ref', ref, proof.head, other);
+  assert(await isolatedTrial(task, t.signal));
+  assert.equal(git(path, 'rev-parse', 'HEAD'), proof.head);
 });

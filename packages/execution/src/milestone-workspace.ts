@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Milestone, Plan } from '../../direction/src/index.js';
 import { manageServices } from './test-stack.js';
-import { contributionStatus, git } from './git.js';
+import { contributionStatus, git, verifyContributionBytes } from './git.js';
 import type { HostTask } from './index.js';
 
 type Node = Pick<Milestone, 'id' | 'owner'>;
@@ -176,7 +176,7 @@ export class ContributionWorkspace {
     try {
       return await active.run(this, async () => {
         // Restore interrupted checked edits under the lease before exposing any bytes.
-        if (this.dirty()) stageCheckedTree(this.task);
+        if (this.dirty()) verifyContributionBytes(this.path, stageCheckedTree(this.task));
         if (
           signal &&
           !this.prepared &&
@@ -258,7 +258,17 @@ export class ContributionWorkspace {
     const root = this.task.capture.source.root;
     if (git(root, 'rev-parse', 'refs/heads/' + this.branch) !== expected)
       throw Error('Changed contribution branch');
-    git(root, 'worktree', 'add', this.path, this.branch);
+    const registered = git(root, 'worktree', 'list', '--porcelain', '-z')
+      .split('\0\0')
+      .map((row) => row.split('\0'));
+    const branch = 'branch refs/heads/' + this.branch;
+    const here = registered.find((row) => row[0] === 'worktree ' + this.path);
+    if (
+      registered.some((row) => row !== here && row.includes(branch)) ||
+      (here && (!here.includes(branch) || here.some((field) => field.startsWith('locked'))))
+    )
+      throw Error('Foreign or locked contribution registration');
+    git(root, 'worktree', 'add', ...(here ? ['--force'] : []), this.path, this.branch);
   }
 
   /** Recover the write-ahead checkpoint only at its recorded parent or exact saved head. */
