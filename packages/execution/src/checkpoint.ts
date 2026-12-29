@@ -6,17 +6,16 @@ import { publishTaskProgress } from './task-records.js';
 import { checkpointRecord } from './record-changes.js';
 import { taskRepository } from './repository.js';
 import type { ActivityCheckpoint } from '../../workflow/src/index.js';
-import { digest, editFingerprint, protectedFingerprint, type ObservedEdit } from './edits.js';
-import { Architecture } from '../../architecture/src/index.js';
-import type { HostTask } from './index.js';
 import {
   normalizedText,
-  checkoutPreimage,
-  committedDiff,
-  git,
-  gitBlob,
-  gitChangedPaths,
-} from './git.js';
+  digest,
+  editFingerprint,
+  protectedFingerprint,
+  type ObservedEdit,
+} from './edits.js';
+import { Architecture } from '../../architecture/src/index.js';
+import type { HostTask } from './index.js';
+import { checkoutPreimage, committedDiff, git, gitBlob, gitChangedPaths } from './git.js';
 import { boundContributor } from './contributor-import.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import { architectureCheckpoint } from './architecture-edits.js';
@@ -37,11 +36,12 @@ interface CheckpointEvent {
   authority?: string;
 }
 
+type Converted = { path: string; digest: string };
 interface CheckoutEvent extends CheckpointEvent {
   contributionWorkspace?: { id: string; branch: string; base: string };
   contributionBranch?: string;
   contributionMaterialized?: string;
-  contributionCheckpoint?: { head: string; parent: string };
+  contributionCheckpoint?: { head: string; parent: string; converted?: Converted[] };
   dependencyIntent?: unknown;
 }
 
@@ -62,6 +62,7 @@ export function checkoutHistory(task: HostTask, id: string): import('./git.js').
   return {
     base,
     updates,
+    recorded: new Set(updates.flatMap((e) => e.converted?.map((c) => c.path) ?? [])),
     validate(root, path, before, after) {
       const state = writeHistory(root, path, digest(before), intents);
       checkedWrites(task, path, state.original, digest(after), state.remaining, root);
@@ -83,11 +84,8 @@ function writeHistory(root: string, path: string, blob: string | null, events: C
   const remaining = events.slice(at + 1);
   const change = events[at];
   if (!change || change.dependencyIntent) return { original: blob, remaining };
-  const prior = events
-    .slice(0, at)
-    .flatMap((e) => e.editIntent ?? [])
-    .findLast((edit) => edit.path === path);
-  return { original: prior?.after ?? blob, remaining };
+  const saved = change.contributionCheckpoint?.converted?.find((e) => e.path === path);
+  return { original: saved?.digest ?? blob, remaining };
 }
 
 /** Commit checked work and move the activity cursor only after the remote checkpoint is observed. */
@@ -115,13 +113,18 @@ export function saveCheckpoint(
   const { worktree, branch, issue } = task;
   if (!worktree || !branch || !issue || !git(worktree, 'status', '--porcelain')) return undefined;
   const parent = git(worktree, 'rev-parse', 'HEAD');
-  const tree = stageCheckedTree(task);
+  const converted: Converted[] = [];
+  const tree = stageCheckedTree(task, converted);
   const record = checkpointRecord(task, parent, tree, activity);
   const head = git(worktree, 'commit-tree', tree, '-p', parent, '-m', record.text);
   const previous =
     task.observations<CheckpointEvent>().findLast(({ checkpoint }) => checkpoint)?.checkpoint
       ?.head ?? '';
-  const saved = { head, parent, previous, activity, record };
+  const state = { head, parent, previous, activity, record };
+  const saved = {
+    ...state,
+    ...(converted.length && { converted }),
+  };
   task.note({
     checkpoint: saved,
     ...(!!receipt?.approvedBatch && { diff: committedDiff(worktree, parent, head) }),
@@ -278,7 +281,7 @@ function ensureLocal(task: HostTask, branch: string, checkpoint: CommitCheckpoin
 }
 
 /** Use the same Git tree admission before checkpoints and before independent review. */
-export function stageCheckedTree(task: HostTask) {
+export function stageCheckedTree(task: HostTask, converted?: Converted[]) {
   const worktree = task.worktree!;
   const { revision } = task.config.capture.source;
   const head = git(worktree, 'rev-parse', 'HEAD');
@@ -297,8 +300,11 @@ export function stageCheckedTree(task: HostTask) {
     checkedPathState(task, path, head, intents, staged.includes(path)),
   );
   git(worktree, 'add', '-A', '--', '.');
-  for (const { path, after, mode } of expected)
-    assertSnapshot(path, snapshot(worktree, '', path), mode, after);
+  for (const { path, after, mode, raw } of expected) {
+    const entry = snapshot(worktree, '', path);
+    assertSnapshot(path, entry, mode, after);
+    if (raw && raw !== entry.digest) converted?.push({ path, digest: raw });
+  }
   return git(worktree, 'write-tree');
 }
 
@@ -327,9 +333,17 @@ function checkedPathState(
   }
   const allowed = checkedWrites(task, path, original, after, intents);
   const hashes = scope && after ? stagedDigests(root, path, after) : new Set([after]);
+  if (staged) allowConversions(intents, path, allowed);
   if (staged)
     assertSnapshot(path, snapshot(root, '', path), before.mode, new Set([...allowed, ...hashes]));
-  return { path, after: hashes, mode: before.mode };
+  return { path, after: hashes, mode: before.mode, raw: after };
+}
+
+function allowConversions(intents: CheckpointEvent[], path: string, allowed: Set<string | null>) {
+  for (const { editIntent } of intents)
+    for (const edit of editIntent ?? [])
+      if (edit.path === path && edit.normalized && allowed.has(edit.after))
+        allowed.add(edit.normalized);
 }
 
 function stagedDigests(root: string, path: string, after: string) {

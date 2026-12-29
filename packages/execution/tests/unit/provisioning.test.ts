@@ -481,12 +481,18 @@ for (const duplicate of [false, true])
     await assert.rejects(isolatedTrial(task, t.signal), /registration/);
   });
 
-test('EX-11 a missing checkout cannot replace a linked administrative backpointer', async (t) => {
-  const { task } = heldArchive(t);
-  const path = task.worktree!;
-  const link = join(git(path, 'rev-parse', '--absolute-git-dir'), 'gitdir');
-  linkSync(link, join(task.capture.source.root, 'alias'));
-  rmSync(path, { recursive: true });
-  await assert.rejects(isolatedTrial(task, t.signal), /registration/);
-  assert(existsSync(link));
-});
+for (const damage of ['index', 'backpointer', 'missing'])
+  test('EX-11 refuse foreign registration ' + damage, async (t) => {
+    const { task } = heldArchive(t);
+    const path = task.worktree!;
+    const link = join(
+      git(path, 'rev-parse', '--absolute-git-dir'),
+      damage === 'index' ? 'index' : 'gitdir',
+    );
+    if (damage === 'missing') rmSync(link);
+    else linkSync(link, join(task.capture.source.root, 'alias'));
+    if (damage !== 'index') rmSync(path, { recursive: true });
+    await assert.rejects(isolatedTrial(task, t.signal), /registration|index/);
+    assert.equal(existsSync(link), damage !== 'missing');
+    assert.equal(existsSync(path), damage === 'index');
+  });

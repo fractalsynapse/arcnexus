@@ -1,3 +1,4 @@
+import { normalizedText } from './edits.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFileSync } from 'node:child_process';
 import {
@@ -41,6 +42,7 @@ export function git(root: string, ...args: string[]) {
 export interface Checkout {
   base: string;
   updates: { head: string; parent: string; delivery: boolean }[];
+  recorded?: ReadonlySet<string>;
   validate?(root: string, path: string, before: Buffer, after: Buffer): void;
 }
 
@@ -100,16 +102,12 @@ export function verifyContributionBytes(root: string, tree: string, history: Che
         entry,
         path,
         staged.has(path) ? normalizedPreview : history.validate,
+        !staged.has(path) && history.recorded?.has(path),
       );
     }
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-}
-
-/** Translate CRLF without changing any other byte. */
-export function normalizedText(raw: Buffer) {
-  return Buffer.from(raw.toString('latin1').replaceAll('\r\n', '\n'), 'latin1');
 }
 
 /** The private staging preview has already validated the exact checked-write chain. */
@@ -142,6 +140,7 @@ function verifyEntry(
   entry: string,
   path: string,
   validate: Checkout['validate'],
+  recorded = false,
 ) {
   const tab = entry.indexOf('\t');
 
@@ -150,7 +149,7 @@ function verifyEntry(
   checkRegularEntry(file, path, mode, type);
   const expected = checkout ? readFileSync(join(checkout, path)) : gitBlob(root, blob!);
   const actualBytes = readFileSync(file);
-  if (actualBytes.equals(expected)) return;
+  if (!recorded && actualBytes.equals(expected)) return;
   if (!validate || git(root, 'hash-object', '--path=' + path, '--', path) !== blob)
     throw Error('Unrecorded contribution contents: ' + path);
   validate(root, path, expected, actualBytes);
@@ -171,22 +170,36 @@ function checkRegularEntry(file: string, path: string, mode?: string, type?: str
 }
 
 /** Identify even a missing checkout by its unique, private administrative backpointer. */
-function verifyAdministrativeRecord(common: string, path: string) {
+function verifyAdministrativeRecord(common: string, path: string, branch: string, listed: boolean) {
   const registry = join(common, 'worktrees');
+  if (!existsSync(registry) && !listed) return;
   const owners = readdirSync(registry, { withFileTypes: true }).filter((entry) => {
     if (!entry.isDirectory()) return false;
     const link = join(registry, entry.name, 'gitdir');
     const stat = lstatSync(link, { throwIfNoEntry: false });
-    if (!stat?.isFile() || stat.nlink !== 1) return false;
-    if (readFileSync(link, 'utf8').trimEnd() !== join(path, '.git')) return false;
+    if (
+      !stat?.isFile() ||
+      stat.nlink !== 1 ||
+      readFileSync(link, 'utf8').trimEnd() !== join(path, '.git')
+    ) {
+      const head = join(registry, entry.name, 'HEAD');
+      if (
+        lstatSync(head, { throwIfNoEntry: false })?.isFile() &&
+        readFileSync(head, 'utf8').trimEnd() === 'ref: ' + branch.slice(7)
+      )
+        throw Error('Orphan contribution registration');
+      return false;
+    }
     assertUnlocked(join(registry, entry.name, 'index'));
     return true;
   });
-  if (owners.length !== 1) throw Error('Missing or foreign contribution registration');
+  if (owners.length !== Number(listed)) throw Error('Missing or foreign contribution registration');
 }
 
 /** Never admit a writer or publish checkout files against a locked index. */
 function assertUnlocked(index: string) {
+  const stat = lstatSync(index, { throwIfNoEntry: false });
+  if (stat && (!stat.isFile() || stat.nlink !== 1)) throw Error('Aliased Git index');
   if (lstatSync(index + '.lock', { throwIfNoEntry: false })) throw Error('Foreign Git index lock');
 }
 
@@ -200,7 +213,7 @@ export function registeredCheckout(root: string, path: string, branch: string) {
   const here = rows[0];
   if (rows.length > 1 || registrations.some((row) => row !== here && row.includes(branch)))
     throw Error('Ambiguous contribution registration');
-  if (here) verifyAdministrativeRecord(common, path);
+  verifyAdministrativeRecord(common, path, branch, !!here);
   if (!existsSync(path)) return here;
   const control = join(path, '.git');
   const admin = readFileSync(control, 'utf8').trimEnd().slice('gitdir: '.length);

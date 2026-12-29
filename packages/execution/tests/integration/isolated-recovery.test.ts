@@ -382,3 +382,50 @@ for (const separate of [false, true])
       assert.equal(await resume(), changed);
     },
   );
+
+async function incompleteWrite({
+  space,
+  task,
+  node,
+  path,
+}: Awaited<ReturnType<typeof normalizedWrite>>) {
+  await space.run(async () =>
+    task.note({
+      owner: node.owner,
+      authority: task.capture.source.revision,
+      editIntent: [
+        {
+          path,
+          before: editFingerprint(space.path, task.capture, node.owner, path),
+          after: 'never-applied',
+        },
+      ],
+    }),
+  );
+}
+
+for (const phase of ['overwrite', 'staged', 'intent'])
+  test('EX-11 checkpoint actual bytes ' + phase, async (t) => {
+    const fixture = await normalizedWrite(t, true);
+    const { task, node, space, path, resume } = fixture;
+    const file = join(space.path, path);
+    const write = (content: string) =>
+      space.run(async () => {
+        const expected = editFingerprint(space.path, task.capture, node.owner, path);
+        task.edits(node.owner, 'implementation', [{ path, expected, content }]);
+      });
+    await write('first\r\n');
+    if (phase === 'staged') {
+      git(space.path, 'add', path);
+      assert.equal(await resume(), 'first\r\n');
+      await write('second\r\n');
+    }
+    if (phase === 'intent') await incompleteWrite(fixture);
+    await space.run(async () => assert(saveCheckpoint(task)));
+    const retained = readFileSync(file, 'utf8');
+    assert.equal(await resume(), retained);
+    writeFileSync(file, retained.replaceAll('\r\n', '\n'));
+    await assert.rejects(resume(), /Unrecorded/);
+    writeFileSync(file, retained);
+    assert.equal(await resume(), retained);
+  });
