@@ -210,6 +210,7 @@ export class ContributionWorkspace {
 
   /** Reconcile interrupted writes under the lease before exposing a resumed dependency. */
   private checkInterruptedEdits() {
+    if (this.received) requirePrivateCheckout(this.path, this.path);
     const changed = this.recovering()
       ? this.dirty()
       : this.received && git(this.path, 'status', '--porcelain');

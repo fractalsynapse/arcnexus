@@ -439,3 +439,26 @@ test('destination-only conversion hooks cannot run during reattachment', async (
   git(root, 'config', '--unset', 'includeIf.onbranch:' + proof.branch + '.path');
   assert(await isolatedTrial(task, t.signal));
 });
+
+test('hidden removal of the owner execute bit prevents both admission and reuse', async (t) => {
+  const { task, gate, proof, events, milestone } = unchangedArchive(t, true);
+  const root = task.worktree!;
+  const file = join(root, 'guide.md');
+  git(root, 'update-index', '--skip-worktree', 'guide.md');
+  chmodSync(file, 0o655);
+  await assert.rejects(isolatedTrial(task, t.signal), /Unrecorded/);
+  assert(
+    !events.some(
+      (e) =>
+        'operatorObservation' in e &&
+        (e.operatorObservation as { evidence: string }).evidence === gate.evidence,
+    ),
+  );
+  chmodSync(file, 0o755);
+  assert(await isolatedTrial(task, t.signal));
+  events.push(trialRecord(gate.evidence));
+  assert(!missingPrediction(task, milestone, 'implementation'));
+  chmodSync(file, 0o655);
+  assert.throws(() => missingPrediction(task, milestone, 'implementation'), /Unrecorded/);
+  assert.equal(git(root, 'rev-parse', 'HEAD'), proof.head);
+});

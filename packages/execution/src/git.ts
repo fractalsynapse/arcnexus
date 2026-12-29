@@ -35,6 +35,9 @@ export function contributionStatus(root: string) {
 /** Check bytes and modes against the admitted tree even when the index hides tracked changes. */
 export function verifyContributionBytes(root: string, tree: string) {
   requirePrivateCheckout(root, root);
+  // stageCheckedTree validates the exact bytes written by the steward. Only
+  // untouched paths should be compared against Git's checkout conversions.
+  const checked = new Set(tree === 'HEAD' ? [] : gitChangedPaths(root, 'HEAD', tree));
   const files = git(root, 'ls-tree', '-rz', tree).split('\0').filter(Boolean);
   const directory = mkdtempSync(join(tmpdir(), 'arcnexus-expected-'));
   try {
@@ -46,20 +49,20 @@ export function verifyContributionBytes(root: string, tree: string) {
       ['--work-tree=' + checkout, 'read-tree', '--no-sparse-checkout', '--reset', '-u', tree],
       env,
     );
-    for (const entry of files) verifyEntry(root, checkout, entry);
+    for (const entry of files) verifyEntry(root, checkout, entry, checked);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 }
 
 /** Compare against Git's actual conversion rules without consulting the live index flags. */
-function verifyEntry(root: string, checkout: string, entry: string) {
+function verifyEntry(root: string, checkout: string, entry: string, checked: ReadonlySet<string>) {
   const tab = entry.indexOf('\t');
   const path = entry.slice(tab + 1);
-  const [mode, type] = entry.slice(0, tab).split(' ');
+  const [mode, type, blob] = entry.slice(0, tab).split(' ');
   const file = join(root, path);
   const stat = lstatSync(file, { bigint: true });
-  const actual = stat.mode & 0o111n ? '100755' : '100644';
+  const actual = stat.mode & 0o100n ? '100755' : '100644';
   if (
     !stat.isFile() ||
     stat.nlink !== 1n ||
@@ -68,7 +71,8 @@ function verifyEntry(root: string, checkout: string, entry: string) {
     realpathSync(file) !== file
   )
     throw Error('Unrecorded contribution entry: ' + path);
-  if (!readFileSync(file).equals(readFileSync(join(checkout, path))))
+  const expected = checked.has(path) ? gitBlob(root, blob!) : readFileSync(join(checkout, path));
+  if (!readFileSync(file).equals(expected))
     throw Error('Unrecorded contribution contents: ' + path);
 }
 

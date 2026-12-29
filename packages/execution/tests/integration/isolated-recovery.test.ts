@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, symlinkSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
@@ -44,17 +44,20 @@ test('EX-11 redispatch after trial acknowledgement admits only recorded interrup
   const path = 'checked.txt';
   await space.run(async () => {
     const expected = editFingerprint(space.path, task.capture, node.owner, path);
-    task.edits(node.owner, 'implementation', [{ path, expected, content: 'authorized' }]);
+    task.edits(node.owner, 'implementation', [{ path, expected, content: 'authorized\n' }]);
   });
   const file = join(space.path, path);
   const resume = () => openContribution(task, node).run(async () => readFileSync(file, 'utf8'));
   writeFileSync(file, 'foreign');
   await assert.rejects(resume(), /Unrecorded/);
   project.git(space.path, 'add', path);
-  writeFileSync(file, 'authorized');
+  writeFileSync(file, 'authorized\n');
   await assert.rejects(resume(), /Unrecorded/);
   project.git(space.path, 'restore', '--staged', path);
-  assert.equal(await resume(), 'authorized');
+  const attributes = join(project.directory, 'attributes');
+  writeFileSync(attributes, 'checked.txt text eol=crlf\n');
+  project.git(task.worktree!, 'config', 'core.attributesFile', attributes);
+  assert.equal(await resume(), 'authorized\n');
 });
 
 test('EX-11 ignored local files cannot reach a resumed steward', async (t) => {
@@ -134,4 +137,31 @@ test('EX-11 disabling text conversion forbids a hidden line-ending rewrite', (t)
   project.git(space.path, 'update-index', '--skip-worktree', 'literal.txt');
   writeFileSync(join(space.path, 'literal.txt'), 'exact\r\n');
   assert.throws(() => space.verifiedHead(true), /Unrecorded/);
+});
+
+test('EX-11 delivered prerequisites never run a clean filter on interrupted edits', async (t) => {
+  const project = new RecoveredProject(t);
+  const { task } = project;
+  const node = { id: 'edit', owner: 'work', dependsOn: ['parent'] };
+  const space = openContribution(task, node);
+  const head = space.head();
+  task.note({
+    milestoneIntegrated: { node: 'parent', head },
+    milestoneClosed: { id: 'parent', checkpoint: head },
+  });
+  await space.run(async () => {
+    const path = 'checked.txt';
+    const expected = editFingerprint(space.path, task.capture, node.owner, path);
+    task.edits(node.owner, 'implementation', [{ path, expected, content: 'authorized' }]);
+  });
+  const marker = join(project.directory, 'marker');
+  const attrs = join(project.directory, 'attrs');
+  writeFileSync(attrs, 'checked.txt filter=trial\n');
+  project.git(space.path, 'config', 'core.attributesFile', attrs);
+  project.git(space.path, 'config', 'filter.trial.clean', 'touch ' + marker + '; cat');
+  await assert.rejects(
+    openContribution(task, node).run(async () => {}),
+    /filter/i,
+  );
+  assert(!existsSync(marker));
 });
