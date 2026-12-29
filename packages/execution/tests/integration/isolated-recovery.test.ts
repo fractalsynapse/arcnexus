@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
-import { editFingerprint, openContribution } from '../../src/index.js';
+import { editFingerprint, openContribution, saveCheckpoint } from '../../src/index.js';
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 for (const isolated of [false, true, 'automatic'])
   test('EX-11 Git line endings under isolated recovery=' + isolated, async (t) => {
@@ -165,3 +165,36 @@ test('EX-11 delivered prerequisites never run a clean filter on interrupted edit
   );
   assert(!existsSync(marker));
 });
+
+for (const path of ['checked.txt', '.gitattributes'])
+  test(
+    'EX-11 replay admitted conversion state before and after checkpoint for ' + path,
+    async (t) => {
+      const project = new RecoveredProject(t);
+      const { task } = project;
+      const node = { id: 'author', owner: 'work' };
+      const rule = 'baseline.txt text eol=crlf\n';
+      if (path === 'checked.txt') {
+        writeFileSync(join(task.worktree!, '.gitattributes'), 'checked.txt text eol=crlf\n');
+        project.git(task.worktree!, 'rm', 'checked.txt');
+        project.commit(task.worktree!, 'new file policy');
+      }
+      const space = openContribution(task, node);
+      trial(project, node.id);
+      const resume = () =>
+        openContribution(task, node).run(async () => readFileSync(join(space.path, path), 'utf8'));
+      const content = path === 'checked.txt' ? 'authorized\n' : rule;
+      await space.run(async () => {
+        const expected = editFingerprint(space.path, task.capture, node.owner, path);
+        task.edits(node.owner, 'implementation', [{ path, expected, content }]);
+      });
+      assert.equal(await resume(), content);
+      await space.run(async () => assert(saveCheckpoint(task)));
+      assert.equal(await resume(), content);
+      writeFileSync(
+        join(space.path, path === 'checked.txt' ? path : 'baseline.txt'),
+        path === 'checked.txt' ? 'authorized\r\n' : 'Original staging bytes\r\n',
+      );
+      await assert.rejects(resume(), /Unrecorded/);
+    },
+  );

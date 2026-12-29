@@ -9,7 +9,13 @@ import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Milestone, Plan } from '../../direction/src/index.js';
 import { manageServices } from './test-stack.js';
-import { contributionStatus, git, requirePrivateCheckout, verifyContributionBytes } from './git.js';
+import {
+  checkoutHistory,
+  contributionStatus,
+  git,
+  requirePrivateCheckout,
+  verifyContributionBytes,
+} from './git.js';
 import type { HostTask } from './index.js';
 
 type Node = Pick<Milestone, 'id' | 'owner'>;
@@ -214,7 +220,12 @@ export class ContributionWorkspace {
     const changed = this.recovering()
       ? this.dirty()
       : this.received && git(this.path, 'status', '--porcelain');
-    if (changed) verifyContributionBytes(this.path, stageCheckedTree(this.task));
+    if (changed)
+      verifyContributionBytes(
+        this.path,
+        stageCheckedTree(this.task),
+        checkoutHistory(this.task, this.binding.id),
+      );
   }
 
   /** Limit strict byte checks to the acknowledged isolated escalation, including restored answers. */
@@ -236,7 +247,7 @@ export class ContributionWorkspace {
 
   /** Include untracked files even when the developer hides them from status. */
   private dirty() {
-    const status = contributionStatus(this.path);
+    const status = contributionStatus(this.path, checkoutHistory(this.task, this.binding.id));
     if (status.split('\0').some((entry) => entry.startsWith('!! ')))
       throw Error('Unrecorded ignored file in contribution');
     return status;
@@ -309,12 +320,10 @@ export class ContributionWorkspace {
       return;
     }
     const options = here ? ['--force'] : [];
-    if (!strict) {
-      git(root, 'worktree', 'add', ...options, this.path, this.branch);
-      return;
-    }
+    if (!strict) return void git(root, 'worktree', 'add', ...options, this.path, this.branch);
     git(root, 'worktree', 'add', '--no-checkout', ...options, this.path, this.branch);
     this.materialize(root, expected);
+    this.task.note({ contributionBranch: this.branch, contributionMaterialized: expected });
   }
 
   /** Inspect destination-specific Git configuration before materializing the recorded branch. */

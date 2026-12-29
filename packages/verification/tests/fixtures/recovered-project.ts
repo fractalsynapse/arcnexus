@@ -149,11 +149,12 @@ export class RecoveredProject {
     this.write('registry.yaml', { contracts: [] });
     this.write('plan.md', '# Fixture ordered plan\n');
     this.write('baseline.txt', 'Original staging bytes\n');
+    const probes = this.options.check ? ['probe.cjs'] : [];
     this.write('.arc/architecture/components/work.yaml', {
       id: 'work',
       activityFlow: { sequence: ['implementation'], requested: [] },
       purpose: 'Own the checked contribution',
-      owns: ['checked.txt', 'baseline.txt', ...(this.options.check ? ['probe.cjs'] : [])],
+      owns: ['.gitattributes', 'checked.txt', 'baseline.txt', ...probes],
       activities: {
         implementation: {
           ...this.actor(),

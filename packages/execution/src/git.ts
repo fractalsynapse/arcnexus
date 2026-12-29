@@ -17,8 +17,35 @@ export function git(root: string, ...args: string[]) {
   return invoke(root, args);
 }
 
+interface CheckoutEvent {
+  contributionWorkspace?: { id: string; branch: string; base: string };
+  contributionBranch?: string;
+  contributionMaterialized?: string;
+  contributionCheckpoint?: { head: string; parent: string };
+  dependencyIntent?: unknown;
+}
+
+/** Keep the last actual checkout separate from commits made without rewriting the working files. */
+export function checkoutHistory(task: import('./index.js').HostTask, id: string) {
+  const events = task.observations<CheckoutEvent>();
+  const binding = events.findLast((e) => e.contributionWorkspace?.id === id)?.contributionWorkspace;
+  if (!binding) return { base: 'HEAD', updates: [] };
+  const own = events.filter((e) => e.contributionBranch === binding.branch);
+  const last = own.findLastIndex((e) => e.contributionMaterialized);
+  const base = own[last]?.contributionMaterialized ?? binding.base;
+  const updates = own
+    .slice(last + 1)
+    .flatMap((e) =>
+      e.contributionCheckpoint
+        ? [{ ...e.contributionCheckpoint, delivery: !!e.dependencyIntent }]
+        : [],
+    );
+  return { base, updates };
+}
+type Checkout = ReturnType<typeof checkoutHistory>;
+
 /** A private contribution cannot inherit even ignored files from a previous writer. */
-export function contributionStatus(root: string) {
+export function contributionStatus(root: string, history: Checkout) {
   requirePrivateCheckout(root, root);
   const status = git(
     root,
@@ -28,37 +55,55 @@ export function contributionStatus(root: string) {
     '--untracked-files=all',
     '-z',
   );
-  if (!status) verifyContributionBytes(root, 'HEAD');
+  if (!status) verifyContributionBytes(root, 'HEAD', history);
   return status;
 }
 
 /** Check bytes and modes against the admitted tree even when the index hides tracked changes. */
-export function verifyContributionBytes(root: string, tree: string) {
+export function verifyContributionBytes(root: string, tree: string, history: Checkout) {
   requirePrivateCheckout(root, root);
-  // stageCheckedTree validates the exact bytes written by the steward. Only
-  // untouched paths should be compared against Git's checkout conversions.
-  const checked = new Set(tree === 'HEAD' ? [] : gitChangedPaths(root, 'HEAD', tree));
+  const sources = new Map<string, string | null>();
+  for (const { head, parent, delivery } of history.updates)
+    for (const path of gitChangedPaths(root, parent, head))
+      sources.set(path, delivery ? head : null);
+  if (tree !== 'HEAD')
+    for (const path of gitChangedPaths(root, 'HEAD', tree)) sources.set(path, null);
   const files = git(root, 'ls-tree', '-rz', tree).split('\0').filter(Boolean);
   const directory = mkdtempSync(join(tmpdir(), 'arcnexus-expected-'));
   try {
-    const checkout = join(directory, 'files');
-    mkdirSync(checkout);
-    const env = { GIT_INDEX_FILE: join(directory, 'index') };
-    command(
-      root,
-      ['--work-tree=' + checkout, 'read-tree', '--no-sparse-checkout', '--reset', '-u', tree],
-      env,
-    );
-    for (const entry of files) verifyEntry(root, checkout, entry, checked);
+    const render = renderer(root, directory);
+    for (const entry of files) {
+      const path = entry.slice(entry.indexOf('\t') + 1);
+      const source = sources.get(path);
+      verifyEntry(root, source === null ? undefined : render(source ?? history.base), entry, path);
+    }
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 }
 
-/** Compare against Git's actual conversion rules without consulting the live index flags. */
-function verifyEntry(root: string, checkout: string, entry: string, checked: ReadonlySet<string>) {
+/** Render each actual checkout once. Preserve the original attributes for untouched files. */
+function renderer(root: string, directory: string) {
+  const outputs = new Map<string, string>();
+  return (tree: string) => {
+    const prior = outputs.get(tree);
+    if (prior) return prior;
+    const checkout = mkdtempSync(join(directory, 'files-'));
+    const env = { GIT_INDEX_FILE: checkout + '.index' };
+    command(
+      root,
+      ['--work-tree=' + checkout, 'read-tree', '--no-sparse-checkout', '--reset', '-u', tree],
+      env,
+    );
+    outputs.set(tree, checkout);
+    return checkout;
+  };
+}
+
+/** Compare exact working bytes with the last delivery or validated checked write for this path. */
+function verifyEntry(root: string, checkout: string | undefined, entry: string, path: string) {
   const tab = entry.indexOf('\t');
-  const path = entry.slice(tab + 1);
+
   const [mode, type, blob] = entry.slice(0, tab).split(' ');
   const file = join(root, path);
   const stat = lstatSync(file, { bigint: true });
@@ -71,7 +116,7 @@ function verifyEntry(root: string, checkout: string, entry: string, checked: Rea
     realpathSync(file) !== file
   )
     throw Error('Unrecorded contribution entry: ' + path);
-  const expected = checked.has(path) ? gitBlob(root, blob!) : readFileSync(join(checkout, path));
+  const expected = checkout ? readFileSync(join(checkout, path)) : gitBlob(root, blob!);
   if (!readFileSync(file).equals(expected))
     throw Error('Unrecorded contribution contents: ' + path);
 }

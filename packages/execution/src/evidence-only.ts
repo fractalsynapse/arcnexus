@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Milestone } from '../../direction/src/index.js';
 import type { HostTask } from './index.js';
 import { digest, requiresArchitectureApproval, type ObservedEdit } from './edits.js';
-import { contributionStatus, git, gitBlob, gitChangedPaths } from './git.js';
+import { checkoutHistory, contributionStatus, git, gitBlob, gitChangedPaths } from './git.js';
 
 /** An invalid submitted decision needs a corrected answer, while infrastructure failures are retryable. */
 export class InvalidDisposition extends Error {}
@@ -187,6 +187,6 @@ export function unchanged(task: HostTask, node: Milestone) {
     grant.authority === task.capture.source.revision &&
     isDeepStrictEqual(node.criteria, grant.evidenceOnly.criteria) &&
     git(root, 'rev-parse', 'HEAD') === grant.head &&
-    !contributionStatus(root)
+    !contributionStatus(root, checkoutHistory(task, node.id))
   );
 }
