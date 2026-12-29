@@ -1,4 +1,4 @@
-import { linkSync, existsSync, chmodSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, linkSync, existsSync, chmodSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { digest } from '../../src/edits.js';
 import { git } from '../../src/git.js';
@@ -462,3 +462,21 @@ test('hidden removal of the owner execute bit prevents both admission and reuse'
   assert.throws(() => missingPrediction(task, milestone, 'implementation'), /Unrecorded/);
   assert.equal(git(root, 'rev-parse', 'HEAD'), proof.head);
 });
+
+for (const duplicate of [false, true])
+  test('EX-11 refuse mismatched gitdir registration duplicate=' + duplicate, async (t) => {
+    const { task } = heldArchive(t);
+    const checkout = task.worktree!;
+    const admin = git(checkout, 'rev-parse', '--absolute-git-dir');
+    if (duplicate) {
+      const copy = admin + '-other';
+      cpSync(admin, copy, { recursive: true });
+      writeFileSync(join(copy, 'HEAD'), 'ref: refs/heads/central\n');
+    } else {
+      const copy = join(task.capture.source.root, 'foreign-admin');
+      cpSync(admin, copy, { recursive: true });
+      writeFileSync(join(copy, 'commondir'), join(task.capture.source.root, '.git') + '\n');
+      writeFileSync(join(checkout, '.git'), 'gitdir: ' + copy + '\n');
+    }
+    await assert.rejects(isolatedTrial(task, t.signal), /registration/);
+  });

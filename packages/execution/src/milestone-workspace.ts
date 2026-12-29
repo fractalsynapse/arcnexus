@@ -15,6 +15,7 @@ import {
   previewIndex,
   pendingDependency,
   populateRegistration,
+  registeredCheckout,
   requirePrivateCheckout,
   verifyContributionBytes,
 } from './git.js';
@@ -331,26 +332,24 @@ export class ContributionWorkspace {
   }
 
   /** Recover only the matching Git initialization lock under the journaled intent. */
-  private registration(root: string, expected: string, pending: boolean) {
-    const registered = git(root, 'worktree', 'list', '--porcelain', '-z')
-      .split('\0\0')
-      .map((row) => row.split('\0'));
+  private registration(root: string, expected: string, pending: boolean): string[] | undefined {
     const branch = 'branch refs/heads/' + this.branch;
-    const here = registered.find((row) => row[0] === 'worktree ' + this.path);
-    if (
-      pending &&
-      here?.includes('locked initializing') &&
-      here.includes(branch) &&
-      here.includes('HEAD ' + expected) &&
-      this.head() === expected
-    ) {
-      git(root, 'worktree', 'unlock', this.path);
-      here.splice(here.indexOf('locked initializing'), 1);
+    const here = registeredCheckout(root, this.path, branch);
+    if (!here) return;
+    if (pending && here.includes('locked initializing') && existsSync(this.path)) {
+      if (
+        here.includes('HEAD ' + '0'.repeat(expected.length)) &&
+        !here.some((value) => value.startsWith('branch '))
+      ) {
+        git(this.path, 'symbolic-ref', 'HEAD', 'refs/heads/' + this.branch);
+        return this.registration(root, expected, pending);
+      }
+      if (here.includes(branch) && here.includes('HEAD ' + expected) && this.head() === expected) {
+        git(root, 'worktree', 'unlock', this.path);
+        return this.registration(root, expected, false);
+      }
     }
-    if (
-      registered.some((row) => row !== here && row.includes(branch)) ||
-      (here && (!here.includes(branch) || here.some((field) => field.startsWith('locked'))))
-    )
+    if (!here.includes(branch) || here.some((field) => field.startsWith('locked')))
       throw Error('Foreign or locked contribution registration');
     return here;
   }

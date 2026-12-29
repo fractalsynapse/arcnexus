@@ -141,7 +141,7 @@ function verifyEntry(
   const expected = checkout ? readFileSync(join(checkout, path)) : gitBlob(root, blob!);
   const actualBytes = readFileSync(file);
   if (actualBytes.equals(expected)) return;
-  if (!validate || !actualBytes.equals(gitBlob(root, blob!)))
+  if (!validate || git(root, 'hash-object', '--path=' + path, '--', path) !== blob)
     throw Error('Unrecorded contribution contents: ' + path);
   validate(root, path, expected, actualBytes);
 }
@@ -158,6 +158,35 @@ function checkRegularEntry(file: string, path: string, mode?: string, type?: str
     realpathSync(file) !== file
   )
     throw Error('Unrecorded contribution entry: ' + path);
+}
+
+/** Check both directions of the link before inspecting the worktree's index or unlocking it. */
+export function registeredCheckout(root: string, path: string, branch: string) {
+  const common = git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+  const registrations = git(root, 'worktree', 'list', '--porcelain', '-z')
+    .split('\0\0')
+    .map((row) => row.split('\0'));
+  const rows = registrations.filter((row) => row[0] === 'worktree ' + path);
+  const here = rows[0];
+  if (rows.length > 1 || registrations.some((row) => row !== here && row.includes(branch)))
+    throw Error('Ambiguous contribution registration');
+  if (!existsSync(path)) return here;
+  const control = join(path, '.git');
+  const admin = readFileSync(control, 'utf8').trimEnd().slice('gitdir: '.length);
+  if (!here || dirname(admin) !== join(common, 'worktrees') || realpathSync(admin) !== admin)
+    throw Error('Foreign contribution registration');
+  const link = join(admin, 'gitdir');
+  const stat = lstatSync(link);
+  if (
+    !stat.isFile() ||
+    stat.nlink !== 1 ||
+    readFileSync(link, 'utf8').trimEnd() !== control ||
+    readFileSync(control, 'utf8').trimEnd() !== 'gitdir: ' + admin ||
+    git(path, 'rev-parse', '--absolute-git-dir') !== admin ||
+    git(path, 'rev-parse', '--path-format=absolute', '--git-common-dir') !== common
+  )
+    throw Error('Foreign contribution registration');
+  return here;
 }
 
 /** Trusted isolated recovery must not run external conversion programs on the Host. */

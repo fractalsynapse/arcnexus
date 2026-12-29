@@ -219,24 +219,34 @@ async function checkpointForRestore(t: import('node:test').TestContext) {
   return { task, node, space, path };
 }
 
-for (const stage of ['registered', 'rendered', 'lock', 'empty', 'initializing'])
+async function interruptedRegistration(t: import('node:test').TestContext, stage: string) {
+  const { task, node, space, path } = await checkpointForRestore(t);
+  const root = task.capture.source.root;
+  const head = space.head();
+  git(root, 'worktree', 'remove', space.path);
+  git(root, 'config', 'core.autocrlf', 'true');
+  task.note({ contributionBranch: space.branch, materializationIntent: head });
+  const flags = stage === 'rendered' ? [] : ['--no-checkout'];
+  if (stage === 'empty') mkdirSync(space.path);
+  else git(root, 'worktree', 'add', ...flags, space.path, space.branch);
+  if (stage === 'unborn')
+    writeFileSync(
+      git(space.path, 'rev-parse', '--path-format=absolute', '--git-path', 'HEAD'),
+      space.head().replace(/./g, '0') + '\n',
+    );
+  if (stage === 'initializing' || stage === 'unborn')
+    git(root, 'worktree', 'lock', '--reason', 'initializing', space.path);
+  const lock =
+    stage === 'lock'
+      ? git(space.path, 'rev-parse', '--path-format=absolute', '--git-path', 'index') + '.lock'
+      : '';
+  if (stage === 'lock') writeFileSync(lock, 'unrelated');
+  return { task, node, space, path, lock, head };
+}
+
+for (const stage of ['registered', 'rendered', 'lock', 'empty', 'initializing', 'unborn'])
   test('EX-11 reconcile missing checkout after interruption at ' + stage, async (t) => {
-    const { task, node, space, path } = await checkpointForRestore(t);
-    const root = task.capture.source.root;
-    const head = space.head();
-    git(root, 'worktree', 'remove', space.path);
-    git(root, 'config', 'core.autocrlf', 'true');
-    task.note({ contributionBranch: space.branch, materializationIntent: head });
-    const flags = stage === 'rendered' ? [] : ['--no-checkout'];
-    if (stage === 'empty') mkdirSync(space.path);
-    else git(root, 'worktree', 'add', ...flags, space.path, space.branch);
-    if (stage === 'initializing')
-      git(root, 'worktree', 'lock', '--reason', 'initializing', space.path);
-    const lock =
-      stage === 'lock'
-        ? git(space.path, 'rev-parse', '--path-format=absolute', '--git-path', 'index') + '.lock'
-        : '';
-    if (stage === 'lock') writeFileSync(lock, 'unrelated');
+    const { task, node, space, path, lock, head } = await interruptedRegistration(t, stage);
     const resume = () =>
       openContribution(task, node).run(async () => readFileSync(join(space.path, path), 'utf8'));
     assert.equal(await resume(), 'authorized\r\n');
@@ -250,28 +260,36 @@ for (const stage of ['registered', 'rendered', 'lock', 'empty', 'initializing'])
     );
   });
 
-async function normalizedWrite(t: import('node:test').TestContext) {
+async function normalizedWrite(t: import('node:test').TestContext, reverse = false) {
   const project = new RecoveredProject(t);
   const { task } = project;
-  project.git(task.worktree!, 'config', 'core.autocrlf', 'true');
+  if (reverse) {
+    const attributes = join(project.directory, 'attributes');
+    writeFileSync(attributes, 'checked.txt text eol=lf\n');
+    project.git(task.worktree!, 'config', 'core.attributesFile', attributes);
+  } else project.git(task.worktree!, 'config', 'core.autocrlf', 'true');
   const node = { id: 'normal', owner: 'work' };
   const space = openContribution(task, node);
   trial(project, node.id);
   const path = 'checked.txt';
   const file = join(space.path, path);
   const original = readFileSync(file, 'utf8');
-  const content = original.replaceAll('\r\n', '\n');
+  const content = reverse ? original.replaceAll('\n', '\r\n') : original.replaceAll('\r\n', '\n');
   assert.notEqual(original, content);
   const resume = () => openContribution(task, node).run(async () => readFileSync(file, 'utf8'));
   writeFileSync(file, content);
+  git(space.path, 'add', path);
   await assert.rejects(resume(), /Unrecorded/);
   writeFileSync(file, original);
   return { task, node, space, content, path, resume };
 }
 
-for (const stop of ['single', 'multiple', 'intent'])
+for (const stop of ['single', 'multiple', 'intent', 'reverse'])
   test('EX-11 Git-clean normalized bytes require the exact checked edit ' + stop, async (t) => {
-    const { task, node, space, content, path, resume } = await normalizedWrite(t);
+    const { task, node, space, content, path, resume } = await normalizedWrite(
+      t,
+      stop === 'reverse',
+    );
     await space.run(async () => {
       const write = (value: string) =>
         task.edits(node.owner, 'implementation', [
