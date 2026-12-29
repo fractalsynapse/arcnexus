@@ -109,14 +109,14 @@ function verifyBranch(
     throw new InvalidDisposition('Evidence-only branch changed');
   for (const path of gitChangedPaths(root, base, head)) {
     const edit = edits.findLast((e) => e.path === path);
-    const [mode, type, blob] = entry(root, head, path);
+    const [mode, , blob] = entry(root, head, path);
     if (
       !edit ||
       !nonBehavioralDocuments?.includes(path) ||
       !path.endsWith('.md') ||
       requiresArchitectureApproval(task.capture, path) ||
+      !['', '100644'].includes(entry(root, base, path)[0] ?? '') ||
       mode !== '100644' ||
-      type !== 'blob' ||
       !blob ||
       digest(gitBlob(root, blob)) !== edit.after
     )

@@ -1,6 +1,7 @@
 import { Agent } from '../../../agent/src/index.js';
 import { Architecture } from '../../../architecture/src/index.js';
 import { Workflow, type TaskEvent } from '../../../workflow/src/index.js';
+import { git } from '../../src/git.js';
 import { provisioning } from '../../src/provisioning.js';
 import { missingPrediction } from '../../src/sequence-replay.js';
 import { SupplierTask, milestone } from '../../../workflow/tests/fixtures/supplier-task.js';
@@ -381,31 +382,42 @@ for (const exit of [0, 1])
     },
   );
 
-for (const refusal of ['attempt', 'clock', 'action'])
+function refuseAttempt({ task, proof }: ReturnType<typeof answerArchive>, refusal: string) {
+  if (refusal !== 'attempt') {
+    const gate = task.history().findLast((e) => 'clarification' in e)!;
+    task.note({
+      ...gate,
+      clarification: {
+        ...gate.clarification,
+        answer: JSON.stringify({
+          ...proof,
+          startNewAttempt: true,
+          ...(refusal === 'clock'
+            ? { trialStartedAt: 1 }
+            : { action: refusal === 'missing' ? undefined : 'resumeEscaltion' }),
+        }),
+      },
+    });
+  }
+}
+
+for (const refusal of ['attempt', 'clock', 'action', 'missing'])
   test(
     'EX-11 a refused attempt can be corrected through Workflow on the original journal, reason=' +
       refusal,
     async (t) => {
       const fixture = answerArchive(t, 0);
       const { task, proof } = fixture;
-      if (refusal !== 'attempt') {
-        const gate = task.history().findLast((e) => 'clarification' in e)!;
-        task.note({
-          ...gate,
-          clarification: {
-            ...gate.clarification,
-            answer: JSON.stringify({
-              ...proof,
-              startNewAttempt: true,
-              ...(refusal === 'clock' ? { trialStartedAt: 1 } : { action: 'resumeEscaltion' }),
-            }),
-          },
-        });
-      }
+      const root = task.capture.source.root;
+      const path = fixture.space.path;
+      git(root, 'worktree', 'remove', path);
+      refuseAttempt(fixture, refusal);
       const { flow, at } = recoveryFlow(fixture, false);
       const run = () => runArchive(flow, at, t.signal);
       assert.equal((await run()).kind, 'failed');
       assert.deepEqual(flow.calls, []);
+      assert(!existsSync(path));
+      assert(!git(root, 'worktree', 'list', '--porcelain').includes(path));
       task.ask = async () => JSON.stringify({ ...proof, startNewAttempt: true });
       const result = await run();
       assert.equal(flow.calls[0], 'archive/implementation', JSON.stringify(result));

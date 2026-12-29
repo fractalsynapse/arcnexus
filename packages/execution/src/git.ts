@@ -46,19 +46,44 @@ export function verifyContributionBytes(
     const file = join(root, path);
     const stat = lstatSync(file, { bigint: true });
     const actual = stat.mode & 0o111n ? '100755' : '100644';
-    if (!stat.isFile() || type !== 'blob' || !oid || mode !== actual || realpathSync(file) !== file)
+    if (
+      !stat.isFile() ||
+      stat.nlink !== 1n ||
+      type !== 'blob' ||
+      !oid ||
+      mode !== actual ||
+      realpathSync(file) !== file
+    )
       throw Error('Unrecorded contribution entry: ' + path);
     // Cache only within this writer's workspace instance. Git flags and mtime
     // cannot conceal replacement, metadata changes or a different expected blob.
     const key = [oid, stat.dev, stat.ino, stat.ctimeNs, stat.mtimeNs, stat.size].join('/');
     if (verified?.get(path) === key) continue;
-    const bytes = readFileSync(file);
-    const hash = createHash(oid.length === 40 ? 'sha1' : 'sha256')
-      .update('blob ' + bytes.length + '\0')
-      .update(bytes);
-    if (hash.digest('hex') !== oid) throw Error('Unrecorded contribution contents: ' + path);
+    checkContents(root, path, oid);
     verified?.set(path, key);
   }
+}
+
+/** Compare a regular working file to its immutable blob. */
+function checkContents(root: string, path: string, oid: string) {
+  const bytes = readFileSync(join(root, path));
+  const hash = createHash(oid.length === 40 ? 'sha1' : 'sha256')
+    .update('blob ' + bytes.length + '\0')
+    .update(bytes);
+  if (hash.digest('hex') !== oid && !convertedDocument(root, path, oid, bytes))
+    throw Error('Unrecorded contribution contents: ' + path);
+}
+
+/** Accept only an exact CRLF checkout of an explicitly attributed blob, without running filters. */
+function convertedDocument(root: string, path: string, oid: string, bytes: Buffer) {
+  if (
+    !bytes.includes('\r\n') ||
+    git(root, 'check-attr', '--cached', '-z', 'eol', '--', path).split('\0')[2] !== 'crlf'
+  )
+    return false;
+  const original = gitBlob(root, oid);
+  if (original.includes('\r\n')) return false;
+  return bytes.equals(Buffer.from(original.toString('latin1').replaceAll('\n', '\r\n'), 'latin1'));
 }
 
 /** Read an exact tracked preimage without removing significant trailing source bytes. */

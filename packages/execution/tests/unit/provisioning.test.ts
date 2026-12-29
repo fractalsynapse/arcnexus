@@ -1,5 +1,4 @@
-import { existsSync, chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, chmodSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { digest } from '../../src/edits.js';
 import { git } from '../../src/git.js';
@@ -7,26 +6,21 @@ import { missingPrediction } from '../../src/sequence-replay.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { supplierAssignment } from '../../src/supplier-context.js';
-import { isolatedTrial } from '../../src/provisioning.js';
-import { ContributionWorkspace } from '../../src/milestone-workspace.js';
+import { isolatedTrial as proposedTrial } from '../../src/provisioning.js';
+import { fixture, node, heldArchive, commitArchive } from '../fixtures/held-archive.js';
+
 import type { HostTask } from '../../src/index.js';
-import type { Milestone } from '../../../direction/src/index.js';
 
 export const suite = { owner: 'execution', level: 'unit', tags: ['regression'] } as const;
 
-const fixture = {
-  service: 'archive',
-  revision: 'a'.repeat(40),
-  entry: '/mount/entry',
-  sha256: 'b'.repeat(64),
-  lockSha256: 'c'.repeat(64),
-};
-const node = {
-  id: 'books',
-  owner: 'library',
-  criteria: [],
-  steps: [{ activity: 'design', checklist: [] }],
-} as Milestone;
+async function isolatedTrial(task: HostTask, signal: AbortSignal) {
+  const proposal = await proposedTrial(task, signal);
+  if (!proposal || !('prepareAnswer' in proposal)) return proposal;
+  const { prepareAnswer, ...trial } = proposal;
+  assert(typeof prepareAnswer === 'function');
+  prepareAnswer();
+  return trial;
+}
 
 function inspect(service: string, revision = fixture.revision) {
   const shell = { verification: [], optionalChecks: ['prove'], checkServices: { prove: service } };
@@ -50,92 +44,6 @@ test('EX-16 available check-scoped inputs precede supplier selection and confer 
   assert.equal(inspect('foreign').provisioning, undefined);
   assert.equal(inspect('archive', 'd'.repeat(40)).provisioning, undefined);
 });
-
-function answeredGate() {
-  const actor = { component: 'dispatch', activity: 'allocate' };
-  const activation = {
-    milestone: node.id,
-    owner: node.owner,
-    step: 'design',
-    index: 0,
-    outcome: { kind: 'escalation', reason: 'missing archive proof' },
-  };
-  const proof = {
-    action: 'resumeEscalation',
-    startNewAttempt: true,
-    activation,
-    ordinal: 1,
-    receipt: 'ticket',
-    execution: 'session',
-    authority: fixture.revision,
-    branch: 'books-work',
-    head: 'checkpoint',
-    trialStartedAt: Date.now(),
-    observations: 'Two simultaneous writes preserved the earlier edition.',
-  };
-  const gate = {
-    scope: 'scope',
-    question: 'Archive evidence?',
-    answer: JSON.stringify(proof),
-    evidence: 'record',
-  };
-  return { actor, activation, proof, gate };
-}
-
-function heldArchive(t: import('node:test').TestContext) {
-  const root = mkdtempSync(join(tmpdir(), 'archive-proof-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const state = archiveState(root);
-  const { task, proof, gate, events } = state;
-  proof.head = archiveBase(root);
-  gate.answer = JSON.stringify(proof);
-  const binding = {
-    id: node.id,
-    owner: node.owner,
-    branch: proof.branch,
-    base: proof.head,
-    run: 1,
-  };
-  events.splice(
-    2,
-    0,
-    { contributionWorkspace: binding },
-    {
-      contributionNode: node.id,
-      contributionBranch: proof.branch,
-      contributionConfirmed: proof.head,
-    },
-  );
-  const space = new ContributionWorkspace(task, binding);
-  git(root, 'worktree', 'add', '-b', proof.branch, space.path);
-  task.worktree = space.path;
-  return state;
-}
-
-function archiveState(root: string) {
-  const { actor, activation, proof, gate } = answeredGate();
-  const events: object[] = [
-    { plan: { milestones: [node] } },
-    { position: { activities: { books: 0 } } },
-    { activation },
-    { actor, clarification: gate },
-    { outcome: { kind: 'blocked', reason: gate.question } },
-  ];
-  const task = {
-    config: { localExploration: {}, storage: root },
-    journal: { assertWriter() {}, stagingReceipt: proof.receipt },
-    capture: {
-      project: { director: actor },
-      source: { root, remote: root, revision: proof.authority },
-    },
-    taskID: proof.execution,
-    evidence: [gate.evidence],
-    observations: () => events,
-    history: () => events,
-    note: (e: object) => events.push(e),
-  } as unknown as HostTask;
-  return { task, proof, gate, events };
-}
 
 test('an answered escalation starts a separate isolated trial and exposes observations only to the requester', async (t) => {
   const { task, proof, gate, events } = heldArchive(t);
@@ -165,19 +73,8 @@ test('an answered escalation starts a separate isolated trial and exposes observ
   }
 });
 
-function archiveBase(root: string) {
-  git(root, 'init', '-b', 'central');
-  git(root, 'config', 'user.name', 'Archive');
-  git(root, 'config', 'user.email', 'archive@example.org');
-  return commitArchive(root);
-}
-
-function commitArchive(root: string) {
-  git(root, 'commit', '--allow-empty', '-m', 'Archive checkpoint');
-  return git(root, 'rev-parse', 'HEAD');
-}
-function unchangedArchive(t: import('node:test').TestContext) {
-  const state = heldArchive(t);
+function unchangedArchive(t: import('node:test').TestContext, executable = false) {
+  const state = heldArchive(t, executable);
   const { task, gate, events, proof } = state;
   const head = proof.head;
   const milestone = { ...node, criteria: [{ id: 'read', description: 'Read existing archive' }] };
@@ -370,13 +267,14 @@ function stageDocument(root: string, variant: string) {
   const path =
     variant === 'code' ? 'behavior.ts' : variant === 'template' ? 'template.md' : 'guide.md';
   writeFileSync(join(root, path), 'recorded');
+  if (variant === 'demote') chmodSync(join(root, path), 0o644);
   if (variant === 'mode') chmodSync(join(root, path), 0o755);
   git(root, 'add', path);
   return path;
 }
 
 function documented(t: import('node:test').TestContext, variant: string) {
-  const state = unchangedArchive(t);
+  const state = unchangedArchive(t, variant === 'demote');
   const { task, events, proof, gate, evidenceOnly } = state;
   const root = task.worktree!;
   const path = stageDocument(root, variant);
@@ -407,7 +305,7 @@ function documented(t: import('node:test').TestContext, variant: string) {
 }
 
 test('only checked documentation can precede a freeze and a clean changed commit invalidates it', async (t) => {
-  for (const variant of ['code', 'mode', 'digest', 'missing']) {
+  for (const variant of ['demote', 'code', 'mode', 'digest', 'missing']) {
     const { task, milestone } = documented(t, variant);
     await assert.rejects(isolatedTrial(task, t.signal), /unchanged behavior/);
     assert(missingPrediction(task, milestone, 'implementation'));

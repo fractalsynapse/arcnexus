@@ -152,16 +152,13 @@ function disposition(answer: string, last: ActivityCheckpoint) {
   try {
     raw = JSON.parse(answer);
   } catch {
+    if (last.outcome.kind === 'escalation' && answer.trimStart().startsWith('{'))
+      throw new InvalidDisposition('Malformed escalation disposition');
     return;
   }
   if (
-    !raw ||
-    typeof raw !== 'object' ||
-    !('action' in raw) ||
-    (last.outcome.kind !== 'escalation' &&
-      raw.action !== 'resolveCapability' &&
-      raw.action !== 'resumeInvestigation' &&
-      raw.action !== 'resumeEscalation')
+    last.outcome.kind !== 'escalation' &&
+    (!raw || typeof raw !== 'object' || !('action' in raw) || raw.action !== 'resolveCapability')
   )
     return;
   const proof = decision.parse(raw);
@@ -307,18 +304,16 @@ async function stoppedTrial(task: HostTask, signal: AbortSignal) {
   const held = history.findLast((e) => e.outcome && e.outcome.kind !== 'failed')?.outcome;
   const gate = history.findLast((e) => e.clarification)?.clarification;
   if (held?.kind !== 'blocked' || held.reason !== gate?.question) return;
-  if (decision.action !== 'resolveCapability') {
-    const node = validateCaller(task, decision);
-    if (decision.action === 'resumeEscalation') recordAnswer(task, node, decision);
-  }
   const trial = { node: activation.milestone, startedAt, evidence };
+  if (decision.action === 'resolveCapability') return trial;
+  const node = validateCaller(task, decision);
   if (decision.action === 'resumeEscalation')
     return {
       ...trial,
       answer: { activation, ordinal: decision.ordinal },
+      prepareAnswer: prepareAnswer(task, node, decision),
       rejectAnswer: (error: Error) => reopenDisposition(task, error),
     };
-  if (decision.action !== 'resumeInvestigation') return trial;
   return { ...trial, probe: stoppedInvestigation(task, decision) };
 }
 
@@ -369,14 +364,9 @@ function requireAttempt(task: HostTask, decision: Escalation) {
 }
 
 /** Retain the operator's exact observation once, even after interrupted recovery. */
-function recordAnswer(task: HostTask, node: Milestone, decision: Escalation) {
-  const {
-    evidence,
-    authority,
-    head,
-    observations,
-    activation: { milestone, owner, step },
-  } = decision;
+function prepareAnswer(task: HostTask, node: Milestone, decision: Escalation) {
+  const { evidence, authority, head, observations, activation } = decision;
+  const { milestone, owner, step } = activation;
   requireAttempt(task, decision);
   const operatorObservation = {
     milestone,
@@ -392,11 +382,16 @@ function recordAnswer(task: HostTask, node: Milestone, decision: Escalation) {
   const prior = task
     .observations<Event>()
     .findLast((e) => e.operatorObservation?.evidence === evidence);
-  if (!matchesCheckpoint(task, task.observations<Event>(), decision.activation, decision))
-    throw new InvalidDisposition('Stale provisioning disposition');
-  if (!prior) task.note({ operatorObservation, contributionNode: milestone });
-  else if (!isDeepStrictEqual(prior.operatorObservation, operatorObservation))
+  if (prior && !isDeepStrictEqual(prior.operatorObservation, operatorObservation))
     throw new InvalidDisposition('Escalation answer changed');
+  return () => {
+    if (!matchesCheckpoint(task, task.observations<Event>(), decision.activation, decision)) {
+      const error = new InvalidDisposition('Stale provisioning disposition');
+      reopenDisposition(task, error);
+      throw error;
+    }
+    if (!prior) task.note({ operatorObservation, contributionNode: milestone });
+  };
 }
 
 const readOnlyScope =

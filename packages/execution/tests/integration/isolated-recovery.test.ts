@@ -5,18 +5,24 @@ import test from 'node:test';
 import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
 import { editFingerprint, openContribution } from '../../src/index.js';
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
-test('EX-11 ordinary dispatch accepts clean Git conversions and tracked links', async (t) => {
-  const project = new RecoveredProject(t);
-  const { task } = project;
-  const root = task.worktree!;
-  writeFileSync(join(root, '.gitattributes'), 'eol.txt text eol=crlf\n');
-  writeFileSync(join(root, 'eol.txt'), 'converted\n');
-  symlinkSync('eol.txt', join(root, 'link'));
-  project.commit(root, 'attributes');
-  const space = openContribution(task, { id: 'ordinary', owner: 'work' });
-  assert.equal(readFileSync(join(space.path, 'link'), 'utf8'), 'converted\r\n');
-  await space.run(async () => assert.equal(space.verifiedHead(), space.head()));
-});
+for (const isolated of [false, true])
+  test('EX-11 Git line endings under isolated recovery=' + isolated, async (t) => {
+    const project = new RecoveredProject(t);
+    const { task } = project;
+    const root = task.worktree!;
+    writeFileSync(join(root, '.gitattributes'), 'eol.txt text eol=crlf\n');
+    writeFileSync(join(root, 'eol.txt'), 'converted\n');
+    if (isolated) trial(project, 'ordinary');
+    project.commit(root, 'attributes');
+    const space = openContribution(task, { id: 'ordinary', owner: 'work' });
+    assert.equal(readFileSync(join(space.path, 'eol.txt'), 'utf8'), 'converted\r\n');
+    await space.run(async () => assert.equal(space.verifiedHead(), space.head()));
+    if (isolated) {
+      project.git(space.path, 'update-index', '--skip-worktree', 'eol.txt');
+      writeFileSync(join(space.path, 'eol.txt'), 'foreign\r\n');
+      assert.throws(() => space.verifiedHead(), /Unrecorded/);
+    }
+  });
 function trial({ task }: RecoveredProject, id: string) {
   Object.assign(task.config, { localExploration: {} });
   task.note({
@@ -85,3 +91,12 @@ for (const flag of ['--assume-unchanged', '--skip-worktree'])
       /Unrecorded/,
     );
   });
+
+test('EX-5 isolated recovery rejects a tracked symlink', (t) => {
+  const project = new RecoveredProject(t);
+  const root = project.task.worktree!;
+  symlinkSync('checked.txt', join(root, 'link'));
+  project.commit(root, 'link');
+  const space = openContribution(project.task, { id: 'links', owner: 'work' });
+  assert.throws(() => space.verifiedHead(true), /Unrecorded/);
+});

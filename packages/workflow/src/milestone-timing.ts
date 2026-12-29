@@ -66,6 +66,7 @@ export class MilestoneTimers {
       for (const event of events) this.restore(event);
       if (trial) this.admitTrial(trial, events, history);
     } else {
+      if (trial?.answer) this.rejectTrial(trial, 'Missing submission timing');
       const invocation = history.find((e) => 'invocation' in e);
       const at = invocation ? Date.parse(invocation.invocation.startedAt) : submitted;
       this.record({ phase: 'submitted', at, ...this.start(at) });
@@ -108,6 +109,7 @@ export class MilestoneTimers {
       answer.activation.milestone !== node
     )
       this.rejectTrial(trial, 'Mismatched isolated trial answer');
+    trial.prepareAnswer?.();
     if (!history.some((e) => 'recoveredAnswer' in e && e.recoveredAnswer.evidence === evidence))
       this.session.record({ recoveredAnswer: { ...answer, evidence } });
   }
@@ -133,6 +135,7 @@ export class MilestoneTimers {
       startedAt > Date.now()
     )
       this.rejectTrial(trial, 'Invalid isolated trial boundary');
+    trial.prepareAnswer?.();
     this.record({
       phase: 'trial',
       at: startedAt,
