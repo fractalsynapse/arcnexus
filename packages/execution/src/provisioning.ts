@@ -1,10 +1,18 @@
+import {
+  InvalidDisposition,
+  committedObservation,
+  confirmEvidence,
+  evidenceOnly,
+  type RecordEntry,
+} from './evidence-only.js';
+import { ContributionWorkspace } from './milestone-workspace.js';
 import { authorizedTrial } from './isolated-attempt.js';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { retainedCapture } from './isolated-attempt.js';
 import type { HostTask } from './index.js';
-import type { ActivityCheckpoint, TaskOutcome } from '../../workflow/src/index.js';
-import type { Milestone } from '../../direction/src/index.js';
+import type { ActivityCheckpoint, TaskEvent, TaskOutcome } from '../../workflow/src/index.js';
+import { executesStep, type Milestone } from '../../direction/src/index.js';
 import { investigation } from './diagnostic-check.js';
 import type { ObligationFact } from './obligation.js';
 import { Clarifications, type Clarification } from './clarifications.js';
@@ -12,12 +20,11 @@ import { probeTestStack } from './test-stack.js';
 import { predecessorBinding, type StackObservation } from './test-stack-protocol.js';
 
 type Binding = NonNullable<StackObservation['predecessor']>;
-type Event = {
-  contributionNode?: string;
+type Event = RecordEntry & {
   developmentServices?: StackObservation;
   contributionConfirmed?: string;
   contributionBranch?: string;
-  activation?: ActivityCheckpoint;
+  dependencyApplied?: string;
   capabilityResolution?: Resolution;
 };
 
@@ -45,9 +52,13 @@ export function provisioning(task: HostTask, node: Milestone, activity: string) 
     !checks.some((check) => isDeepStrictEqual(check, resolution.check))
   )
     throw Error('The provisioned input changed before activation');
-  if (!checks.length) return;
+  const observation = operatorEvidence(events, node, activity);
+  if (observation?.evidenceOnly) return { checks, observation, scope: readOnlyScope };
+  if (!checks.length) return observation && { observation };
+
   return {
     checks,
+    observation,
     resolution: resolution?.activation.step === activity ? resolution.evidence : undefined,
     scope:
       'Read-only predecessor mounted only in the named check service. Shell visibility is not required. Use that exact command. Provisioning supplies no verdict. Demonstrate every regression and passing check. Delegate only new owned work.',
@@ -64,15 +75,21 @@ const checkpoint = z.strictObject({
   ordinal: z.int().positive(),
   trialStartedAt: z.int().positive().optional(),
 });
+const trialCheckpoint = checkpoint.extend({ trialStartedAt: z.int().positive() });
 const decision = z.discriminatedUnion('action', [
   checkpoint.extend({
     action: z.literal('resolveCapability'),
     check: z.strictObject({ command: z.string(), predecessor: z.lazy(() => predecessorBinding) }),
   }),
-  checkpoint.extend({
+  trialCheckpoint.extend({
+    action: z.literal('resumeEscalation'),
+    startNewAttempt: z.literal(true).optional(),
+    evidenceOnly: z.lazy(() => evidenceOnly).optional(),
+    observations: z.string().trim().min(1),
+  }),
+  trialCheckpoint.extend({
     action: z.literal('resumeInvestigation'),
     log: z.string().min(1),
-    trialStartedAt: z.int().positive(),
   }),
 ]);
 type Disposition = z.output<typeof decision> & { activation: ActivityCheckpoint; evidence: string };
@@ -101,8 +118,33 @@ export async function operatorDisposition(task: HostTask, signal: AbortSignal, t
   const gate = task.history().findLast((e) => 'clarification' in e)?.clarification;
   if (!gate?.answer || !gate.evidence || gate.scope !== latest.clarification.scope) return;
   const proof = disposition(gate.answer, last);
-  if (!proof) return;
+  if (
+    !proof ||
+    (proof.action === 'resumeEscalation' && answered(pending, last, proof.ordinal, gate.evidence))
+  )
+    return;
   return verifiedDecision(task, proof, last, gate.evidence);
+}
+
+/** Recognize admission even when a resumed edit advanced the head before interruption. */
+function answered(
+  pending: readonly TaskEvent[],
+  last: ActivityCheckpoint,
+  ordinal: number,
+  evidence: string,
+) {
+  return pending.some((event) => {
+    const clock = 'milestoneTiming' in event && event.milestoneTiming;
+    const answer =
+      'recoveredAnswer' in event && event.recoveredAnswer.evidence === evidence
+        ? event.recoveredAnswer
+        : clock &&
+          clock.phase === 'trial' &&
+          clock.node === last.milestone &&
+          clock.evidence === evidence &&
+          clock.answer;
+    return !!answer && answer.ordinal === ordinal && isDeepStrictEqual(answer.activation, last);
+  });
 }
 
 function disposition(answer: string, last: ActivityCheckpoint) {
@@ -110,13 +152,13 @@ function disposition(answer: string, last: ActivityCheckpoint) {
   try {
     raw = JSON.parse(answer);
   } catch {
+    if (last.outcome.kind === 'escalation' && answer.trimStart().startsWith('{'))
+      throw new InvalidDisposition('Malformed escalation disposition');
     return;
   }
   if (
-    !raw ||
-    typeof raw !== 'object' ||
-    !('action' in raw) ||
-    (raw.action !== 'resolveCapability' && raw.action !== 'resumeInvestigation')
+    last.outcome.kind !== 'escalation' &&
+    (!raw || typeof raw !== 'object' || !('action' in raw) || raw.action !== 'resolveCapability')
   )
     return;
   const proof = decision.parse(raw);
@@ -126,8 +168,38 @@ function disposition(answer: string, last: ActivityCheckpoint) {
       ? last.outcome.kind !== 'supplier'
       : last.outcome.kind !== 'escalation')
   )
-    throw Error('Wrong provisioning request');
+    throw new InvalidDisposition('Wrong provisioning request');
   return proof;
+}
+
+/** A fresh answer binds the original clean checkout under the current writer claim. */
+function matchesCheckpoint(
+  task: HostTask,
+  events: readonly Event[],
+  activation: ActivityCheckpoint,
+  proof: z.output<typeof decision>,
+) {
+  const confirmed = (e: Event) =>
+    e.contributionNode === activation.milestone && e.contributionConfirmed;
+  if (proof.action !== 'resumeEscalation') {
+    const saved = events.findLast(confirmed);
+    return saved?.contributionConfirmed === proof.head && saved.contributionBranch === proof.branch;
+  }
+  const saved = events.findLast(
+    (e) => e.contributionBranch === proof.branch && (e.dependencyApplied || confirmed(e)),
+  );
+  const binding = events.findLast(
+    (e) => e.contributionWorkspace?.id === activation.milestone,
+  )?.contributionWorkspace;
+  if (
+    binding?.owner !== activation.owner ||
+    binding.branch !== proof.branch ||
+    (saved?.dependencyApplied ?? saved?.contributionConfirmed ?? binding.base) !== proof.head
+  )
+    return false;
+  const space = new ContributionWorkspace(task, binding);
+  space.attach(proof.head, true);
+  return space.verifiedHead(true) === proof.head;
 }
 
 /** Identify the precise stopped request, including reissues with identical prose. */
@@ -139,19 +211,14 @@ function verifiedDecision(
 ): Disposition {
   const history = task.observations<Event>();
   const count = history.filter((e) => e.activation).length;
-  if (proof.ordinal !== count) throw Error('Wrong provisioning ordinal');
-  const saved = history.findLast(
-    (e) => e.contributionNode === activation.milestone && e.contributionConfirmed,
-  );
+  if (proof.ordinal !== count) throw new InvalidDisposition('Wrong provisioning ordinal');
   if (
-    !saved ||
-    saved.contributionConfirmed !== proof.head ||
-    saved.contributionBranch !== proof.branch ||
     proof.receipt !== task.journal.stagingReceipt ||
     proof.execution !== task.taskID ||
-    !task.evidence.includes(evidence)
+    !task.evidence.includes(evidence) ||
+    (proof.action !== 'resumeEscalation' && !matchesCheckpoint(task, history, activation, proof))
   )
-    throw Error('Stale provisioning disposition');
+    throw new InvalidDisposition('Stale provisioning disposition');
   return { ...proof, activation, evidence };
 }
 
@@ -182,31 +249,16 @@ export async function resolveProvisioning(
   return true;
 }
 
-function retainedProbe(task: HostTask, log: string) {
-  // The trial clock precedes workspace preparation. Inspect the last committed adoption
-  // without installing its grants or allowing a caller to select the revision.
-  const fact = task.observations<ObligationFact>().findLast((e) => e.check?.log === log);
-  return { fact, capture: retainedCapture(task) };
-}
-
 /** A stopped probe can return to its caller, never certify an assertion or erase a formal failure. */
 function stoppedInvestigation(
   task: HostTask,
   proof: Extract<Disposition, { action: 'resumeInvestigation' }>,
 ) {
   const { activation, ordinal, log } = proof;
-  const { owner, step: activity, milestone, index } = activation;
-  const events = task.history();
-  const cursor = events.findLast((e) => 'position' in e)?.position;
-  const plan = events.findLast((e) => 'plan' in e)?.plan;
-  const node = plan?.milestones.find((n) => n.id === milestone);
-  const { fact, capture } = retainedProbe(task, log);
+  const { owner, step: activity, milestone } = activation;
+  const fact = task.observations<ObligationFact>().findLast((e) => e.check?.log === log);
+  const capture = retainedCapture(task);
   if (
-    proof.authority !== capture.source.revision ||
-    node?.owner !== owner ||
-    node.steps[index]?.activity !== activity ||
-    cursor?.activities[milestone] !== index ||
-    cursor.accepted?.includes(milestone) ||
     fact?.obligation?.assignment !== milestone ||
     fact.scope?.owner !== owner ||
     fact.scope.activity !== activity ||
@@ -223,14 +275,130 @@ export async function isolatedTrial(task: HostTask, signal: AbortSignal) {
   if (!task.config.localExploration || task.parent) return;
   if (task.config.localExploration.isolatedAttempt)
     return authorizedTrial(task, task.config.localExploration.isolatedAttempt);
+  try {
+    return await stoppedTrial(task, signal);
+  } catch (error) {
+    if (error instanceof InvalidDisposition || error instanceof z.ZodError)
+      reopenDisposition(task, error);
+    throw error;
+  }
+}
+
+/** Retain the rejected answer and reopen only its own unconsumed Director question. */
+function reopenDisposition(task: HostTask, error: Error) {
+  const previous = task.history().findLast((e) => 'clarification' in e);
+  if (!previous?.clarification.answer || previous.clarification.review) return;
+  const { answer, evidence, ...clarification } = previous.clarification;
+  task.note({
+    actor: previous.actor,
+    clarification,
+    rejectedDisposition: { evidence, diagnostic: error.message },
+  });
+}
+
+async function stoppedTrial(task: HostTask, signal: AbortSignal) {
   const decision = await operatorDisposition(task, signal, true);
   if (!decision?.trialStartedAt) return;
   const { trialStartedAt: startedAt, evidence, activation } = decision;
   const history = task.observations<{ outcome?: TaskOutcome; clarification?: Clarification }>();
-  const held = history.findLast((e) => e.outcome)?.outcome;
+  const held = history.findLast((e) => e.outcome && e.outcome.kind !== 'failed')?.outcome;
   const gate = history.findLast((e) => e.clarification)?.clarification;
   if (held?.kind !== 'blocked' || held.reason !== gate?.question) return;
   const trial = { node: activation.milestone, startedAt, evidence };
-  if (decision.action !== 'resumeInvestigation') return trial;
+  if (decision.action === 'resolveCapability') return trial;
+  const node = validateCaller(task, decision);
+  if (decision.action === 'resumeEscalation')
+    return {
+      ...trial,
+      answer: { activation, ordinal: decision.ordinal },
+      prepareAnswer: prepareAnswer(task, node, decision),
+      rejectAnswer: (error: Error) => reopenDisposition(task, error),
+    };
   return { ...trial, probe: stoppedInvestigation(task, decision) };
+}
+
+/** A stopped escalation can restart only at its original, still pending activity. */
+function validateCaller(task: HostTask, proof: Exclude<Disposition, Resolution>) {
+  const { owner, step, milestone, index } = proof.activation;
+  const events = task.history();
+  const cursor = events.findLast((e) => 'position' in e)?.position;
+  const node = events
+    .findLast((e) => 'plan' in e)
+    ?.plan?.milestones.find((n) => n.id === milestone);
+  if (
+    proof.authority !== retainedCapture(task).source.revision ||
+    node?.owner !== owner ||
+    node.steps[index]?.activity !== step ||
+    node.steps.findIndex(
+      (item, i) => i >= (cursor?.activities[milestone] ?? 0) && executesStep(node, item),
+    ) !== index ||
+    cursor?.accepted?.includes(milestone) ||
+    proof.trialStartedAt > Date.now()
+  )
+    throw new InvalidDisposition('Stale escalation trial');
+  return node;
+}
+
+type Escalation = Extract<Disposition, { action: 'resumeEscalation' }>;
+
+/** A timestamp alone never authorizes a new budget. Preserve previously committed attempts. */
+function requireAttempt(task: HostTask, decision: Escalation) {
+  const {
+    activation: { milestone },
+    evidence,
+  } = decision;
+  if (
+    !decision.startNewAttempt &&
+    !task
+      .history()
+      .some(
+        (e) =>
+          'milestoneTiming' in e &&
+          e.milestoneTiming.phase === 'trial' &&
+          e.milestoneTiming.node === milestone &&
+          e.milestoneTiming.evidence === evidence &&
+          e.milestoneTiming.startedAt === decision.trialStartedAt,
+      )
+  )
+    throw new InvalidDisposition('Explicit authorization required for a separate isolated attempt');
+}
+
+/** Retain the operator's exact observation once, even after interrupted recovery. */
+function prepareAnswer(task: HostTask, node: Milestone, decision: Escalation) {
+  const { evidence, authority, head, observations, activation } = decision;
+  const { milestone, owner, step } = activation;
+  requireAttempt(task, decision);
+  const operatorObservation = {
+    milestone,
+    owner,
+    step,
+    evidence,
+    observations,
+    authority,
+    head,
+    ...(decision.evidenceOnly && { evidenceOnly: decision.evidenceOnly }),
+  };
+  confirmEvidence(task, node, decision.branch, operatorObservation);
+  const prior = task
+    .observations<Event>()
+    .findLast((e) => e.operatorObservation?.evidence === evidence);
+  if (prior && !isDeepStrictEqual(prior.operatorObservation, operatorObservation))
+    throw new InvalidDisposition('Escalation answer changed');
+  return () => {
+    if (!matchesCheckpoint(task, task.observations<Event>(), decision.activation, decision)) {
+      const error = new InvalidDisposition('Stale provisioning disposition');
+      reopenDisposition(task, error);
+      throw error;
+    }
+    if (!prior) task.note({ operatorObservation, contributionNode: milestone });
+  };
+}
+
+const readOnlyScope =
+  'Evidence only. The approved checkpoint is read-only. Evaluate the retained evidence against each criterion. No prediction is required for unchanged behavior. Complete every activity and all formal checks. Escalate any gap.';
+
+function operatorEvidence(events: readonly Event[], node: Milestone, activity: string) {
+  const answer = committedObservation(events, node.id);
+  if (answer?.owner === node.owner && (answer.step === activity || answer.evidenceOnly))
+    return answer;
 }

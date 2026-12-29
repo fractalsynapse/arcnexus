@@ -1,14 +1,24 @@
+import { checkoutHistory, stageCheckedTree } from './checkpoint.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import { linkedProducer, type RequestEvent } from './paused-requester.js';
 import { receiveDeliveries } from './contribution-commit.js';
 import { currentAssignment } from './correction-turns.js';
 import { active } from './contribution-context.js';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Milestone, Plan } from '../../direction/src/index.js';
 import { manageServices } from './test-stack.js';
-import { git } from './git.js';
+import {
+  contributionStatus,
+  git,
+  previewIndex,
+  pendingDependency,
+  populateRegistration,
+  registeredCheckout,
+  requirePrivateCheckout,
+  verifyContributionBytes,
+} from './git.js';
 import type { HostTask } from './index.js';
 
 type Node = Pick<Milestone, 'id' | 'owner'>;
@@ -25,6 +35,8 @@ interface Entry extends RequestEvent {
 
   contributionWorkspace?: Binding;
   contributionBranch?: string;
+  materializationIntent?: string;
+  contributionMaterialized?: string;
   contributionCheckpoint?: { head: string; parent: string };
   contributionConfirmed?: string;
   editIntent?: unknown;
@@ -154,6 +166,7 @@ export function openContribution(task: HostTask, node: Assignment) {
 export class ContributionWorkspace {
   deliveryConflict?: string;
   private prepared = false;
+  private received = false;
   readonly path: string;
   readonly branch: string;
 
@@ -174,6 +187,7 @@ export class ContributionWorkspace {
     leases.add(this.path);
     try {
       return await active.run(this, async () => {
+        this.checkInterruptedEdits();
         if (
           signal &&
           !this.prepared &&
@@ -205,17 +219,67 @@ export class ContributionWorkspace {
     this.prepared = false;
   }
 
+  /** Reconcile interrupted writes under the lease before exposing a resumed dependency. */
+  private checkInterruptedEdits() {
+    const changed = this.recovering()
+      ? this.dirty()
+      : this.received && pendingDependency(this.path);
+    if (changed)
+      verifyContributionBytes(
+        this.path,
+        previewIndex(this.path, () => stageCheckedTree(this.task)),
+        checkoutHistory(this.task, this.binding.id),
+      );
+  }
+
+  /** Limit strict byte checks to the acknowledged isolated escalation, including restored answers. */
+  private recovering() {
+    return (
+      this.task.config.localExploration &&
+      this.task
+        .history()
+        .some((e) =>
+          'recoveredAnswer' in e
+            ? e.recoveredAnswer.activation.milestone === this.binding.id
+            : 'milestoneTiming' in e &&
+              e.milestoneTiming.phase === 'trial' &&
+              e.milestoneTiming.node === this.binding.id &&
+              e.milestoneTiming.answer,
+        )
+    );
+  }
+
+  /** Include untracked files even when the developer hides them from status. */
+  private dirty() {
+    const status = contributionStatus(this.path, checkoutHistory(this.task, this.binding.id));
+    if (status.split('\0').some((entry) => entry.startsWith('!! ')))
+      throw Error('Unrecorded ignored file in contribution');
+    return status;
+  }
+
   /** Resolve only a clean, historically recorded contribution under the original task claim. */
-  verifiedHead() {
+  verifiedHead(strict = this.recovering()) {
+    if (strict) requirePrivateCheckout(this.task.capture.source.root, this.path);
+    const head = this.recordedHead();
+    if (strict ? this.dirty() : git(this.path, 'status', '--porcelain'))
+      throw Error('Contribution changed after its recorded checkpoint');
+    return head;
+  }
+
+  /** Check ancestry without admitting worktree contents for use or integration. */
+  dependencyHead() {
+    this.received = true;
+    return this.recordedHead();
+  }
+
+  /** Read the committed identity without consuming interrupted edits. */
+  private recordedHead() {
     this.task.journal.assertWriter();
     const head = this.head();
     const latest = this.task
       .observations<Entry>()
       .findLast((e) => e.contributionBranch === this.branch && e.contributionCheckpoint);
-    if (
-      head !== (latest?.contributionCheckpoint?.head ?? this.binding.base) ||
-      git(this.path, 'status', '--porcelain')
-    )
+    if (head !== (latest?.contributionCheckpoint?.head ?? this.binding.base))
       throw Error('Contribution changed after its recorded checkpoint');
     return head;
   }
@@ -234,6 +298,84 @@ export class ContributionWorkspace {
     )
       throw Error('Foreign contribution worktree');
     return git(this.path, 'rev-parse', 'HEAD');
+  }
+
+  /** Reattach only an intact recorded ref under the original writer claim. */
+  attach(expected: string, strict = this.recovering()) {
+    this.task.journal.assertWriter();
+    const pending = !!strict && this.pendingCheckout(expected);
+    if (
+      pending &&
+      existsSync(this.path) &&
+      !existsSync(join(this.path, '.git')) &&
+      realpathSync(this.path) === this.path
+    )
+      rmdirSync(this.path);
+    if (strict) requirePrivateCheckout(this.task.capture.source.root, this.path);
+    if (!strict && existsSync(this.path)) return;
+    const root = this.task.capture.source.root;
+    if (git(root, 'rev-parse', 'refs/heads/' + this.branch) !== expected)
+      throw Error('Changed contribution branch');
+    const here = this.registration(root, expected, pending);
+    if (existsSync(this.path)) {
+      if (!here || !here.includes('HEAD ' + expected) || this.head() !== expected)
+        throw Error('Foreign contribution registration');
+      if (pending) this.materialize(expected);
+      return;
+    }
+    const options = here ? ['--force'] : [];
+    if (!strict) return void git(root, 'worktree', 'add', ...options, this.path, this.branch);
+    if (!pending)
+      this.task.note({ contributionBranch: this.branch, materializationIntent: expected });
+    git(root, 'worktree', 'add', '--no-checkout', ...options, this.path, this.branch);
+    this.materialize(expected);
+  }
+
+  /** Recover only the matching Git initialization lock under the journaled intent. */
+  private registration(root: string, expected: string, pending: boolean): string[] | undefined {
+    const branch = 'branch refs/heads/' + this.branch;
+    const here = registeredCheckout(root, this.path, branch);
+    if (!here) return;
+    if (pending && here.includes('locked initializing') && existsSync(this.path)) {
+      if (
+        here.includes('HEAD ' + '0'.repeat(expected.length)) &&
+        !here.some((value) => value.startsWith('branch '))
+      ) {
+        git(this.path, 'symbolic-ref', 'HEAD', 'refs/heads/' + this.branch);
+        return this.registration(root, expected, pending);
+      }
+      if (here.includes(branch) && here.includes('HEAD ' + expected) && this.head() === expected) {
+        git(root, 'worktree', 'unlock', this.path);
+        return this.registration(root, expected, false);
+      }
+    }
+    if (!here.includes(branch) || here.some((field) => field.startsWith('locked')))
+      throw Error('Foreign or locked contribution registration');
+    return here;
+  }
+
+  /** Identify only the unfinished restoration of this branch under the current claim. */
+  private pendingCheckout(expected: string) {
+    const latest = this.task
+      .observations<Entry>()
+      .findLast(
+        (e) =>
+          e.contributionBranch === this.branch &&
+          (e.materializationIntent || e.contributionMaterialized),
+      );
+    if (!latest?.materializationIntent) return false;
+    if (latest.materializationIntent !== expected) throw Error('Changed checkout intent');
+    return true;
+  }
+
+  /** Complete an empty registration or confirm the exact previously rendered checkout. */
+  private materialize(expected: string) {
+    requirePrivateCheckout(this.path, this.path);
+    if (this.head() !== expected) throw Error('Changed contribution branch');
+    populateRegistration(this.path, expected);
+    if (contributionStatus(this.path, { base: expected, updates: [] }))
+      throw Error('Changed materialized checkout');
+    this.task.note({ contributionBranch: this.branch, contributionMaterialized: expected });
   }
 
   /** Recover the write-ahead checkpoint only at its recorded parent or exact saved head. */
@@ -257,7 +399,7 @@ export class ContributionWorkspace {
         observed || '0'.repeat(base.length),
       );
     }
-    if (!existsSync(this.path)) git(root, 'worktree', 'add', this.path, this.branch);
+    this.attach(expected);
     if (this.head() !== expected) throw Error('Unconfirmed milestone checkpoint');
   }
 }

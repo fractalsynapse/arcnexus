@@ -80,8 +80,8 @@ test('WFL-15 a later interruption cannot resurrect a resolved provisioning reque
   assert.equal(replay(2).length, 2);
 });
 
-test('WFL-16 only a verified trial disposition retires the stopped escalation, without advancing Testing', () => {
-  const activation = {
+function stoppedEscalation() {
+  return {
     milestone: 'printing',
     owner: 'press',
     index: 1,
@@ -94,13 +94,30 @@ test('WFL-16 only a verified trial disposition retires the stopped escalation, w
       evidence: [],
     },
   } as const;
-  const trial = { phase: 'trial', node: 'printing', at: 3, evidence: 'operator-ack' } as const;
+}
+
+test('WFL-16 only a verified trial disposition retires the stopped escalation, without advancing Testing', (t) => {
+  const activation = stoppedEscalation();
+  const trial = { node: 'printing', startedAt: Date.now(), evidence: 'operator-ack' } as const;
   const probe = { ordinal: 1, activation, log: 'observation' };
-  const pending = (clock: typeof trial & { probe?: typeof probe }) => {
-    const events = [{ activation }, { milestoneTiming: clock }];
+  const answer = { ordinal: 1, activation };
+  const pending = (clock: typeof trial & { probe?: typeof probe; answer?: typeof answer }) => {
+    const { session, events } = stopped();
+    session.record({ activation });
+    const open = (startedAt: number) =>
+      new MilestoneTimers(session, policy, 0, t.signal, { ...clock, startedAt });
+    assert.throws(() => open(1), /Invalid isolated/);
+    assert.equal(
+      restorePosition(events, new Map(), new Set()).pending.filter((e) => 'activation' in e).length,
+      1,
+    );
+    open(clock.startedAt);
+    new MilestoneTimers(session, policy, 0, t.signal);
     return restorePosition(events, new Map(), new Set()).pending.filter((e) => 'activation' in e);
   };
   assert.equal(pending(trial).length, 1);
+  assert.equal(pending({ ...trial, answer: { ...answer, ordinal: 2 } }).length, 1);
+  assert.equal(pending({ ...trial, answer }).length, 0);
   assert.equal(pending({ ...trial, probe }).length, 0);
 });
 
@@ -124,4 +141,33 @@ test('WFL-16 an independent trial matches one exact expiry and does not renew on
     events.filter((e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'expired').length,
     1,
   );
+});
+
+test('WFL-16 replay binds a stopped answer to its previous trial without renewing the clock', (t) => {
+  const { session, events } = stopped();
+  const activation = stoppedEscalation();
+  session.record({ activation });
+  const trial = {
+    node: String(activation.milestone),
+    evidence: 'first-answer',
+    startedAt: Date.now(),
+  };
+  new MilestoneTimers(session, policy, 0, t.signal, trial);
+  const count = events.length;
+  const answer = { ordinal: 1, activation };
+  const resume = (input = trial) =>
+    new MilestoneTimers(session, policy, 0, t.signal, { ...input, answer });
+  const pending = () =>
+    restorePosition(events, new Map(), new Set()).pending.filter((e) => 'activation' in e);
+  assert.throws(() => resume({ ...trial, startedAt: trial.startedAt + 1 }), /Mismatched/);
+  assert.throws(() => resume({ ...trial, node: 'foreign' }), /Mismatched/);
+  assert.equal(pending().length, 1);
+  resume();
+  assert.equal(pending().length, 0);
+  assert.equal(resume().accept(trial.node, false).deadline, trial.startedAt + 1800000);
+  assert.equal(
+    events.filter((e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'trial').length,
+    1,
+  );
+  assert.equal(events.slice(count).filter((e) => !('milestoneTiming' in e)).length, 1);
 });

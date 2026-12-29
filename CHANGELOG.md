@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Allow an isolated steward to demonstrate already satisfied behavior from approved
+  checkpoint evidence and explicitly identified nonbehavioral documentation while preserving all sequence checks and independent review (#861).
+
+- Resume an explicitly authorized isolated Director clarification at its confirmed activity and show the
+  requesting steward the operator’s evidence without waiving checks (#861).
+
 - Keep hosted strategy reuse within the originating operator, pause deferred
   admissions for retry, serialize verification decisions, release completed
   services, check private dependencies and merged activities, and reconcile

@@ -434,3 +434,25 @@ for (const pass of [false, true])
       );
     },
   );
+
+test('DE-16 a delivered prerequisite does not discard an interrupted checked edit', async (t) => {
+  const { task } = new RecoveredProject(t);
+  const node = { id: 'prices', owner: 'work', dependsOn: ['rates'] };
+  const resume = () => openContribution(task, node);
+  resume();
+  const delivery = await landRates(task, t.signal);
+  task.note({ milestoneClosed: { id: 'rates', owner: 'work', checkpoint: delivery.head } });
+  const space = resume();
+  const path = 'checked.txt';
+  const head = space.verifiedHead();
+  await space.run(async () => {
+    const expected = editFingerprint(space.path, task.capture, node.owner, path);
+    task.edits(node.owner, 'implementation', [{ path, expected, content: 'in progress' }]);
+  });
+  const reopened = resume();
+  await reopened.run(async () => {
+    assert.equal(reopened.head(), head);
+    assert.equal(readFileSync(join(reopened.path, path), 'utf8'), 'in progress');
+    assert(saveCheckpoint(task));
+  });
+});

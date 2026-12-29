@@ -157,6 +157,7 @@ export type TaskEvent =
       clarification: TaskQuestion & { answer?: string; evidence?: string };
     }
   | { activation: ActivityCheckpoint }
+  | { recoveredAnswer: { activation: ActivityCheckpoint; ordinal: number; evidence: string } }
   | { capabilityResolution: { activation: ActivityCheckpoint; ordinal: number } }
   | { reviewedHold: HoldContext }
   | { reflectionOutcome: Extract<TaskOutcome, { kind: 'merged' | 'planned' | 'satisfied' }> }
@@ -178,6 +179,9 @@ export interface TaskSession {
         evidence: string;
         priorDeadline?: number;
         probe?: import('./milestone-timing.js').ProbeResolution;
+        answer?: import('./milestone-timing.js').MilestoneTiming['answer'];
+        prepareAnswer?(): void;
+        rejectAnswer?(error: Error): void;
       }
     | undefined
   >;
