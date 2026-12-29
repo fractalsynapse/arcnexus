@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   readFileSync,
   lstatSync,
@@ -19,7 +18,7 @@ export function git(root: string, ...args: string[]) {
 }
 
 /** A private contribution cannot inherit even ignored files from a previous writer. */
-export function contributionStatus(root: string, verified?: Map<string, string>) {
+export function contributionStatus(root: string) {
   requirePrivateCheckout(root, root);
   const status = git(
     root,
@@ -29,58 +28,48 @@ export function contributionStatus(root: string, verified?: Map<string, string>)
     '--untracked-files=all',
     '-z',
   );
-  if (!status) verifyContributionBytes(root, 'HEAD', verified);
+  if (!status) verifyContributionBytes(root, 'HEAD');
   return status;
 }
 
 /** Check bytes and modes against the admitted tree even when the index hides tracked changes. */
-export function verifyContributionBytes(
-  root: string,
-  tree: string,
-  verified?: Map<string, string>,
-) {
-  const entries = git(root, 'ls-tree', '-rz', tree).split('\0').filter(Boolean);
-  for (const entry of entries) {
-    const tab = entry.indexOf('\t');
-    const path = entry.slice(tab + 1);
-    const [mode, type, oid] = entry.slice(0, tab).split(' ');
-    const file = join(root, path);
-    const stat = lstatSync(file, { bigint: true });
-    const actual = stat.mode & 0o111n ? '100755' : '100644';
-    if (
-      !stat.isFile() ||
-      stat.nlink !== 1n ||
-      type !== 'blob' ||
-      !oid ||
-      mode !== actual ||
-      realpathSync(file) !== file
-    )
-      throw Error('Unrecorded contribution entry: ' + path);
-    // Cache only within this writer's workspace instance. Git flags and mtime
-    // cannot conceal replacement, metadata changes or a different expected blob.
-    const key = [oid, stat.dev, stat.ino, stat.ctimeNs, stat.mtimeNs, stat.size].join('/');
-    if (verified?.get(path) === key) continue;
-    checkContents(root, path, oid);
-    verified?.set(path, key);
+export function verifyContributionBytes(root: string, tree: string) {
+  requirePrivateCheckout(root, root);
+  const files = git(root, 'ls-tree', '-rz', tree).split('\0').filter(Boolean);
+  const directory = mkdtempSync(join(tmpdir(), 'arcnexus-expected-'));
+  try {
+    const checkout = join(directory, 'files');
+    mkdirSync(checkout);
+    const env = { GIT_INDEX_FILE: join(directory, 'index') };
+    command(
+      root,
+      ['--work-tree=' + checkout, 'read-tree', '--no-sparse-checkout', '--reset', '-u', tree],
+      env,
+    );
+    for (const entry of files) verifyEntry(root, checkout, entry);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-/** Compare a regular working file to its immutable blob. */
-function checkContents(root: string, path: string, oid: string) {
-  const bytes = readFileSync(join(root, path));
-  const hash = createHash(oid.length === 40 ? 'sha1' : 'sha256')
-    .update('blob ' + bytes.length + '\0')
-    .update(bytes);
-  if (hash.digest('hex') !== oid && !convertedDocument(root, path, oid, bytes))
+/** Compare against Git's actual conversion rules without consulting the live index flags. */
+function verifyEntry(root: string, checkout: string, entry: string) {
+  const tab = entry.indexOf('\t');
+  const path = entry.slice(tab + 1);
+  const [mode, type] = entry.slice(0, tab).split(' ');
+  const file = join(root, path);
+  const stat = lstatSync(file, { bigint: true });
+  const actual = stat.mode & 0o111n ? '100755' : '100644';
+  if (
+    !stat.isFile() ||
+    stat.nlink !== 1n ||
+    type !== 'blob' ||
+    mode !== actual ||
+    realpathSync(file) !== file
+  )
+    throw Error('Unrecorded contribution entry: ' + path);
+  if (!readFileSync(file).equals(readFileSync(join(checkout, path))))
     throw Error('Unrecorded contribution contents: ' + path);
-}
-
-/** Accept only an exact CRLF checkout of an explicitly attributed blob, without running filters. */
-function convertedDocument(root: string, path: string, oid: string, bytes: Buffer) {
-  if (!bytes.includes('\r\n')) return false;
-  const attrs = git(root, 'check-attr', '--cached', '-z', 'filter', 'eol', '--', path).split('\0');
-  if (attrs[5] !== 'crlf' || !['unspecified', 'unset'].includes(attrs[2]!)) return false;
-  return bytes.equals(command(root, ['cat-file', '--filters', '--path=' + path, oid]));
 }
 
 /** Trusted isolated recovery must not run external conversion programs on the Host. */

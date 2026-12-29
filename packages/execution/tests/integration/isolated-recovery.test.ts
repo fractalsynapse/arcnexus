@@ -5,12 +5,13 @@ import test from 'node:test';
 import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
 import { editFingerprint, openContribution } from '../../src/index.js';
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
-for (const isolated of [false, true])
+for (const isolated of [false, true, 'automatic'])
   test('EX-11 Git line endings under isolated recovery=' + isolated, async (t) => {
     const project = new RecoveredProject(t);
     const { task } = project;
     const root = task.worktree!;
-    writeFileSync(join(root, '.gitattributes'), 'eol.txt text eol=crlf\n');
+    if (isolated === 'automatic') project.git(root, 'config', 'core.autocrlf', 'true');
+    else writeFileSync(join(root, '.gitattributes'), 'eol.txt text eol=crlf\n');
     writeFileSync(join(root, 'eol.txt'), 'converted\n');
     if (isolated) trial(project, 'ordinary');
     project.commit(root, 'attributes');
@@ -19,7 +20,7 @@ for (const isolated of [false, true])
     await space.run(async () => assert.equal(space.verifiedHead(), space.head()));
     if (isolated) {
       project.git(space.path, 'update-index', '--skip-worktree', 'eol.txt');
-      writeFileSync(join(space.path, 'eol.txt'), 'foreign\r\n');
+      writeFileSync(join(space.path, 'eol.txt'), 'converted\n');
       assert.throws(() => space.verifiedHead(), /Unrecorded/);
     }
   });

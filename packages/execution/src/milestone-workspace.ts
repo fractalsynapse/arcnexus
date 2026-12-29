@@ -156,7 +156,6 @@ export class ContributionWorkspace {
   deliveryConflict?: string;
   private prepared = false;
   private received = false;
-  private readonly verified = new Map<string, string>();
   readonly path: string;
   readonly branch: string;
 
@@ -214,7 +213,7 @@ export class ContributionWorkspace {
     const changed = this.recovering()
       ? this.dirty()
       : this.received && git(this.path, 'status', '--porcelain');
-    if (changed) verifyContributionBytes(this.path, stageCheckedTree(this.task), this.verified);
+    if (changed) verifyContributionBytes(this.path, stageCheckedTree(this.task));
   }
 
   /** Limit strict byte checks to the acknowledged isolated escalation, including restored answers. */
@@ -236,7 +235,7 @@ export class ContributionWorkspace {
 
   /** Include untracked files even when the developer hides them from status. */
   private dirty() {
-    const status = contributionStatus(this.path, this.verified);
+    const status = contributionStatus(this.path);
     if (status.split('\0').some((entry) => entry.startsWith('!! ')))
       throw Error('Unrecorded ignored file in contribution');
     return status;
@@ -289,7 +288,7 @@ export class ContributionWorkspace {
   attach(expected: string, strict = this.recovering()) {
     if (strict) requirePrivateCheckout(this.task.capture.source.root, this.path);
     this.task.journal.assertWriter();
-    if (existsSync(this.path)) return;
+    if (!strict && existsSync(this.path)) return;
     const root = this.task.capture.source.root;
     if (git(root, 'rev-parse', 'refs/heads/' + this.branch) !== expected)
       throw Error('Changed contribution branch');
@@ -303,7 +302,30 @@ export class ContributionWorkspace {
       (here && (!here.includes(branch) || here.some((field) => field.startsWith('locked'))))
     )
       throw Error('Foreign or locked contribution registration');
-    git(root, 'worktree', 'add', ...(here ? ['--force'] : []), this.path, this.branch);
+    if (existsSync(this.path)) {
+      if (!here || !here.includes('HEAD ' + expected) || this.head() !== expected)
+        throw Error('Foreign contribution registration');
+      return;
+    }
+    const options = here ? ['--force'] : [];
+    if (!strict) {
+      git(root, 'worktree', 'add', ...options, this.path, this.branch);
+      return;
+    }
+    git(root, 'worktree', 'add', '--no-checkout', ...options, this.path, this.branch);
+    this.materialize(root, expected);
+  }
+
+  /** Inspect destination-specific Git configuration before materializing the recorded branch. */
+  private materialize(root: string, expected: string) {
+    try {
+      requirePrivateCheckout(this.path, this.path);
+      if (this.head() !== expected) throw Error('Changed contribution branch');
+      git(this.path, 'read-tree', '--no-sparse-checkout', '-m', '-u', expected);
+    } catch (error) {
+      git(root, 'worktree', 'remove', '--force', this.path);
+      throw error;
+    }
   }
 
   /** Recover the write-ahead checkpoint only at its recorded parent or exact saved head. */

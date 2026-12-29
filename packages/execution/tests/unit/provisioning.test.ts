@@ -413,3 +413,29 @@ test('EX-11 reattachment never invokes configured checkout filters', async (t) =
   assert(!existsSync(marker));
   assert(!existsSync(task.worktree!));
 });
+
+test('a detached contribution cannot consume the answer even at the recorded commit', async (t) => {
+  const { task, events, proof } = heldArchive(t);
+  const checkout = task.worktree!;
+  git(checkout, 'checkout', '--detach', proof.head);
+  await assert.rejects(isolatedTrial(task, t.signal));
+  git(checkout, 'update-ref', 'refs/heads/' + proof.branch, commitArchive(checkout), proof.head);
+  git(checkout, 'checkout', '--detach', proof.head);
+  await assert.rejects(isolatedTrial(task, t.signal));
+  assert(!events.some((e) => 'operatorObservation' in e));
+});
+
+test('destination-only conversion hooks cannot run during reattachment', async (t) => {
+  const { task, proof } = heldArchive(t);
+  const root = task.capture.source.root;
+  const marker = join(root, 'converted');
+  const config = join(root, 'driver');
+  git(root, 'worktree', 'remove', task.worktree!);
+  writeFileSync(join(root, '.git', 'info', 'attributes'), '* filter=fixture\n');
+  git(root, 'config', '--file', config, 'filter.fixture.smudge', 'touch ' + marker + '; cat');
+  git(root, 'config', 'includeIf.onbranch:' + proof.branch + '.path', config);
+  await assert.rejects(isolatedTrial(task, t.signal), /filter/);
+  assert(!existsSync(marker));
+  git(root, 'config', '--unset', 'includeIf.onbranch:' + proof.branch + '.path');
+  assert(await isolatedTrial(task, t.signal));
+});
