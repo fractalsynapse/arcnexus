@@ -4,7 +4,7 @@ import {
   evidenceOnly,
   type RecordEntry,
 } from './evidence-only.js';
-import { git } from './git.js';
+import { ContributionWorkspace } from './milestone-workspace.js';
 import { authorizedTrial } from './isolated-attempt.js';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
@@ -172,22 +172,30 @@ function disposition(answer: string, last: ActivityCheckpoint) {
   return proof;
 }
 
-/** Before the first edit the recorded workspace base is the only eligible checkpoint. */
-function untouched(
+/** A fresh answer binds the original clean checkout under the current writer claim. */
+function matchesCheckpoint(
   task: HostTask,
-  events: Event[],
+  events: readonly Event[],
   activation: ActivityCheckpoint,
   proof: z.output<typeof decision>,
 ) {
-  if (proof.action !== 'resumeEscalation') return false;
+  const saved = events.findLast(
+    (e) => e.contributionNode === activation.milestone && e.contributionConfirmed,
+  );
+  if (
+    saved &&
+    (saved.contributionConfirmed !== proof.head || saved.contributionBranch !== proof.branch)
+  )
+    return false;
+  if (proof.action !== 'resumeEscalation') return !!saved;
   const binding = events.findLast(
     (e) => e.contributionWorkspace?.id === activation.milestone,
   )?.contributionWorkspace;
   return (
     binding?.owner === activation.owner &&
     binding.branch === proof.branch &&
-    binding.base === proof.head &&
-    git(task.capture.source.root, 'rev-parse', 'refs/heads/' + binding.branch) === binding.base
+    (!!saved || binding.base === proof.head) &&
+    new ContributionWorkspace(task, binding).verifiedHead() === proof.head
   );
 }
 
@@ -201,16 +209,11 @@ function verifiedDecision(
   const history = task.observations<Event>();
   const count = history.filter((e) => e.activation).length;
   if (proof.ordinal !== count) throw Error('Wrong provisioning ordinal');
-  const saved = history.findLast(
-    (e) => e.contributionNode === activation.milestone && e.contributionConfirmed,
-  );
   if (
-    !(saved
-      ? saved.contributionConfirmed === proof.head && saved.contributionBranch === proof.branch
-      : untouched(task, history, activation, proof)) ||
     proof.receipt !== task.journal.stagingReceipt ||
     proof.execution !== task.taskID ||
-    !task.evidence.includes(evidence)
+    !task.evidence.includes(evidence) ||
+    !matchesCheckpoint(task, history, activation, proof)
   )
     throw Error('Stale provisioning disposition');
   return { ...proof, activation, evidence };

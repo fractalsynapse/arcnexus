@@ -26,7 +26,7 @@ export interface RecordEntry {
   repair?: { milestone: string };
   milestoneTiming?: { phase: string; node?: string; evidence?: string };
   operatorObservation?: Observation;
-  contributionWorkspace?: { id: string; owner: string; branch: string; base: string };
+  contributionWorkspace?: import('./milestone-workspace.js').ContributionWorkspace['binding'];
   contributionNode?: string;
   owner?: string;
   activity?: string;

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { supplierAssignment } from '../../src/supplier-context.js';
 import { isolatedTrial } from '../../src/provisioning.js';
+import { ContributionWorkspace } from '../../src/milestone-workspace.js';
 import type { HostTask } from '../../src/index.js';
 import type { Milestone } from '../../../direction/src/index.js';
 
@@ -79,24 +80,52 @@ function answeredGate() {
   return { actor, activation, proof, gate };
 }
 
-function heldArchive() {
-  const { actor, activation, proof, gate } = answeredGate();
-  const events: object[] = [
-    { plan: { milestones: [node] } },
-    { position: { activities: { books: 0 } } },
+function heldArchive(t: import('node:test').TestContext) {
+  const root = mkdtempSync(join(tmpdir(), 'archive-proof-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const state = archiveState(root);
+  const { task, proof, gate, events } = state;
+  proof.head = archiveBase(root);
+  gate.answer = JSON.stringify(proof);
+  const binding = {
+    id: node.id,
+    owner: node.owner,
+    branch: proof.branch,
+    base: proof.head,
+    run: 1,
+  };
+  events.splice(
+    2,
+    0,
+    { contributionWorkspace: binding },
     {
       contributionNode: node.id,
       contributionBranch: proof.branch,
       contributionConfirmed: proof.head,
     },
+  );
+  const space = new ContributionWorkspace(task, binding);
+  git(root, 'worktree', 'add', '-b', proof.branch, space.path);
+  task.worktree = space.path;
+  return state;
+}
+
+function archiveState(root: string) {
+  const { actor, activation, proof, gate } = answeredGate();
+  const events: object[] = [
+    { plan: { milestones: [node] } },
+    { position: { activities: { books: 0 } } },
     { activation },
     { actor, clarification: gate },
     { outcome: { kind: 'blocked', reason: gate.question } },
   ];
   const task = {
-    config: { localExploration: {} },
-    journal: { stagingReceipt: proof.receipt },
-    capture: { project: { director: actor }, source: { revision: proof.authority } },
+    config: { localExploration: {}, storage: root },
+    journal: { assertWriter() {}, stagingReceipt: proof.receipt },
+    capture: {
+      project: { director: actor },
+      source: { root, remote: root, revision: proof.authority },
+    },
     taskID: proof.execution,
     evidence: [gate.evidence],
     observations: () => events,
@@ -106,8 +135,8 @@ function heldArchive() {
   return { task, proof, gate, events };
 }
 
-test('an answered escalation starts a separate isolated trial and exposes observations only to the requester', async () => {
-  const { task, proof, gate, events } = heldArchive();
+test('an answered escalation starts a separate isolated trial and exposes observations only to the requester', async (t) => {
+  const { task, proof, gate, events } = heldArchive(t);
   const run = () => isolatedTrial(task, new AbortController().signal);
   const assignment = (activity: string) => supplierAssignment(task, [], node, activity, undefined);
   assert.deepEqual(await run(), {
@@ -130,7 +159,7 @@ test('an answered escalation starts a separate isolated trial and exposes observ
 });
 
 function archiveBase(root: string) {
-  git(root, 'init', '-b', 'books-work');
+  git(root, 'init', '-b', 'central');
   git(
     root,
     '-c',
@@ -144,20 +173,19 @@ function archiveBase(root: string) {
   );
   return git(root, 'rev-parse', 'HEAD');
 }
-function unchangedArchive(root: string) {
-  const state = heldArchive();
+function unchangedArchive(t: import('node:test').TestContext) {
+  const state = heldArchive(t);
   const { task, gate, events, proof } = state;
-  const head = archiveBase(root);
-  proof.head = head;
+  const head = proof.head;
   const milestone = { ...node, criteria: [{ id: 'read', description: 'Read existing archive' }] };
   const capture = {
     ...task.capture,
-    source: { revision: proof.authority, root },
+
     components: {
       library: { activityFlow: { verification: { after: 'review', regression: 'required' } } },
     },
   };
-  Object.assign(task, { capture, config: { ...task.config, capture }, worktree: root });
+  Object.assign(task, { capture, config: { ...task.config, capture } });
   events[0] = { plan: { milestones: [milestone] } };
   const source = retainArchiveProof(state);
   const evidenceOnly = { source, base: head, criteria: milestone.criteria };
@@ -166,9 +194,7 @@ function unchangedArchive(root: string) {
 }
 
 test('evidence-only clearance is bound to the original acceptance, recorded proof and exact unchanged tree', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'archive-proof-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const { task, gate, milestone, proof, evidenceOnly, events } = unchangedArchive(root);
+  const { task, gate, milestone, proof, evidenceOnly, events } = unchangedArchive(t);
   const run = () => isolatedTrial(task, new AbortController().signal);
   const needsPrediction = () => missingPrediction(task, milestone, 'implementation');
   assert(needsPrediction());
@@ -186,7 +212,7 @@ test('evidence-only clearance is bound to the original acceptance, recorded proo
     gate.answer = JSON.stringify({ ...proof, evidenceOnly: { ...evidenceOnly, ...patch } });
     await assert.rejects(run());
   }
-  writeFileSync(join(root, 'behavior.ts'), 'export const changed=true');
+  writeFileSync(join(task.worktree!, 'behavior.ts'), 'export const changed=true');
   assert(needsPrediction());
 });
 
@@ -194,13 +220,9 @@ function retainArchiveProof({ task, proof, events }: ReturnType<typeof heldArchi
   const { head } = proof;
   const source = 'archive-proof';
   task.evidence.push(source);
-  const binding = { id: node.id, owner: node.owner, branch: proof.branch, base: head };
-
   events.splice(
-    2,
-    1,
-    { contributionWorkspace: binding },
-    { contributionNode: node.id, contributionBranch: proof.branch, contributionConfirmed: head },
+    4,
+    0,
     {
       operatorObservation: {
         milestone: node.id,
@@ -222,9 +244,7 @@ function trialRecord(evidence: string, milestone = node.id) {
 }
 
 test('only an admitted ordinary answer restores correction and prediction after frozen work', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'archive-proof-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const { task, gate, milestone, proof, events } = unchangedArchive(root);
+  const { task, gate, milestone, proof, events } = unchangedArchive(t);
   const run = () => isolatedTrial(task, t.signal);
   await run();
   events.push(trialRecord(gate.evidence));
@@ -242,14 +262,14 @@ test('only an admitted ordinary answer restores correction and prediction after 
 });
 
 test('an opening escalation can resume before any position was saved', async (t) => {
-  const { task, events } = heldArchive();
+  const { task, events } = heldArchive(t);
   events.splice(1, 1);
   const trial = await isolatedTrial(task, t.signal);
   assert(trial && 'answer' in trial);
 });
 
 test('an interrupted checked edit after answer admission does not restart the trial', async (t) => {
-  const { task, events, proof } = heldArchive();
+  const { task, events, proof } = heldArchive(t);
   const trial = await isolatedTrial(task, t.signal);
   assert(trial && 'answer' in trial);
   events.push(
@@ -264,16 +284,19 @@ test('an interrupted checked edit after answer admission does not restart the tr
 });
 
 test('an untouched opening branch needs its recorded base and live matching ref', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'archive-proof-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const { task, gate, proof, events } = heldArchive();
-  const base = archiveBase(root);
-  Object.assign(task.capture.source, { root });
-  events.splice(1, 2, {
-    contributionWorkspace: { id: node.id, owner: node.owner, branch: proof.branch, base },
-  });
-  gate.answer = JSON.stringify({ ...proof, head: base });
-  await isolatedTrial(task, t.signal);
+  const { task, events } = heldArchive(t);
+  events.splice(3, 1);
+  const root = task.worktree!;
+  const file = join(root, 'dirty.txt');
+  writeFileSync(file, 'dirty');
+  const run = () => isolatedTrial(task, t.signal);
+  await assert.rejects(run());
+  git(root, 'add', 'dirty.txt');
+  await assert.rejects(run());
+  assert(!events.some((e) => 'operatorObservation' in e));
+  git(root, 'restore', '--staged', 'dirty.txt');
+  rmSync(file);
+  await run();
   git(
     root,
     '-c',
@@ -289,9 +312,7 @@ test('an untouched opening branch needs its recorded base and live matching ref'
 });
 
 test('a committed local rewind retires a frozen disposition and restores prediction', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'archive-proof-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const { task, gate, milestone, events } = unchangedArchive(root);
+  const { task, gate, milestone, events } = unchangedArchive(t);
   await isolatedTrial(task, t.signal);
   events.push(trialRecord(gate.evidence));
   const repair = { milestone: node.id, activity: 'design' };
