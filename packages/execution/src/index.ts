@@ -29,6 +29,7 @@ import { activateActor, type ContextRefresh } from './activation.js';
 import { callerRevision, inboxIdentity, usedResearch } from './research.js';
 import { formatterPreview } from './formatter.js';
 import { observePreparedPublication, recoverPrepared } from './prepared-recovery.js';
+import { StewardResponseError } from './steward-response.js';
 import { applyEdits, type CheckedEdit, canEdit } from './edits.js';
 import { git } from './git.js';
 export { verifyIsolation } from './local-draft.js';
@@ -427,7 +428,7 @@ export class HostTask extends TaskCheckout implements TaskSession {
     const scope = currentContribution(this);
     if (scope && owner !== scope.binding.owner) throw Error('Foreign milestone owner');
     if (scope && edits.length && clearance(this, scope.binding.id))
-      throw Error('Evidence-only contribution is read-only');
+      throw new StewardResponseError('Evidence-only contribution is read-only');
     if (!this.worktree || !canEdit(this.capture, owner, activity) || amendmentOnly(this, owner))
       throw new Error(`Checked edits are unavailable in ${owner}/${activity}`);
     const authority = this.capture.source.revision;

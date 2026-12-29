@@ -62,6 +62,7 @@ function answeredGate() {
   };
   const proof = {
     action: 'resumeEscalation',
+    startNewAttempt: true,
     activation,
     ordinal: 1,
     receipt: 'ticket',
@@ -365,14 +366,20 @@ test('recovery can skip inapplicable steps but cannot jump past required work', 
   await assert.rejects(run(), /Stale escalation/);
 });
 
+function stageDocument(root: string, variant: string) {
+  const path =
+    variant === 'code' ? 'behavior.ts' : variant === 'template' ? 'template.md' : 'guide.md';
+  writeFileSync(join(root, path), 'recorded');
+  if (variant === 'mode') chmodSync(join(root, path), 0o755);
+  git(root, 'add', path);
+  return path;
+}
+
 function documented(t: import('node:test').TestContext, variant: string) {
   const state = unchangedArchive(t);
   const { task, events, proof, gate, evidenceOnly } = state;
   const root = task.worktree!;
-  const path = variant === 'code' ? 'behavior.ts' : 'guide.md';
-  writeFileSync(join(root, path), 'recorded');
-  if (variant === 'mode') chmodSync(join(root, path), 0o755);
-  git(root, 'add', path);
+  const path = stageDocument(root, variant);
   const parent = proof.head;
   const head = commitArchive(root);
   proof.head = head;
@@ -391,7 +398,11 @@ function documented(t: import('node:test').TestContext, variant: string) {
       ? []
       : [{ path, after: digest(variant === 'digest' ? 'different' : 'recorded') }];
   events.splice(3, 0, { contributionNode, activity: 'documentation', owner: node.owner, edits });
-  gate.answer = JSON.stringify({ ...proof, evidenceOnly });
+  const nonBehavioralDocuments = [variant === 'template' ? 'guide.md' : path];
+  gate.answer = JSON.stringify({
+    ...proof,
+    evidenceOnly: { ...evidenceOnly, nonBehavioralDocuments },
+  });
   return state;
 }
 
@@ -406,4 +417,45 @@ test('only checked documentation can precede a freeze and a clean changed commit
   assert(!missingPrediction(task, milestone, 'implementation'));
   commitArchive(task.worktree!);
   assert(missingPrediction(task, milestone, 'implementation'));
+});
+
+test('a removed contribution is reattached to its exact recorded branch before admission', async (t) => {
+  const { task, proof } = heldArchive(t);
+  const path = task.worktree!;
+  git(task.capture.source.root, 'worktree', 'remove', path);
+  const trial = await isolatedTrial(task, t.signal);
+  assert.equal(trial?.startedAt, proof.trialStartedAt);
+  assert.equal(git(path, 'rev-parse', 'HEAD'), proof.head);
+  assert.equal(git(path, 'branch', '--show-current'), proof.branch);
+});
+
+test('a timestamp on its own cannot authorize a new attempt', async (t) => {
+  const { task, proof, gate, events } = heldArchive(t);
+  gate.answer = JSON.stringify({ ...proof, startNewAttempt: undefined });
+  await assert.rejects(isolatedTrial(task, t.signal), /separate isolated attempt/);
+  assert(!events.some((e) => 'operatorObservation' in e));
+});
+
+test('a Markdown template outside the approved documentation manifest cannot earn a waiver', async (t) => {
+  const { task, events } = documented(t, 'template');
+  await assert.rejects(isolatedTrial(task, t.signal), /unchanged behavior/);
+  assert(
+    !events.some(
+      (e) =>
+        'operatorObservation' in e &&
+        (e.operatorObservation as { evidenceOnly?: unknown }).evidenceOnly,
+    ),
+  );
+});
+
+test('ordinary Workflow feedback cannot authorize isolated recovery', async (t) => {
+  const { task, gate, events } = heldArchive(t);
+  events.splice(
+    -2,
+    1,
+    { escalationQuestion: { gate: { scope: gate.scope, question: gate.question } } },
+    { feedback: { kind: 'answer', question: gate.question, answer: gate.answer, evidence: [] } },
+  );
+  assert.equal(await isolatedTrial(task, t.signal), undefined);
+  assert(!events.some((e) => 'operatorObservation' in e));
 });

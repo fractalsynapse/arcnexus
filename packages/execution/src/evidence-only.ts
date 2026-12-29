@@ -6,6 +6,7 @@ import { digest, requiresArchitectureApproval, type ObservedEdit } from './edits
 import { contributionStatus, git, gitBlob, gitChangedPaths } from './git.js';
 
 export const evidenceOnly = z.strictObject({
+  nonBehavioralDocuments: z.array(z.string().min(1)).optional(),
   source: z.string().trim().min(1),
   base: z.string().regex(/^[a-f0-9]{40}$/),
   criteria: z.array(z.strictObject({ id: z.string(), description: z.string() })).nonempty(),
@@ -62,7 +63,7 @@ export function confirmEvidence(
   )
     throw Error('Missing or stale evidence-only authorization');
   const edits = documentation(events, node, branch, proof.base);
-  verifyBranch(task, branch, proof.base, answer.head, edits);
+  verifyBranch(task, branch, proof, answer.head, edits);
 }
 
 function documentation(
@@ -84,14 +85,19 @@ function documentation(
     .flatMap((e) => e.edits ?? []);
 }
 
+function entry(root: string, head: string, path: string) {
+  return git(root, '--literal-pathspecs', 'ls-tree', head, '--', path).split(/\s+/);
+}
+
 /** Only checked, non-executable documentation may predate the frozen contribution. */
 function verifyBranch(
   task: HostTask,
   branch: string,
-  base: string,
+  proof: z.output<typeof evidenceOnly>,
   head: string,
   edits: ObservedEdit[],
 ) {
+  const { base, nonBehavioralDocuments } = proof;
   const root = task.config.capture.source.root;
   if (
     git(root, 'rev-parse', 'refs/heads/' + branch) !== head ||
@@ -100,11 +106,10 @@ function verifyBranch(
     throw Error('Evidence-only branch changed');
   for (const path of gitChangedPaths(root, base, head)) {
     const edit = edits.findLast((e) => e.path === path);
-    const [mode, type, blob] = git(root, '--literal-pathspecs', 'ls-tree', head, '--', path).split(
-      /\s+/,
-    );
+    const [mode, type, blob] = entry(root, head, path);
     if (
       !edit ||
+      !nonBehavioralDocuments?.includes(path) ||
       !path.endsWith('.md') ||
       requiresArchitectureApproval(task.capture, path) ||
       mode !== '100644' ||

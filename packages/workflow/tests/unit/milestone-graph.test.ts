@@ -396,12 +396,12 @@ test('WFL-16 a historical timeout cannot suppress Reflection after a verified ne
   assert(reflections.includes('merged'), JSON.stringify(reflections));
 });
 
-function openingEscalation() {
+function openingEscalation(task: SupplierTask) {
   return {
     milestone: 'accepted',
     owner: 'owner',
     step: 'implementation',
-    index: 0,
+    index: task.initial.milestones[0]!.steps.findIndex((s) => s.activity === 'implementation'),
     outcome: {
       kind: 'escalation',
       reason: 'unavailable evidence',
@@ -419,7 +419,7 @@ async function answeredTask(t: import('node:test').TestContext) {
   const index =
     events.findIndex((e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'dispatched') + 1;
   assert(index);
-  const activation = openingEscalation();
+  const activation = openingEscalation(task);
   events.splice(index, events.length, { activation });
   task.calls.length = 0;
   t.mock.timers.tick(1);

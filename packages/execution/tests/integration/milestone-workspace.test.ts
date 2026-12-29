@@ -332,7 +332,7 @@ function previousTrial(fixture: ReturnType<typeof answerArchive>) {
   return { events, at, task };
 }
 
-async function resumeAnswer(fixture: ReturnType<typeof answerArchive>, signal: AbortSignal) {
+function recoveryFlow(fixture: ReturnType<typeof answerArchive>) {
   const { task, events, at } = previousTrial(fixture);
   const flow = new SupplierTask('correction');
   flow.execution.admit = async () => ({
@@ -345,20 +345,14 @@ async function resumeAnswer(fixture: ReturnType<typeof answerArchive>, signal: A
     isolatedTrial: task.isolatedTrial,
     record(event) {
       events.push(event);
-      if ('recoveredAnswer' in event) task.record(event);
+      if ('recoveredAnswer' in event || ('position' in event && event.repair)) task.record(event);
     },
     finish() {},
     close() {},
   });
   const plan = task.history().findLast((e) => 'plan' in e)!.plan;
   flow.direction.plan = async () => ({ kind: 'plan', plan });
-  const outcome = await new Workflow(flow).run(
-    { directory: '.', goal: 'Archive' },
-    { progress() {}, submittedAt: at - 1 },
-    signal,
-  );
-  assert(events.some((e) => 'recoveredAnswer' in e));
-  assert.equal(flow.calls[0], 'archive/implementation', JSON.stringify(outcome));
+  return { flow, events, at };
 }
 
 async function requiredCheck(
@@ -366,47 +360,86 @@ async function requiredCheck(
   { task, node }: ReturnType<typeof answerArchive>,
   exit: number,
 ) {
-  t.mock.method(task, 'activate', async () => ({ kind: 'completed', edits: [], checks: [] }));
+  const path = 'checked.txt';
+  const edit = {
+    path,
+    expected: editFingerprint(task.worktree!, task.capture, node.owner, path),
+    content: 'refused',
+  };
+  let replies = 0;
+  t.mock.method(task, 'activate', async () => ({
+    kind: 'completed',
+    edits: replies++ === 0 ? [edit] : [],
+    checks: [],
+  }));
   const checks = t.mock.method(task, 'check');
-  const outcome = await steward(
-    new Agent(new Architecture()),
-    task,
-    node,
-    'implementation',
-    t.signal,
-  );
+  const agent = new Agent(new Architecture());
+  const outcome = await steward(agent, task, node, 'implementation', t.signal);
+  assert.equal(replies, 2);
+  assert.equal(editFingerprint(task.worktree!, task.capture, node.owner, path), edit.expected);
   assert.equal(outcome.kind, exit ? 'repair' : 'completed', JSON.stringify(outcome));
   assert(checks.mock.calls.some((c) => c.arguments[0] === 'node probe.cjs'));
+  return outcome;
+}
+
+function verifyFrozen(fixture: ReturnType<typeof answerArchive>) {
+  const { task, node } = fixture;
+  assert.match(JSON.stringify(provisioning(task, node, 'implementation')), /Evidence only/);
+  assert(!missingPrediction(task, node, 'implementation'));
+  assert(
+    missingPrediction(
+      task,
+      { ...node, criteria: [{ id: 'archive', description: 'Changed' }] },
+      'implementation',
+    ),
+  );
+  assert.throws(() => change(task, 'checked.txt', 'forbidden'), /read-only/);
+}
+
+async function verifyRewind(fixture: ReturnType<typeof answerArchive>, events: TaskEvent[]) {
+  const { task, space, node } = fixture;
+  const rewind = events.find((e) => 'position' in e && e.repair);
+  assert(
+    rewind && 'position' in rewind && rewind.repair?.milestone === node.id,
+    JSON.stringify(events),
+  );
+  assert.equal(rewind.position.activities.archive, fixture.proof.activation.index);
+  await space.run(async () => {
+    assert(missingPrediction(task, node, 'implementation'));
+    change(task, 'checked.txt', 'corrected');
+  });
 }
 
 for (const exit of [0, 1])
   test(
-    'EX-11 retained trial resumes with scoped proof, required check and checked correction, exit=' +
-      exit,
+    'EX-11 resumed steward runs its required check before advancement, exit=' + exit,
     { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
     async (t) => {
       const fixture = answerArchive(t, exit);
-      const { task, node, space } = fixture;
-      await resumeAnswer(fixture, t.signal);
-      await space.run(async () => {
-        assert.match(JSON.stringify(provisioning(task, node, 'implementation')), /Evidence only/);
-        assert(!missingPrediction(task, node, 'implementation'));
-        assert(
-          missingPrediction(
-            task,
-            { ...node, criteria: [{ id: 'archive', description: 'Changed' }] },
-            'implementation',
-          ),
-        );
-        assert.throws(() => change(task, 'checked.txt', 'forbidden'), /read-only/);
-        await requiredCheck(t, fixture, exit);
-        task.note({
-          position: { completed: 0, activities: { archive: 0 } },
-          repair: { milestone: node.id, activity: 'implementation' },
+      const { space } = fixture;
+      const { flow, events, at } = recoveryFlow(fixture);
+      const delivery = t.mock.method(flow.delivery, 'integrate');
+      let calls = 0;
+      flow.agent.execute = async () =>
+        space.run(async () => {
+          if (calls++)
+            return { kind: 'blocked' as const, reason: 'inspect correction', evidence: [] };
+          verifyFrozen(fixture);
+          return requiredCheck(t, fixture, exit);
         });
-        assert(missingPrediction(task, node, 'implementation'));
-        change(task, 'checked.txt', 'corrected');
-      });
+      const result = await new Workflow(flow).run(
+        { directory: '.', goal: 'Archive' },
+        { progress() {}, submittedAt: at - 1 },
+        t.signal,
+      );
+      assert(events.some((e) => 'recoveredAnswer' in e));
+      assert(calls, JSON.stringify(result));
+      if (!exit) {
+        assert.equal(result.kind, 'merged', JSON.stringify(result));
+        return;
+      }
+      assert.equal(delivery.mock.callCount(), 0);
+      await verifyRewind(fixture, events);
     },
   );
 

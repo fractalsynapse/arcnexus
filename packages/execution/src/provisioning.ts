@@ -82,6 +82,7 @@ const decision = z.discriminatedUnion('action', [
   }),
   trialCheckpoint.extend({
     action: z.literal('resumeEscalation'),
+    startNewAttempt: z.literal(true).optional(),
     evidenceOnly: z.lazy(() => evidenceOnly).optional(),
     observations: z.string().trim().min(1),
   }),
@@ -179,27 +180,27 @@ function matchesCheckpoint(
   activation: ActivityCheckpoint,
   proof: z.output<typeof decision>,
 ) {
+  const confirmed = (e: Event) =>
+    e.contributionNode === activation.milestone && e.contributionConfirmed;
   if (proof.action !== 'resumeEscalation') {
-    const saved = events.findLast(
-      (e) => e.contributionNode === activation.milestone && e.contributionConfirmed,
-    );
+    const saved = events.findLast(confirmed);
     return saved?.contributionConfirmed === proof.head && saved.contributionBranch === proof.branch;
   }
   const saved = events.findLast(
-    (e) =>
-      e.contributionBranch === proof.branch &&
-      (e.dependencyApplied ||
-        (e.contributionNode === activation.milestone && e.contributionConfirmed)),
+    (e) => e.contributionBranch === proof.branch && (e.dependencyApplied || confirmed(e)),
   );
   const binding = events.findLast(
     (e) => e.contributionWorkspace?.id === activation.milestone,
   )?.contributionWorkspace;
-  return (
-    binding?.owner === activation.owner &&
-    binding.branch === proof.branch &&
-    (saved?.dependencyApplied ?? saved?.contributionConfirmed ?? binding.base) === proof.head &&
-    new ContributionWorkspace(task, binding).verifiedHead() === proof.head
-  );
+  if (
+    binding?.owner !== activation.owner ||
+    binding.branch !== proof.branch ||
+    (saved?.dependencyApplied ?? saved?.contributionConfirmed ?? binding.base) !== proof.head
+  )
+    return false;
+  const space = new ContributionWorkspace(task, binding);
+  space.attach(proof.head);
+  return space.verifiedHead() === proof.head;
 }
 
 /** Identify the precise stopped request, including reissues with identical prose. */
@@ -315,12 +316,32 @@ function validateCaller(task: HostTask, proof: Exclude<Disposition, Resolution>)
   return node;
 }
 
+type Escalation = Extract<Disposition, { action: 'resumeEscalation' }>;
+
+/** A timestamp alone never authorizes a new budget. Preserve previously committed attempts. */
+function requireAttempt(task: HostTask, decision: Escalation) {
+  const {
+    activation: { milestone },
+    evidence,
+  } = decision;
+  if (
+    !decision.startNewAttempt &&
+    !task
+      .history()
+      .some(
+        (e) =>
+          'milestoneTiming' in e &&
+          e.milestoneTiming.phase === 'trial' &&
+          e.milestoneTiming.node === milestone &&
+          e.milestoneTiming.evidence === evidence &&
+          e.milestoneTiming.startedAt === decision.trialStartedAt,
+      )
+  )
+    throw Error('Explicit authorization required for a separate isolated attempt');
+}
+
 /** Retain the operator's exact observation once, even after interrupted recovery. */
-function recordAnswer(
-  task: HostTask,
-  node: Milestone,
-  decision: Extract<Disposition, { action: 'resumeEscalation' }>,
-) {
+function recordAnswer(task: HostTask, node: Milestone, decision: Escalation) {
   const {
     evidence,
     authority,
@@ -328,6 +349,7 @@ function recordAnswer(
     observations,
     activation: { milestone, owner, step },
   } = decision;
+  requireAttempt(task, decision);
   const operatorObservation = {
     milestone,
     owner,

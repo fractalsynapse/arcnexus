@@ -251,6 +251,16 @@ export class ContributionWorkspace {
     return git(this.path, 'rev-parse', 'HEAD');
   }
 
+  /** Reattach only an intact recorded ref under the original writer claim. */
+  attach(expected: string) {
+    this.task.journal.assertWriter();
+    if (existsSync(this.path)) return;
+    const root = this.task.capture.source.root;
+    if (git(root, 'rev-parse', 'refs/heads/' + this.branch) !== expected)
+      throw Error('Changed contribution branch');
+    git(root, 'worktree', 'add', this.path, this.branch);
+  }
+
   /** Recover the write-ahead checkpoint only at its recorded parent or exact saved head. */
   restore(observed: string, history: readonly Entry[]) {
     const { base } = this.binding;
@@ -272,7 +282,7 @@ export class ContributionWorkspace {
         observed || '0'.repeat(base.length),
       );
     }
-    if (!existsSync(this.path)) git(root, 'worktree', 'add', this.path, this.branch);
+    this.attach(expected);
     if (this.head() !== expected) throw Error('Unconfirmed milestone checkpoint');
   }
 }
