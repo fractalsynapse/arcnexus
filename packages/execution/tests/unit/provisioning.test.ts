@@ -141,7 +141,11 @@ test('an answered escalation starts a separate isolated trial and exposes observ
   const { task, proof, gate, events } = heldArchive(t);
   const run = () => isolatedTrial(task, new AbortController().signal);
   const assignment = (activity: string) => supplierAssignment(task, [], node, activity, undefined);
-  assert.deepEqual(await run(), {
+  const result = await run();
+  assert(result && 'rejectAnswer' in result);
+  const { rejectAnswer, ...trial } = result;
+  assert.equal(typeof rejectAnswer, 'function');
+  assert.deepEqual(trial, {
     node: node.id,
     startedAt: proof.trialStartedAt,
     evidence: gate.evidence,
@@ -163,20 +167,13 @@ test('an answered escalation starts a separate isolated trial and exposes observ
 
 function archiveBase(root: string) {
   git(root, 'init', '-b', 'central');
+  git(root, 'config', 'user.name', 'Archive');
+  git(root, 'config', 'user.email', 'archive@example.org');
   return commitArchive(root);
 }
+
 function commitArchive(root: string) {
-  git(
-    root,
-    '-c',
-    'user.name=Archive',
-    '-c',
-    'user.email=archive@example.org',
-    'commit',
-    '--allow-empty',
-    '-m',
-    'Base',
-  );
+  git(root, 'commit', '--allow-empty', '-m', 'Archive checkpoint');
   return git(root, 'rev-parse', 'HEAD');
 }
 function unchangedArchive(t: import('node:test').TestContext) {
@@ -487,4 +484,15 @@ test('a missing directory with stale registration can recover only at its record
   git(root, 'update-ref', ref, proof.head, other);
   assert(await isolatedTrial(task, t.signal));
   assert.equal(git(path, 'rev-parse', 'HEAD'), proof.head);
+});
+
+test('a replacement tree cannot stand in for the recorded contribution', async (t) => {
+  const { task, proof } = heldArchive(t);
+  const root = task.worktree!;
+  writeFileSync(join(root, 'foreign'), 'different tree');
+  git(root, 'add', 'foreign');
+  const replacement = commitArchive(root);
+  git(root, 'update-ref', 'refs/heads/' + proof.branch, proof.head, replacement);
+  git(root, 'replace', proof.head, replacement);
+  await assert.rejects(isolatedTrial(task, t.signal));
 });

@@ -107,9 +107,16 @@ export class MilestoneTimers {
       prior.startedAt !== startedAt ||
       answer.activation.milestone !== node
     )
-      throw Error('Mismatched isolated trial answer');
+      this.rejectTrial(trial, 'Mismatched isolated trial answer');
     if (!history.some((e) => 'recoveredAnswer' in e && e.recoveredAnswer.evidence === evidence))
       this.session.record({ recoveredAnswer: { ...answer, evidence } });
+  }
+
+  /** Reopen a rejected input without treating write or worker failures as invalid replies. */
+  private rejectTrial(trial: Trial, reason: string): never {
+    const error = Error(reason);
+    trial.rejectAnswer?.(error);
+    throw error;
   }
 
   /** Persist the admitted trial and caller together before any agent work. */
@@ -125,7 +132,7 @@ export class MilestoneTimers {
       startedAt <= clock.startedAt ||
       startedAt > Date.now()
     )
-      throw Error('Invalid isolated trial boundary');
+      this.rejectTrial(trial, 'Invalid isolated trial boundary');
     this.record({
       phase: 'trial',
       at: startedAt,

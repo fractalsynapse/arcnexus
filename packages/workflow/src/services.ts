@@ -180,6 +180,7 @@ export interface TaskSession {
         priorDeadline?: number;
         probe?: import('./milestone-timing.js').ProbeResolution;
         answer?: import('./milestone-timing.js').MilestoneTiming['answer'];
+        rejectAnswer?(error: Error): void;
       }
     | undefined
   >;

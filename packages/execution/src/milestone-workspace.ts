@@ -155,6 +155,7 @@ export function openContribution(task: HostTask, node: Assignment) {
 export class ContributionWorkspace {
   deliveryConflict?: string;
   private prepared = false;
+  private readonly verified = new Map<string, string>();
   readonly path: string;
   readonly branch: string;
 
@@ -176,7 +177,8 @@ export class ContributionWorkspace {
     try {
       return await active.run(this, async () => {
         // Restore interrupted checked edits under the lease before exposing any bytes.
-        if (this.dirty()) verifyContributionBytes(this.path, stageCheckedTree(this.task));
+        if (this.dirty())
+          verifyContributionBytes(this.path, stageCheckedTree(this.task), this.verified);
         if (
           signal &&
           !this.prepared &&
@@ -210,7 +212,7 @@ export class ContributionWorkspace {
 
   /** Include untracked files even when the developer hides them from status. */
   private dirty() {
-    const status = contributionStatus(this.path);
+    const status = contributionStatus(this.path, this.verified);
     if (status.split('\0').some((entry) => entry.startsWith('!! ')))
       throw Error('Unrecorded ignored file in contribution');
     return status;

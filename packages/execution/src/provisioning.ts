@@ -312,7 +312,11 @@ async function stoppedTrial(task: HostTask, signal: AbortSignal) {
   }
   const trial = { node: activation.milestone, startedAt, evidence };
   if (decision.action === 'resumeEscalation')
-    return { ...trial, answer: { activation, ordinal: decision.ordinal } };
+    return {
+      ...trial,
+      answer: { activation, ordinal: decision.ordinal },
+      rejectAnswer: (error: Error) => reopenDisposition(task, error),
+    };
   if (decision.action !== 'resumeInvestigation') return trial;
   return { ...trial, probe: stoppedInvestigation(task, decision) };
 }

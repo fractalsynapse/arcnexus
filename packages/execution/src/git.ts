@@ -19,7 +19,7 @@ export function git(root: string, ...args: string[]) {
 }
 
 /** A private contribution cannot inherit even ignored files from a previous writer. */
-export function contributionStatus(root: string) {
+export function contributionStatus(root: string, verified?: Map<string, string>) {
   const status = git(
     root,
     'status',
@@ -28,27 +28,36 @@ export function contributionStatus(root: string) {
     '--untracked-files=all',
     '-z',
   );
-  if (!status) verifyContributionBytes(root, 'HEAD');
+  if (!status) verifyContributionBytes(root, 'HEAD', verified);
   return status;
 }
 
 /** Check bytes and modes against the admitted tree even when the index hides tracked changes. */
-export function verifyContributionBytes(root: string, tree: string) {
+export function verifyContributionBytes(
+  root: string,
+  tree: string,
+  verified?: Map<string, string>,
+) {
   const entries = git(root, 'ls-tree', '-rz', tree).split('\0').filter(Boolean);
   for (const entry of entries) {
     const tab = entry.indexOf('\t');
     const path = entry.slice(tab + 1);
     const [mode, type, oid] = entry.slice(0, tab).split(' ');
     const file = join(root, path);
-    const stat = lstatSync(file);
-    const actual = stat.mode & 0o111 ? '100755' : '100644';
+    const stat = lstatSync(file, { bigint: true });
+    const actual = stat.mode & 0o111n ? '100755' : '100644';
     if (!stat.isFile() || type !== 'blob' || !oid || mode !== actual || realpathSync(file) !== file)
       throw Error('Unrecorded contribution entry: ' + path);
+    // Cache only within this writer's workspace instance. Git flags and mtime
+    // cannot conceal replacement, metadata changes or a different expected blob.
+    const key = [oid, stat.dev, stat.ino, stat.ctimeNs, stat.mtimeNs, stat.size].join('/');
+    if (verified?.get(path) === key) continue;
     const bytes = readFileSync(file);
     const hash = createHash(oid.length === 40 ? 'sha1' : 'sha256')
       .update('blob ' + bytes.length + '\0')
       .update(bytes);
     if (hash.digest('hex') !== oid) throw Error('Unrecorded contribution contents: ' + path);
+    verified?.set(path, key);
   }
 }
 
@@ -98,6 +107,7 @@ function command(root: string, args: string[], environment?: NodeJS.ProcessEnv, 
       PATH: '/usr/bin:/bin',
       HOME: process.env.HOME,
       GIT_CONFIG_NOSYSTEM: '1',
+      GIT_NO_REPLACE_OBJECTS: '1',
       ...environment,
     },
   });

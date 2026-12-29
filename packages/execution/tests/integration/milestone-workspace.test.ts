@@ -433,6 +433,7 @@ for (const flag of ['--assume-unchanged', '--skip-worktree'])
   test('EX-11 refuse tracked bytes omitted by Git status ' + flag, async (t) => {
     const project = new RecoveredProject(t);
     const space = openContribution(project.task, { id: 'receipt', owner: 'work' });
+    assert.equal(space.verifiedHead(), space.head());
     project.git(space.path, 'update-index', flag, 'checked.txt');
     writeFileSync(join(space.path, 'checked.txt'), 'unrecorded');
     assert.equal(project.git(space.path, 'status', '--porcelain'), '');
@@ -443,21 +444,36 @@ for (const flag of ['--assume-unchanged', '--skip-worktree'])
     );
   });
 
-test('EX-11 a refused attempt can be corrected through Workflow on the original journal', async (t) => {
-  const fixture = answerArchive(t, 0);
-  const { task, proof } = fixture;
-  const { flow, at } = recoveryFlow(fixture, false);
-  const run = () => runArchive(flow, at, t.signal);
-  assert.equal((await run()).kind, 'failed');
-  assert.deepEqual(flow.calls, []);
-  task.ask = async () => JSON.stringify({ ...proof, startNewAttempt: true });
-  const result = await run();
-  assert.equal(flow.calls[0], 'archive/implementation', JSON.stringify(result));
-  const clock = task
-    .history()
-    .findLast((e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'trial');
-  assert(clock && 'milestoneTiming' in clock && clock.milestoneTiming.startedAt === at);
-});
+for (const stale of [false, true])
+  test(
+    'EX-11 a refused attempt can be corrected through Workflow on the original journal, stale clock=' +
+      stale,
+    async (t) => {
+      const fixture = answerArchive(t, 0);
+      const { task, proof } = fixture;
+      if (stale) {
+        const gate = task.history().findLast((e) => 'clarification' in e)!;
+        task.note({
+          ...gate,
+          clarification: {
+            ...gate.clarification,
+            answer: JSON.stringify({ ...proof, startNewAttempt: true, trialStartedAt: 1 }),
+          },
+        });
+      }
+      const { flow, at } = recoveryFlow(fixture, false);
+      const run = () => runArchive(flow, at, t.signal);
+      assert.equal((await run()).kind, 'failed');
+      assert.deepEqual(flow.calls, []);
+      task.ask = async () => JSON.stringify({ ...proof, startNewAttempt: true });
+      const result = await run();
+      assert.equal(flow.calls[0], 'archive/implementation', JSON.stringify(result));
+      const clock = task
+        .history()
+        .findLast((e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'trial');
+      assert(clock && 'milestoneTiming' in clock && clock.milestoneTiming.startedAt === at);
+    },
+  );
 
 test('EX-11 failed checkout validation preserves the original answer and trial on retry', async (t) => {
   const fixture = answerArchive(t, 0);
