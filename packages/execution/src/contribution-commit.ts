@@ -251,7 +251,7 @@ function confirmDelivery(
   return (
     proof.source === delivery &&
     git(root, 'rev-parse', 'refs/heads/' + proof.branch) === delivery &&
-    git(root, 'merge-base', proof.base, space.verifiedHead()) === proof.base
+    git(root, 'merge-base', proof.base, space.recordedHead()) === proof.base
   );
 }
 
@@ -271,8 +271,8 @@ export function receiveDeliveries(space: ContributionWorkspace, parents: readonl
     const root = target(task);
     if (!confirmDelivery(space, proof, delivery))
       throw Error('Unconfirmed supplier integration: ' + id);
+    if (git(root, 'merge-base', space.recordedHead(), delivery) === delivery) continue;
     const parent = space.verifiedHead();
-    if (git(root, 'merge-base', parent, delivery) === delivery) continue;
     const result = merged(space, delivery, parent);
     if (result.kind === 'conflict') return result.diagnostic;
     recordDependency(space, parent, delivery, result.tree);

@@ -1,3 +1,5 @@
+import { Agent } from '../../../agent/src/index.js';
+import { Architecture } from '../../../architecture/src/index.js';
 import { Workflow, type TaskEvent } from '../../../workflow/src/index.js';
 import { provisioning } from '../../src/provisioning.js';
 import { missingPrediction } from '../../src/sequence-replay.js';
@@ -8,6 +10,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
 import {
+  steward,
   editFingerprint,
   openContribution,
   saveCheckpoint,
@@ -230,8 +233,8 @@ test('EX-11 redispatch after trial acknowledgement admits only recorded interrup
   assert.equal(await resume(), 'authorized');
 });
 
-function stoppedWorkspace(t: import('node:test').TestContext) {
-  const { task } = new RecoveredProject(t, { check: 'process.exit(0)' });
+function stoppedWorkspace(t: import('node:test').TestContext, exit: number) {
+  const { task } = new RecoveredProject(t, { check: 'process.exit(' + exit + ')' });
   t.mock.getter(task.journal, 'stagingReceipt', () => 'receipt');
   Object.assign(task.config, { localExploration: {} });
   const node = milestone('archive', 'work', ['implementation']);
@@ -278,16 +281,15 @@ function answerContext({ task, node, space }: ReturnType<typeof stoppedWorkspace
   };
   const claim = { head: space.head(), authority: task.capture.source.revision, observations };
   task.evidence.push(evidence, source);
-  task.note({ position: { completed: 0, activities: { archive: caller.index } } });
   task.note({ operatorObservation: { ...caller, ...claim, evidence: source } });
   task.note({ milestoneTiming: { phase: 'trial', node: node.id, evidence: source } });
   task.note({ activation });
   return { task, node, space, evidence, source, claim, activation };
 }
 
-function answerArchive(t: import('node:test').TestContext) {
+function answerArchive(t: import('node:test').TestContext, exit: number) {
   const { task, node, space, evidence, source, claim, activation } = answerContext(
-    stoppedWorkspace(t),
+    stoppedWorkspace(t, exit),
   );
   const proof = {
     ...claim,
@@ -359,36 +361,70 @@ async function resumeAnswer(fixture: ReturnType<typeof answerArchive>, signal: A
   assert.equal(flow.calls[0], 'archive/implementation', JSON.stringify(outcome));
 }
 
-test(
-  'EX-11 retained trial resumes with scoped proof, required check and checked correction',
-  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
-  async (t) => {
-    const fixture = answerArchive(t);
-    const { task, node, space } = fixture;
-    await resumeAnswer(fixture, t.signal);
-    await space.run(async () => {
-      assert.match(JSON.stringify(provisioning(task, node, 'implementation')), /Evidence only/);
-      assert(!missingPrediction(task, node, 'implementation'));
-      assert(
-        missingPrediction(
-          task,
-          { ...node, criteria: [{ id: 'archive', description: 'Changed' }] },
-          'implementation',
-        ),
-      );
-      assert.throws(() => change(task, 'checked.txt', 'forbidden'), /read-only/);
-      const result = await task.check('node probe.cjs', t.signal, {
-        owner: 'work',
-        activity: 'implementation',
-        expected: 'pass',
+async function requiredCheck(
+  t: import('node:test').TestContext,
+  { task, node }: ReturnType<typeof answerArchive>,
+  exit: number,
+) {
+  t.mock.method(task, 'activate', async () => ({ kind: 'completed', edits: [], checks: [] }));
+  const checks = t.mock.method(task, 'check');
+  const outcome = await steward(
+    new Agent(new Architecture()),
+    task,
+    node,
+    'implementation',
+    t.signal,
+  );
+  assert.equal(outcome.kind, exit ? 'repair' : 'completed', JSON.stringify(outcome));
+  assert(checks.mock.calls.some((c) => c.arguments[0] === 'node probe.cjs'));
+}
+
+for (const exit of [0, 1])
+  test(
+    'EX-11 retained trial resumes with scoped proof, required check and checked correction, exit=' +
+      exit,
+    { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+    async (t) => {
+      const fixture = answerArchive(t, exit);
+      const { task, node, space } = fixture;
+      await resumeAnswer(fixture, t.signal);
+      await space.run(async () => {
+        assert.match(JSON.stringify(provisioning(task, node, 'implementation')), /Evidence only/);
+        assert(!missingPrediction(task, node, 'implementation'));
+        assert(
+          missingPrediction(
+            task,
+            { ...node, criteria: [{ id: 'archive', description: 'Changed' }] },
+            'implementation',
+          ),
+        );
+        assert.throws(() => change(task, 'checked.txt', 'forbidden'), /read-only/);
+        await requiredCheck(t, fixture, exit);
+        task.note({
+          position: { completed: 0, activities: { archive: 0 } },
+          repair: { milestone: node.id, activity: 'implementation' },
+        });
+        assert(missingPrediction(task, node, 'implementation'));
+        change(task, 'checked.txt', 'corrected');
       });
-      assert.equal(result.status, 0, JSON.stringify(result));
-      task.note({
-        position: { completed: 0, activities: { archive: 0 } },
-        repair: { milestone: node.id, activity: 'implementation' },
-      });
-      assert(missingPrediction(task, node, 'implementation'));
-      change(task, 'checked.txt', 'corrected');
-    });
-  },
-);
+    },
+  );
+
+test('EX-11 ignored local files cannot reach a resumed steward', async (t) => {
+  const project = new RecoveredProject(t);
+  const { task } = project;
+  const space = openContribution(task, { id: 'audit', owner: 'work' });
+  const excludes = join(project.directory, 'ignore');
+  writeFileSync(excludes, '.env\n');
+  project.git(space.path, 'config', 'core.excludesFile', excludes);
+  writeFileSync(join(space.path, '.env'), 'unrecorded');
+  assert.throws(() => space.verifiedHead(), /ignored/i);
+  let ran = false;
+  await assert.rejects(
+    space.run(async () => {
+      ran = true;
+    }),
+    /ignored/i,
+  );
+  assert(!ran);
+});

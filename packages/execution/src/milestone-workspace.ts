@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Milestone, Plan } from '../../direction/src/index.js';
 import { manageServices } from './test-stack.js';
-import { git } from './git.js';
+import { contributionStatus, git } from './git.js';
 import type { HostTask } from './index.js';
 
 type Node = Pick<Milestone, 'id' | 'owner'>;
@@ -210,17 +210,27 @@ export class ContributionWorkspace {
 
   /** Include untracked files even when the developer hides them from status. */
   private dirty() {
-    return git(this.path, 'status', '--porcelain', '--untracked-files=all');
+    const status = contributionStatus(this.path);
+    if (status.split('\0').some((entry) => entry.startsWith('!! ')))
+      throw Error('Unrecorded ignored file in contribution');
+    return status;
   }
 
   /** Resolve only a clean, historically recorded contribution under the original task claim. */
   verifiedHead() {
+    const head = this.recordedHead();
+    if (this.dirty()) throw Error('Contribution changed after its recorded checkpoint');
+    return head;
+  }
+
+  /** Check ancestry without admitting worktree contents for use or integration. */
+  recordedHead() {
     this.task.journal.assertWriter();
     const head = this.head();
     const latest = this.task
       .observations<Entry>()
       .findLast((e) => e.contributionBranch === this.branch && e.contributionCheckpoint);
-    if (head !== (latest?.contributionCheckpoint?.head ?? this.binding.base) || this.dirty())
+    if (head !== (latest?.contributionCheckpoint?.head ?? this.binding.base))
       throw Error('Contribution changed after its recorded checkpoint');
     return head;
   }

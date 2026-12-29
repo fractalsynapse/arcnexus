@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { digest } from '../../src/edits.js';
 import { git } from '../../src/git.js';
 import { missingPrediction } from '../../src/sequence-replay.js';
 import assert from 'node:assert/strict';
@@ -160,6 +161,9 @@ test('an answered escalation starts a separate isolated trial and exposes observ
 
 function archiveBase(root: string) {
   git(root, 'init', '-b', 'central');
+  return commitArchive(root);
+}
+function commitArchive(root: string) {
   git(
     root,
     '-c',
@@ -180,7 +184,7 @@ function unchangedArchive(t: import('node:test').TestContext) {
   const milestone = { ...node, criteria: [{ id: 'read', description: 'Read existing archive' }] };
   const capture = {
     ...task.capture,
-
+    contracts: [],
     components: {
       library: { activityFlow: { verification: { after: 'review', regression: 'required' } } },
     },
@@ -298,17 +302,7 @@ test('an untouched opening branch needs its recorded base and live matching ref'
   git(root, 'restore', '--staged', 'dirty.txt');
   rmSync(file);
   await run();
-  git(
-    root,
-    '-c',
-    'user.name=Archive',
-    '-c',
-    'user.email=archive@example.org',
-    'commit',
-    '--allow-empty',
-    '-m',
-    'Changed',
-  );
+  commitArchive(root);
   await assert.rejects(isolatedTrial(task, t.signal));
 });
 
@@ -343,17 +337,7 @@ test('a predecessor clock requires its exact recovered acknowledgement for a lat
 test('a confirmed dependency advances the eligible checkpoint beyond an earlier edit', async (t) => {
   const { events, gate, proof, task } = heldArchive(t);
   const root = task.worktree!;
-  git(
-    root,
-    '-c',
-    'user.name=Archive',
-    '-c',
-    'user.email=archive@example.org',
-    'commit',
-    '--allow-empty',
-    '-m',
-    'Delivery',
-  );
+  commitArchive(root);
   const head = git(root, 'rev-parse', 'HEAD');
   const contributionBranch = proof.branch;
   const before = events.findIndex((e) => 'activation' in e);
@@ -367,4 +351,59 @@ test('a confirmed dependency advances the eligible checkpoint beyond an earlier 
   await assert.rejects(run());
   events.splice(before + 1, 0, { contributionBranch, dependencyApplied: head });
   assert(await run());
+});
+
+test('recovery can skip inapplicable steps but cannot jump past required work', async (t) => {
+  const { task, proof, gate, events } = heldArchive(t);
+  const first = { activity: 'documentation', checklist: [], inapplicable: 'Existing contract' };
+  events[0] = { plan: { milestones: [{ ...node, steps: [first, ...node.steps] }] } };
+  proof.activation.index = 1;
+  gate.answer = JSON.stringify(proof);
+  const run = () => isolatedTrial(task, t.signal);
+  assert(await run());
+  first.inapplicable = '';
+  await assert.rejects(run(), /Stale escalation/);
+});
+
+function documented(t: import('node:test').TestContext, variant: string) {
+  const state = unchangedArchive(t);
+  const { task, events, proof, gate, evidenceOnly } = state;
+  const root = task.worktree!;
+  const path = variant === 'code' ? 'behavior.ts' : 'guide.md';
+  writeFileSync(join(root, path), 'recorded');
+  if (variant === 'mode') chmodSync(join(root, path), 0o755);
+  git(root, 'add', path);
+  const parent = proof.head;
+  const head = commitArchive(root);
+  proof.head = head;
+  const contributionBranch = proof.branch;
+  const contributionNode = node.id;
+  events[3] = {
+    contributionBranch,
+    contributionNode,
+    contributionConfirmed: head,
+    contributionCheckpoint: { parent, head },
+  };
+  const original = events[4] as { operatorObservation: { head: string } };
+  original.operatorObservation.head = head;
+  const edits =
+    variant === 'missing'
+      ? []
+      : [{ path, after: digest(variant === 'digest' ? 'different' : 'recorded') }];
+  events.splice(3, 0, { contributionNode, activity: 'documentation', owner: node.owner, edits });
+  gate.answer = JSON.stringify({ ...proof, evidenceOnly });
+  return state;
+}
+
+test('only checked documentation can precede a freeze and a clean changed commit invalidates it', async (t) => {
+  for (const variant of ['code', 'mode', 'digest', 'missing']) {
+    const { task } = documented(t, variant);
+    await assert.rejects(isolatedTrial(task, t.signal), /unchanged behavior/);
+  }
+  const { task, gate, events, milestone } = documented(t, 'permitted');
+  await isolatedTrial(task, t.signal);
+  events.push(trialRecord(gate.evidence));
+  assert(!missingPrediction(task, milestone, 'implementation'));
+  commitArchive(task.worktree!);
+  assert(missingPrediction(task, milestone, 'implementation'));
 });

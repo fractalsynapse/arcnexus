@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Milestone } from '../../direction/src/index.js';
 import type { HostTask } from './index.js';
 import { digest, requiresArchitectureApproval, type ObservedEdit } from './edits.js';
-import { git, gitBlob, gitChangedPaths } from './git.js';
+import { contributionStatus, git, gitBlob, gitChangedPaths } from './git.js';
 
 export const evidenceOnly = z.strictObject({
   source: z.string().trim().min(1),
@@ -178,6 +178,6 @@ export function unchanged(task: HostTask, node: Milestone) {
     grant.authority === task.capture.source.revision &&
     isDeepStrictEqual(node.criteria, grant.evidenceOnly.criteria) &&
     git(root, 'rev-parse', 'HEAD') === grant.head &&
-    !git(root, 'status', '--porcelain', '--untracked-files=all')
+    !contributionStatus(root)
   );
 }

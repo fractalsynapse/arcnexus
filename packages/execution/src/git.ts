@@ -9,6 +9,11 @@ export function git(root: string, ...args: string[]) {
   return invoke(root, args);
 }
 
+/** A private contribution cannot inherit even ignored files from a previous writer. */
+export function contributionStatus(root: string) {
+  return git(root, 'status', '--porcelain', '--ignored=matching', '--untracked-files=all', '-z');
+}
+
 /** Read an exact tracked preimage without removing significant trailing source bytes. */
 export function gitSource(root: string, revision: string, path: string) {
   return invoke(root, ['show', `${revision}:${path}`], false);

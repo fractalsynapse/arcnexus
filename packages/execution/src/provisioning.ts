@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { retainedCapture } from './isolated-attempt.js';
 import type { HostTask } from './index.js';
 import type { ActivityCheckpoint, TaskEvent, TaskOutcome } from '../../workflow/src/index.js';
-import type { Milestone } from '../../direction/src/index.js';
+import { executesStep, type Milestone } from '../../direction/src/index.js';
 import { investigation } from './diagnostic-check.js';
 import type { ObligationFact } from './obligation.js';
 import { Clarifications, type Clarification } from './clarifications.js';
@@ -305,7 +305,9 @@ function validateCaller(task: HostTask, proof: Exclude<Disposition, Resolution>)
     proof.authority !== retainedCapture(task).source.revision ||
     node?.owner !== owner ||
     node.steps[index]?.activity !== step ||
-    (cursor?.activities[milestone] ?? 0) !== index ||
+    node.steps.findIndex(
+      (item, i) => i >= (cursor?.activities[milestone] ?? 0) && executesStep(node, item),
+    ) !== index ||
     cursor?.accepted?.includes(milestone) ||
     proof.trialStartedAt > Date.now()
   )
