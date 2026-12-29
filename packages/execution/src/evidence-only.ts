@@ -1,9 +1,10 @@
+import { checkoutHistory } from './checkpoint.js';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import type { Milestone } from '../../direction/src/index.js';
 import type { HostTask } from './index.js';
 import { digest, requiresArchitectureApproval, type ObservedEdit } from './edits.js';
-import { checkoutHistory, contributionStatus, git, gitBlob, gitChangedPaths } from './git.js';
+import { contributionStatus, git, gitBlob, gitChangedPaths } from './git.js';
 
 /** An invalid submitted decision needs a corrected answer, while infrastructure failures are retryable. */
 export class InvalidDisposition extends Error {}

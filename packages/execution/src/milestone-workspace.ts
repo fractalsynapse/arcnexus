@@ -1,4 +1,4 @@
-import { stageCheckedTree } from './checkpoint.js';
+import { checkoutHistory, stageCheckedTree } from './checkpoint.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import { linkedProducer, type RequestEvent } from './paused-requester.js';
 import { receiveDeliveries } from './contribution-commit.js';
@@ -10,7 +10,6 @@ import { textDigest } from '../../foundation/src/index.js';
 import type { Milestone, Plan } from '../../direction/src/index.js';
 import { manageServices } from './test-stack.js';
 import {
-  checkoutHistory,
   contributionStatus,
   git,
   pendingDependency,
@@ -350,7 +349,7 @@ export class ContributionWorkspace {
     requirePrivateCheckout(this.path, this.path);
     if (this.head() !== expected) throw Error('Changed contribution branch');
     populateRegistration(this.path, expected);
-    if (contributionStatus(this.path, { base: expected, updates: [], writes: [] }))
+    if (contributionStatus(this.path, { base: expected, updates: [] }))
       throw Error('Changed materialized checkout');
     this.task.note({ contributionBranch: this.branch, contributionMaterialized: expected });
   }

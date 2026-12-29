@@ -28,6 +28,37 @@ interface CheckpointEvent {
   authority?: string;
 }
 
+interface CheckoutEvent extends CheckpointEvent {
+  contributionWorkspace?: { id: string; branch: string; base: string };
+  contributionBranch?: string;
+  contributionMaterialized?: string;
+  contributionCheckpoint?: { head: string; parent: string };
+  dependencyIntent?: unknown;
+}
+
+/** Keep the last actual checkout separate from commits made without rewriting the working files. */
+export function checkoutHistory(task: HostTask, id: string): import('./git.js').Checkout {
+  const events = task.observations<CheckoutEvent>();
+  const binding = events.findLast((e) => e.contributionWorkspace?.id === id)?.contributionWorkspace;
+  if (!binding) return { base: 'HEAD', updates: [] };
+  const own = events.filter((e) => e.contributionBranch === binding.branch);
+  const last = own.findLastIndex((e) => e.contributionMaterialized);
+  const base = own[last]?.contributionMaterialized ?? binding.base;
+  const intents = own.slice(last + 1);
+  const updates = intents.flatMap((e) =>
+    e.contributionCheckpoint
+      ? [{ ...e.contributionCheckpoint, delivery: !!e.dependencyIntent }]
+      : [],
+  );
+  return {
+    base,
+    updates,
+    validate(root, path, before, after) {
+      checkedWrites(task, path, digest(before), digest(after), intents, root);
+    },
+  };
+}
+
 /** Commit checked work and move the activity cursor only after the remote checkpoint is observed. */
 export async function checkpoint(
   task: HostTask,
@@ -218,7 +249,7 @@ function ensureLocal(task: HostTask, branch: string, checkpoint: CommitCheckpoin
 /** Use the same Git tree admission before checkpoints and before independent review. */
 export function stageCheckedTree(task: HostTask) {
   const worktree = task.worktree!;
-  const { root, revision } = task.config.capture.source;
+  const { revision } = task.config.capture.source;
   const head = git(worktree, 'rev-parse', 'HEAD');
   const events = task.observations<CheckpointEvent>();
   const confirmed =
@@ -234,7 +265,7 @@ export function stageCheckedTree(task: HostTask) {
   const expected = [...paths].map((path) => {
     const before = snapshot(worktree, head, path);
     const after = protectedFingerprint(worktree, path);
-    const allowed = checkedWrites(task, path, before.digest, after, intents, root);
+    const allowed = checkedWrites(task, path, before.digest, after, intents);
     if (staged.includes(path))
       assertSnapshot(path, snapshot(worktree, '', path), before.mode, allowed);
     return { path, after, mode: before.mode };
@@ -286,7 +317,7 @@ function checkedWrites(
   before: string | null,
   after: string | null,
   intents: readonly CheckpointEvent[],
-  root: string,
+  workspace = task.worktree!,
 ) {
   const allowed = new Set([before]);
   if (before !== after && architectureCheckpoint(task, path, before, after))
@@ -301,8 +332,8 @@ function checkedWrites(
     const capture =
       authority === task.capture.source.revision
         ? task.capture
-        : new Architecture().capture(root, authority);
-    if (editFingerprint(task.worktree!, capture, owner, path) !== after)
+        : new Architecture().capture(task.config.capture.source.root, authority);
+    if (editFingerprint(workspace, capture, owner, path) !== after)
       throw new Error(`Unrecorded contents in task checkpoint: ${path}`);
     previous = edit.after;
     allowed.add(previous);

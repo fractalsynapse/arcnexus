@@ -1,7 +1,9 @@
-import { digest, type ObservedEdit } from './edits.js';
 import { execFileSync } from 'node:child_process';
 import {
+  copyFileSync,
   linkSync,
+  renameSync,
+  readdirSync,
   existsSync,
   readFileSync,
   lstatSync,
@@ -20,34 +22,11 @@ export function git(root: string, ...args: string[]) {
   return invoke(root, args);
 }
 
-interface CheckoutEvent {
-  contributionWorkspace?: { id: string; branch: string; base: string };
-  contributionBranch?: string;
-  contributionMaterialized?: string;
-  contributionCheckpoint?: { head: string; parent: string };
-  dependencyIntent?: unknown;
-  edits?: ObservedEdit[];
+export interface Checkout {
+  base: string;
+  updates: { head: string; parent: string; delivery: boolean }[];
+  validate?(root: string, path: string, before: Buffer, after: Buffer): void;
 }
-
-/** Keep the last actual checkout separate from commits made without rewriting the working files. */
-export function checkoutHistory(task: import('./index.js').HostTask, id: string) {
-  const events = task.observations<CheckoutEvent>();
-  const binding = events.findLast((e) => e.contributionWorkspace?.id === id)?.contributionWorkspace;
-  if (!binding) return { base: 'HEAD', updates: [], writes: [] };
-  const own = events.filter((e) => e.contributionBranch === binding.branch);
-  const last = own.findLastIndex((e) => e.contributionMaterialized);
-  const base = own[last]?.contributionMaterialized ?? binding.base;
-  const updates = own
-    .slice(last + 1)
-    .flatMap((e) =>
-      e.contributionCheckpoint
-        ? [{ ...e.contributionCheckpoint, delivery: !!e.dependencyIntent }]
-        : [],
-    );
-  const writes = own.slice(last + 1).flatMap((e) => e.edits ?? []);
-  return { base, updates, writes };
-}
-type Checkout = ReturnType<typeof checkoutHistory>;
 
 /** A private contribution cannot inherit even ignored files from a previous writer. */
 export function contributionStatus(root: string, history: Checkout) {
@@ -85,7 +64,7 @@ export function verifyContributionBytes(root: string, tree: string, history: Che
         source === null ? undefined : render(source ?? history.base),
         entry,
         path,
-        history.writes,
+        history.validate,
       );
     }
   } finally {
@@ -117,7 +96,7 @@ function verifyEntry(
   checkout: string | undefined,
   entry: string,
   path: string,
-  writes: ObservedEdit[],
+  validate: Checkout['validate'],
 ) {
   const tab = entry.indexOf('\t');
 
@@ -127,14 +106,9 @@ function verifyEntry(
   const expected = checkout ? readFileSync(join(checkout, path)) : gitBlob(root, blob!);
   const actualBytes = readFileSync(file);
   if (actualBytes.equals(expected)) return;
-  const receipt = writes.findLast((e) => e.path === path);
-  if (
-    !receipt ||
-    receipt.before !== digest(expected) ||
-    receipt.after !== digest(actualBytes) ||
-    !actualBytes.equals(gitBlob(root, blob!))
-  )
+  if (!validate || !actualBytes.equals(gitBlob(root, blob!)))
     throw Error('Unrecorded contribution contents: ' + path);
+  validate(root, path, expected, actualBytes);
 }
 
 /** Reject aliases and Git mode changes before reading a working file. */
@@ -195,16 +169,36 @@ export function populateRegistration(root: string, expected: string) {
   const index = git(root, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
   if (existsSync(index)) return;
   const dir = mkdtempSync(join(dirname(index), 'restoring-'));
-  const env = { GIT_INDEX_FILE: join(dir, 'index') };
   try {
-    command(root, ['read-tree', '--no-sparse-checkout', expected], env);
-    const paths = command(root, ['ls-files', '-z'], env).toString().split('\0').filter(Boolean);
-    const missing = paths.filter((path) => !lstatSync(join(root, path), { throwIfNoEntry: false }));
-    if (missing.length)
-      command(root, ['checkout-index', '--stdin', '-z'], env, missing.join('\0') + '\0');
-    linkSync(env.GIT_INDEX_FILE, index);
+    const stage = renderer(root, dir)(expected);
+    const scratch = mkdtempSync(join(dirname(root), 'rendered-'));
+    try {
+      publishFiles(stage, root, scratch);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+    linkSync(stage + '.index', index);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Publish complete files atomically on the destination filesystem. Never overwrite unexplained bytes. */
+function publishFiles(stage: string, root: string, scratch: string) {
+  for (const entry of readdirSync(stage, { withFileTypes: true })) {
+    const source = join(stage, entry.name);
+    const target = join(root, entry.name);
+    const existing = lstatSync(target, { throwIfNoEntry: false });
+    if (entry.isDirectory()) {
+      if (!existing) mkdirSync(target);
+      else if (!existing.isDirectory()) throw Error('Foreign checkout directory');
+      publishFiles(source, target, scratch);
+    } else if (!entry.isFile()) throw Error('Unrecorded contribution entry');
+    else if (!existing) {
+      const complete = join(scratch, 'complete');
+      copyFileSync(source, complete);
+      renameSync(complete, target);
+    }
   }
 }
 
@@ -254,6 +248,7 @@ function command(root: string, args: string[], environment?: NodeJS.ProcessEnv, 
       PATH: '/usr/bin:/bin',
       HOME: process.env.HOME,
       GIT_CONFIG_NOSYSTEM: '1',
+      GIT_OPTIONAL_LOCKS: '0',
       GIT_NO_REPLACE_OBJECTS: '1',
       ...environment,
     },

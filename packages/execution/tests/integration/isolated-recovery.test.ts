@@ -247,7 +247,7 @@ for (const stage of ['registered', 'rendered', 'lock'])
     );
   });
 
-test('EX-11 Git-clean normalized bytes require the exact checked edit', async (t) => {
+async function normalizedWrite(t: import('node:test').TestContext) {
   const project = new RecoveredProject(t);
   const { task } = project;
   project.git(task.worktree!, 'config', 'core.autocrlf', 'true');
@@ -263,11 +263,32 @@ test('EX-11 Git-clean normalized bytes require the exact checked edit', async (t
   writeFileSync(file, content);
   await assert.rejects(resume(), /Unrecorded/);
   writeFileSync(file, original);
-  await space.run(async () => {
-    const expected = editFingerprint(space.path, task.capture, node.owner, path);
-    task.edits(node.owner, 'implementation', [{ path, expected, content }]);
+  return { task, node, space, content, path, resume };
+}
+
+for (const stop of ['single', 'multiple', 'intent'])
+  test('EX-11 Git-clean normalized bytes require the exact checked edit ' + stop, async (t) => {
+    const { task, node, space, content, path, resume } = await normalizedWrite(t);
+    await space.run(async () => {
+      const write = (value: string) =>
+        task.edits(node.owner, 'implementation', [
+          {
+            path,
+            expected: editFingerprint(space.path, task.capture, node.owner, path),
+            content: value,
+          },
+        ]);
+      if (stop === 'multiple') write('intermediate');
+      if (stop === 'intent') {
+        const note = task.note.bind(task);
+        t.mock.method(task, 'note', (event: Record<string, unknown>) => {
+          if (event.edits) throw Error('interruption');
+          note(event);
+        });
+        assert.throws(() => write(content), /interruption/);
+      } else write(content);
+    });
+    git(space.path, 'add', path);
+    assert.equal(git(space.path, 'status', '--porcelain'), '');
+    assert.equal(await resume(), content);
   });
-  git(space.path, 'add', path);
-  assert.equal(git(space.path, 'status', '--porcelain'), '');
-  assert.equal(await resume(), content);
-});
