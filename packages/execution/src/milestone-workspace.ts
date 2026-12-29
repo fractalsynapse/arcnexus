@@ -4,7 +4,7 @@ import { linkedProducer, type RequestEvent } from './paused-requester.js';
 import { receiveDeliveries } from './contribution-commit.js';
 import { currentAssignment } from './correction-turns.js';
 import { active } from './contribution-context.js';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Milestone, Plan } from '../../direction/src/index.js';
@@ -12,6 +12,7 @@ import { manageServices } from './test-stack.js';
 import {
   contributionStatus,
   git,
+  previewIndex,
   pendingDependency,
   populateRegistration,
   requirePrivateCheckout,
@@ -225,7 +226,7 @@ export class ContributionWorkspace {
     if (changed)
       verifyContributionBytes(
         this.path,
-        stageCheckedTree(this.task),
+        previewIndex(this.path, () => stageCheckedTree(this.task)),
         checkoutHistory(this.task, this.binding.id),
       );
   }
@@ -300,34 +301,58 @@ export class ContributionWorkspace {
 
   /** Reattach only an intact recorded ref under the original writer claim. */
   attach(expected: string, strict = this.recovering()) {
-    if (strict) requirePrivateCheckout(this.task.capture.source.root, this.path);
     this.task.journal.assertWriter();
+    const pending = !!strict && this.pendingCheckout(expected);
+    if (
+      pending &&
+      existsSync(this.path) &&
+      !existsSync(join(this.path, '.git')) &&
+      realpathSync(this.path) === this.path
+    )
+      rmdirSync(this.path);
+    if (strict) requirePrivateCheckout(this.task.capture.source.root, this.path);
     if (!strict && existsSync(this.path)) return;
     const root = this.task.capture.source.root;
     if (git(root, 'rev-parse', 'refs/heads/' + this.branch) !== expected)
       throw Error('Changed contribution branch');
+    const here = this.registration(root, expected, pending);
+    if (existsSync(this.path)) {
+      if (!here || !here.includes('HEAD ' + expected) || this.head() !== expected)
+        throw Error('Foreign contribution registration');
+      if (pending) this.materialize(expected);
+      return;
+    }
+    const options = here ? ['--force'] : [];
+    if (!strict) return void git(root, 'worktree', 'add', ...options, this.path, this.branch);
+    if (!pending)
+      this.task.note({ contributionBranch: this.branch, materializationIntent: expected });
+    git(root, 'worktree', 'add', '--no-checkout', ...options, this.path, this.branch);
+    this.materialize(expected);
+  }
+
+  /** Recover only the matching Git initialization lock under the journaled intent. */
+  private registration(root: string, expected: string, pending: boolean) {
     const registered = git(root, 'worktree', 'list', '--porcelain', '-z')
       .split('\0\0')
       .map((row) => row.split('\0'));
     const branch = 'branch refs/heads/' + this.branch;
     const here = registered.find((row) => row[0] === 'worktree ' + this.path);
     if (
+      pending &&
+      here?.includes('locked initializing') &&
+      here.includes(branch) &&
+      here.includes('HEAD ' + expected) &&
+      this.head() === expected
+    ) {
+      git(root, 'worktree', 'unlock', this.path);
+      here.splice(here.indexOf('locked initializing'), 1);
+    }
+    if (
       registered.some((row) => row !== here && row.includes(branch)) ||
       (here && (!here.includes(branch) || here.some((field) => field.startsWith('locked'))))
     )
       throw Error('Foreign or locked contribution registration');
-    if (existsSync(this.path)) {
-      if (!here || !here.includes('HEAD ' + expected) || this.head() !== expected)
-        throw Error('Foreign contribution registration');
-      if (this.pendingCheckout(expected)) this.materialize(expected);
-      return;
-    }
-    const options = here ? ['--force'] : [];
-    if (!strict) return void git(root, 'worktree', 'add', ...options, this.path, this.branch);
-    if (!this.pendingCheckout(expected))
-      this.task.note({ contributionBranch: this.branch, materializationIntent: expected });
-    git(root, 'worktree', 'add', '--no-checkout', ...options, this.path, this.branch);
-    this.materialize(expected);
+    return here;
   }
 
   /** Identify only the unfinished restoration of this branch under the current claim. */

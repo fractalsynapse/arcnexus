@@ -7,7 +7,7 @@ import type { ActivityCheckpoint } from '../../workflow/src/index.js';
 import { digest, editFingerprint, protectedFingerprint, type ObservedEdit } from './edits.js';
 import { Architecture } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
-import { committedDiff, git, gitBlob, gitChangedPaths } from './git.js';
+import { checkoutPreimage, committedDiff, git, gitBlob, gitChangedPaths } from './git.js';
 import { boundContributor } from './contributor-import.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import { architectureCheckpoint } from './architecture-edits.js';
@@ -54,7 +54,16 @@ export function checkoutHistory(task: HostTask, id: string): import('./git.js').
     base,
     updates,
     validate(root, path, before, after) {
-      checkedWrites(task, path, digest(before), digest(after), intents, root);
+      const index = intents.findLastIndex(
+        (e) =>
+          e.contributionCheckpoint &&
+          gitChangedPaths(
+            root,
+            e.contributionCheckpoint.parent,
+            e.contributionCheckpoint.head,
+          ).includes(path),
+      );
+      checkedWrites(task, path, digest(before), digest(after), intents.slice(index + 1), root);
     },
   };
 }
@@ -265,7 +274,8 @@ export function stageCheckedTree(task: HostTask) {
   const expected = [...paths].map((path) => {
     const before = snapshot(worktree, head, path);
     const after = protectedFingerprint(worktree, path);
-    const allowed = checkedWrites(task, path, before.digest, after, intents);
+    const original = checkedPreimage(task, path, before.digest, intents);
+    const allowed = checkedWrites(task, path, original, after, intents);
     if (staged.includes(path))
       assertSnapshot(path, snapshot(worktree, '', path), before.mode, allowed);
     return { path, after, mode: before.mode };
@@ -274,6 +284,19 @@ export function stageCheckedTree(task: HostTask) {
   for (const { path, after, mode } of expected)
     assertSnapshot(path, snapshot(worktree, '', path), mode, new Set([after]));
   return git(worktree, 'write-tree');
+}
+
+function checkedPreimage(
+  task: HostTask,
+  path: string,
+  blob: string | null,
+  intents: CheckpointEvent[],
+) {
+  const scope = currentContribution(task);
+  const first = intents.flatMap((e) => e.editIntent ?? []).find((edit) => edit.path === path);
+  if (!scope || !blob || !first || first.before === blob) return blob;
+  const prior = checkoutPreimage(scope.path, path, checkoutHistory(task, scope.binding.id));
+  return prior ? digest(prior) : blob;
 }
 
 function pendingPaths(worktree: string, staged: string[]) {

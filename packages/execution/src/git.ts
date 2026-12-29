@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
@@ -16,6 +17,21 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { isTransientReadFailure } from '../../collaboration/src/index.js';
+
+const preview = new AsyncLocalStorage<{ root: string; index: string }>();
+
+/** Preview exactly the retained index without locking or modifying the live one. */
+export function previewIndex(root: string, work: () => string) {
+  const live = git(root, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
+  const folder = mkdtempSync(join(tmpdir(), 'arcnexus-index-'));
+  const index = join(folder, 'index');
+  try {
+    copyFileSync(live, index);
+    return preview.run({ root, index }, work);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
 
 /** Read or update local Git state without hooks or caller-selected index overrides. */
 export function git(root: string, ...args: string[]) {
@@ -43,13 +59,32 @@ export function contributionStatus(root: string, history: Checkout) {
   return status;
 }
 
-/** Check bytes and modes against the admitted tree even when the index hides tracked changes. */
-export function verifyContributionBytes(root: string, tree: string, history: Checkout) {
-  requirePrivateCheckout(root, root);
+function pathOrigins(root: string, history: Checkout) {
   const sources = new Map<string, string | null>();
   for (const { head, parent, delivery } of history.updates)
     for (const path of gitChangedPaths(root, parent, head))
       sources.set(path, delivery ? head : null);
+  return sources;
+}
+
+/** Resolve the actual prior checkout preimage for a converted, tracked edit. */
+export function checkoutPreimage(root: string, path: string, history: Checkout) {
+  const origin = pathOrigins(root, history).get(path);
+  if (origin === null) return;
+  const dir = mkdtempSync(join(tmpdir(), 'arcnexus-preimage-'));
+  try {
+    const file = join(renderer(root, dir)(origin ?? history.base), path);
+    if (lstatSync(file, { throwIfNoEntry: false })?.isFile() && realpathSync(file) === file)
+      return readFileSync(file);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Check bytes and modes against the admitted tree even when the index hides tracked changes. */
+export function verifyContributionBytes(root: string, tree: string, history: Checkout) {
+  requirePrivateCheckout(root, root);
+  const sources = pathOrigins(root, history);
   if (tree !== 'HEAD')
     for (const path of gitChangedPaths(root, 'HEAD', tree)) sources.set(path, null);
   const files = git(root, 'ls-tree', '-rz', tree).split('\0').filter(Boolean);
@@ -237,6 +272,7 @@ function invoke(root: string, args: string[], trim = true) {
 }
 
 function command(root: string, args: string[], environment?: NodeJS.ProcessEnv, input?: string) {
+  const active = preview.getStore();
   const command = '/usr/bin/git';
   const parameters = ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false', ...args];
   return execFileSync(command, parameters, {
@@ -250,6 +286,7 @@ function command(root: string, args: string[], environment?: NodeJS.ProcessEnv, 
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_OPTIONAL_LOCKS: '0',
       GIT_NO_REPLACE_OBJECTS: '1',
+      ...(active?.root === root && { GIT_INDEX_FILE: active.index }),
       ...environment,
     },
   });

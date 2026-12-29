@@ -1,6 +1,6 @@
 import { git } from '../../src/git.js';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
@@ -219,7 +219,7 @@ async function checkpointForRestore(t: import('node:test').TestContext) {
   return { task, node, space, path };
 }
 
-for (const stage of ['registered', 'rendered', 'lock'])
+for (const stage of ['registered', 'rendered', 'lock', 'empty', 'initializing'])
   test('EX-11 reconcile missing checkout after interruption at ' + stage, async (t) => {
     const { task, node, space, path } = await checkpointForRestore(t);
     const root = task.capture.source.root;
@@ -228,16 +228,19 @@ for (const stage of ['registered', 'rendered', 'lock'])
     git(root, 'config', 'core.autocrlf', 'true');
     task.note({ contributionBranch: space.branch, materializationIntent: head });
     const flags = stage === 'rendered' ? [] : ['--no-checkout'];
-    git(root, 'worktree', 'add', ...flags, space.path, space.branch);
+    if (stage === 'empty') mkdirSync(space.path);
+    else git(root, 'worktree', 'add', ...flags, space.path, space.branch);
+    if (stage === 'initializing')
+      git(root, 'worktree', 'lock', '--reason', 'initializing', space.path);
     const lock =
-      git(space.path, 'rev-parse', '--path-format=absolute', '--git-path', 'index') + '.lock';
+      stage === 'lock'
+        ? git(space.path, 'rev-parse', '--path-format=absolute', '--git-path', 'index') + '.lock'
+        : '';
     if (stage === 'lock') writeFileSync(lock, 'unrelated');
     const resume = () =>
       openContribution(task, node).run(async () => readFileSync(join(space.path, path), 'utf8'));
     assert.equal(await resume(), 'authorized\r\n');
-    if (stage === 'lock') {
-      assert.equal(readFileSync(lock, 'utf8'), 'unrelated');
-    }
+    if (lock) assert.equal(readFileSync(lock, 'utf8'), 'unrelated');
     assert.equal(await resume(), 'authorized\r\n');
     assert.equal(
       task
@@ -292,3 +295,43 @@ for (const stop of ['single', 'multiple', 'intent'])
     assert.equal(git(space.path, 'status', '--porcelain'), '');
     assert.equal(await resume(), content);
   });
+
+test('EX-11 redispatch preserves the real index and accepts converted dirty edits', async (t) => {
+  const { task, node, space, path } = await normalizedWrite(t);
+  const content = 'changed text\n';
+  await space.run(async () => {
+    const expected = editFingerprint(space.path, task.capture, node.owner, path);
+    task.edits(node.owner, 'implementation', [{ path, expected, content }]);
+  });
+  const index = git(space.path, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
+  const before = readFileSync(index);
+  await openContribution(task, node).run(async () => {
+    assert.deepEqual(readFileSync(index), before);
+    assert(saveCheckpoint(task));
+  });
+});
+test('EX-11 receipt history follows a changed supplier path', async (t) => {
+  const { task, node, space, path } = await normalizedWrite(t);
+  const normalize = () =>
+    space.run(async () => {
+      const expected = editFingerprint(space.path, task.capture, node.owner, path);
+      const content = readFileSync(join(space.path, path), 'utf8').replaceAll('\r\n', '\n');
+      task.edits(node.owner, 'implementation', [{ path, expected, content }]);
+      git(space.path, 'add', path);
+    });
+  await normalize();
+  const parent = space.head();
+  writeFileSync(join(space.path, path), 'supplier\r\n');
+  git(space.path, 'add', path);
+  git(space.path, 'commit', '-m', 'supplier');
+  task.note({
+    contributionBranch: space.branch,
+    contributionCheckpoint: { parent, head: space.head() },
+    dependencyIntent: { head: space.head() },
+  });
+  task.note({ contributionBranch: space.branch, dependencyApplied: space.head() });
+  await normalize();
+  await openContribution(task, node).run(async () =>
+    assert.equal(readFileSync(join(space.path, path), 'utf8'), 'supplier\n'),
+  );
+});
