@@ -1,4 +1,7 @@
-import { SupplierTask } from '../../../workflow/tests/fixtures/supplier-task.js';
+import { Workflow, type TaskEvent } from '../../../workflow/src/index.js';
+import { provisioning } from '../../src/provisioning.js';
+import { missingPrediction } from '../../src/sequence-replay.js';
+import { SupplierTask, milestone } from '../../../workflow/tests/fixtures/supplier-task.js';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -197,3 +200,195 @@ test('EX-11 only an admitted answer freezes checked edits until the next admitte
     change(task, 'checked.txt', 'after correction');
   });
 });
+
+test('EX-11 redispatch after trial acknowledgement admits only recorded interrupted edits', async (t) => {
+  const project = new RecoveredProject(t);
+  const { task } = project;
+  const node = { id: 'recovered', owner: 'work' };
+  const space = openContribution(task, node);
+  task.note({
+    milestoneTiming: {
+      phase: 'trial',
+      node: node.id,
+      evidence: 'recovery',
+      answer: { ordinal: 1 },
+    },
+  });
+  const path = 'checked.txt';
+  await space.run(async () => {
+    const expected = editFingerprint(space.path, task.capture, node.owner, path);
+    task.edits(node.owner, 'implementation', [{ path, expected, content: 'authorized' }]);
+  });
+  const file = join(space.path, path);
+  const resume = () => openContribution(task, node).run(async () => readFileSync(file, 'utf8'));
+  writeFileSync(file, 'foreign');
+  await assert.rejects(resume(), /Unrecorded/);
+  project.git(space.path, 'add', path);
+  writeFileSync(file, 'authorized');
+  await assert.rejects(resume(), /Unrecorded/);
+  project.git(space.path, 'restore', '--staged', path);
+  assert.equal(await resume(), 'authorized');
+});
+
+function stoppedWorkspace(t: import('node:test').TestContext) {
+  const { task } = new RecoveredProject(t, { check: 'process.exit(0)' });
+  t.mock.getter(task.journal, 'stagingReceipt', () => 'receipt');
+  Object.assign(task.config, { localExploration: {} });
+  const node = milestone('archive', 'work', ['implementation']);
+  const work = task.capture.components.work!;
+  const verification = {
+    after: 'implementation',
+    regression: 'required' as const,
+    commands: ['node probe.cjs'],
+  };
+  const activityFlow = { ...work.activityFlow, verification };
+  task.capture = {
+    ...task.capture,
+    components: { ...task.capture.components, work: { ...work, activityFlow } },
+  };
+  const space = openContribution(task, node);
+  task.note({
+    plan: {
+      focus: { purpose: 'Archive', objectives: ['Read'], constraints: ['Read only'] },
+      milestones: [node],
+    },
+  });
+  return { task, node, space };
+}
+
+function answerContext({ task, node, space }: ReturnType<typeof stoppedWorkspace>) {
+  const evidence = 'answer',
+    source = 'original',
+    observations = 'Confirmed by archive';
+  const caller = {
+    milestone: node.id,
+    owner: node.owner,
+    step: 'implementation',
+    index: node.steps.findIndex((s) => s.activity === 'implementation'),
+  };
+  const activation = {
+    ...caller,
+    outcome: {
+      kind: 'escalation',
+      reason: 'missing archive',
+      criteria: ['archive'],
+      question: 'Which archive?',
+      evidence: [],
+    },
+  };
+  const claim = { head: space.head(), authority: task.capture.source.revision, observations };
+  task.evidence.push(evidence, source);
+  task.note({ position: { completed: 0, activities: { archive: caller.index } } });
+  task.note({ operatorObservation: { ...caller, ...claim, evidence: source } });
+  task.note({ milestoneTiming: { phase: 'trial', node: node.id, evidence: source } });
+  task.note({ activation });
+  return { task, node, space, evidence, source, claim, activation };
+}
+
+function answerArchive(t: import('node:test').TestContext) {
+  const { task, node, space, evidence, source, claim, activation } = answerContext(
+    stoppedWorkspace(t),
+  );
+  const proof = {
+    ...claim,
+    activation,
+    ordinal: 1,
+    receipt: 'receipt',
+    execution: task.taskID,
+    branch: space.branch,
+    action: 'resumeEscalation',
+    trialStartedAt: Date.now(),
+    evidenceOnly: { base: claim.head, criteria: node.criteria, source },
+  };
+  const question = 'Which archive?';
+  task.note({
+    actor: task.capture.project.director,
+    clarification: { question, scope: 'archive', evidence, answer: JSON.stringify(proof) },
+  });
+  task.note({ outcome: { kind: 'blocked', reason: question } });
+  return { task, node, space, evidence, proof };
+}
+
+function previousTrial(fixture: ReturnType<typeof answerArchive>) {
+  const { task, node, evidence, proof } = fixture;
+  const at = proof.trialStartedAt;
+  const clock = (at: number) => ({
+    at,
+    startedAt: at,
+    target: at + 900000,
+    deadline: at + 1800000,
+  });
+  const trial = {
+    milestoneTiming: { ...clock(at), node: node.id, phase: 'trial', evidence },
+  } as const;
+  task.note(trial);
+  const events: TaskEvent[] = [
+    { milestoneTiming: { ...clock(at - 1), phase: 'submitted' } },
+    { milestoneTiming: { ...clock(at - 1), phase: 'dispatched', node: node.id } },
+    trial,
+  ];
+  return { events, at, task };
+}
+
+async function resumeAnswer(fixture: ReturnType<typeof answerArchive>, signal: AbortSignal) {
+  const { task, events, at } = previousTrial(fixture);
+  const flow = new SupplierTask('correction');
+  flow.execution.admit = async () => ({
+    capture: {
+      ...task.capture,
+      project: { ...task.capture.project, milestoneTiming: { targetMinutes: 15, hardMinutes: 30 } },
+    },
+    goal: 'Archive',
+    history: () => events,
+    isolatedTrial: task.isolatedTrial,
+    record(event) {
+      events.push(event);
+      if ('recoveredAnswer' in event) task.record(event);
+    },
+    finish() {},
+    close() {},
+  });
+  const plan = task.history().findLast((e) => 'plan' in e)!.plan;
+  flow.direction.plan = async () => ({ kind: 'plan', plan });
+  const outcome = await new Workflow(flow).run(
+    { directory: '.', goal: 'Archive' },
+    { progress() {}, submittedAt: at - 1 },
+    signal,
+  );
+  assert(events.some((e) => 'recoveredAnswer' in e));
+  assert.equal(flow.calls[0], 'archive/implementation', JSON.stringify(outcome));
+}
+
+test(
+  'EX-11 retained trial resumes with scoped proof, required check and checked correction',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const fixture = answerArchive(t);
+    const { task, node, space } = fixture;
+    await resumeAnswer(fixture, t.signal);
+    await space.run(async () => {
+      assert.match(JSON.stringify(provisioning(task, node, 'implementation')), /Evidence only/);
+      assert(!missingPrediction(task, node, 'implementation'));
+      assert(
+        missingPrediction(
+          task,
+          { ...node, criteria: [{ id: 'archive', description: 'Changed' }] },
+          'implementation',
+        ),
+      );
+      assert.throws(() => change(task, 'checked.txt', 'forbidden'), /read-only/);
+      const result = await task.check('node probe.cjs', t.signal, {
+        owner: 'work',
+        activity: 'implementation',
+        expected: 'pass',
+      });
+      assert.equal(result.status, 0, JSON.stringify(result));
+      task.note({
+        position: { completed: 0, activities: { archive: 0 } },
+        repair: { milestone: node.id, activity: 'implementation' },
+      });
+      assert(missingPrediction(task, node, 'implementation'));
+      change(task, 'checked.txt', 'corrected');
+    });
+  },
+);

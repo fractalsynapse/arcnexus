@@ -458,8 +458,9 @@ test('WFL-16 a retained trial resumes its exact activity and remains subject to 
       ],
     };
   };
-  task.delivery.integrate = async () => assert.fail('rejected task reached delivery');
+  const delivery = t.mock.method(task.delivery, 'integrate');
   const result = await run();
+  assert.equal(delivery.mock.callCount(), 0);
   assert.equal(task.calls[0], 'accepted/implementation', JSON.stringify(result));
   assert(task.calls.includes('assemble') && task.calls.includes('review'), JSON.stringify(result));
   assert(events.some((e) => 'verdict' in e && e.verdict.kind === 'rejected'));

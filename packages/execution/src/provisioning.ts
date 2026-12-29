@@ -23,7 +23,7 @@ type Event = RecordEntry & {
   developmentServices?: StackObservation;
   contributionConfirmed?: string;
   contributionBranch?: string;
-  activation?: ActivityCheckpoint;
+  dependencyApplied?: string;
   capabilityResolution?: Resolution;
 };
 
@@ -179,22 +179,25 @@ function matchesCheckpoint(
   activation: ActivityCheckpoint,
   proof: z.output<typeof decision>,
 ) {
+  if (proof.action !== 'resumeEscalation') {
+    const saved = events.findLast(
+      (e) => e.contributionNode === activation.milestone && e.contributionConfirmed,
+    );
+    return saved?.contributionConfirmed === proof.head && saved.contributionBranch === proof.branch;
+  }
   const saved = events.findLast(
-    (e) => e.contributionNode === activation.milestone && e.contributionConfirmed,
+    (e) =>
+      e.contributionBranch === proof.branch &&
+      (e.dependencyApplied ||
+        (e.contributionNode === activation.milestone && e.contributionConfirmed)),
   );
-  if (
-    saved &&
-    (saved.contributionConfirmed !== proof.head || saved.contributionBranch !== proof.branch)
-  )
-    return false;
-  if (proof.action !== 'resumeEscalation') return !!saved;
   const binding = events.findLast(
     (e) => e.contributionWorkspace?.id === activation.milestone,
   )?.contributionWorkspace;
   return (
     binding?.owner === activation.owner &&
     binding.branch === proof.branch &&
-    (!!saved || binding.base === proof.head) &&
+    (saved?.dependencyApplied ?? saved?.contributionConfirmed ?? binding.base) === proof.head &&
     new ContributionWorkspace(task, binding).verifiedHead() === proof.head
   );
 }

@@ -22,6 +22,11 @@ export interface Observation {
   evidenceOnly?: z.output<typeof evidenceOnly>;
 }
 export interface RecordEntry {
+  activation?: import('../../workflow/src/index.js').ActivityCheckpoint;
+  recoveredAnswer?: Extract<
+    import('../../workflow/src/index.js').TaskEvent,
+    { recoveredAnswer: unknown }
+  >['recoveredAnswer'];
   position?: unknown;
   repair?: { milestone: string };
   milestoneTiming?: { phase: string; node?: string; evidence?: string };
@@ -111,6 +116,27 @@ function verifyBranch(
   }
 }
 
+/** A prior clock can be reconciled only for the same retained escalation occurrence. */
+function recovered(events: readonly RecordEntry[], index: number, id: string) {
+  const proof = events[index]?.recoveredAnswer;
+  if (!proof || proof.activation.milestone !== id || proof.activation.outcome.kind !== 'escalation')
+    return;
+  const earlier = events.slice(0, index);
+  const calls = earlier.filter((e) => e.activation);
+  if (
+    calls.length !== proof.ordinal ||
+    !isDeepStrictEqual(calls.at(-1)?.activation, proof.activation)
+  )
+    return;
+  if (
+    earlier.some(
+      ({ milestoneTiming: c }) =>
+        c?.phase === 'trial' && c.node === id && c.evidence === proof.evidence,
+    )
+  )
+    return proof.evidence;
+}
+
 /** An answer is prepared before the clock accepts the trial. Only a later commit activates it. */
 export function committedObservation(events: readonly RecordEntry[], id: string, source?: string) {
   const commits = new Set<string>();
@@ -123,6 +149,10 @@ export function committedObservation(events: readonly RecordEntry[], id: string,
       (!source || source === answer.evidence)
     )
       return answer;
+    if (events[i]!.recoveredAnswer) {
+      const evidence = recovered(events, i, id);
+      if (evidence) commits.add(evidence);
+    }
     if (clock?.phase === 'trial' && clock.node === id && clock.evidence)
       commits.add(clock.evidence);
   }

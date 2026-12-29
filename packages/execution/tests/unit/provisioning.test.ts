@@ -288,6 +288,7 @@ test('an untouched opening branch needs its recorded base and live matching ref'
   events.splice(3, 1);
   const root = task.worktree!;
   const file = join(root, 'dirty.txt');
+  git(root, 'config', 'status.showUntrackedFiles', 'no');
   writeFileSync(file, 'dirty');
   const run = () => isolatedTrial(task, t.signal);
   await assert.rejects(run());
@@ -320,4 +321,50 @@ test('a committed local rewind retires a frozen disposition and restores predict
   assert(!missingPrediction(task, milestone, 'implementation'));
   events.push({ position: {}, repair });
   assert(missingPrediction(task, milestone, 'implementation'));
+});
+
+test('a predecessor clock requires its exact recovered acknowledgement for a later observation', async (t) => {
+  const { task, events, gate, milestone, proof } = unchangedArchive(t);
+  events.push(trialRecord(gate.evidence));
+  await isolatedTrial(task, t.signal);
+  const pending = () => missingPrediction(task, milestone, 'implementation');
+  assert(pending());
+  const answer = { activation: proof.activation, ordinal: proof.ordinal, evidence: gate.evidence };
+  events.push({ recoveredAnswer: { ...answer, ordinal: 2 } });
+  assert(pending());
+  events.push({ recoveredAnswer: answer });
+  assert(!pending());
+  assert.match(
+    JSON.stringify(supplierAssignment(task, [], milestone, 'review', undefined)),
+    /Evidence only/,
+  );
+});
+
+test('a confirmed dependency advances the eligible checkpoint beyond an earlier edit', async (t) => {
+  const { events, gate, proof, task } = heldArchive(t);
+  const root = task.worktree!;
+  git(
+    root,
+    '-c',
+    'user.name=Archive',
+    '-c',
+    'user.email=archive@example.org',
+    'commit',
+    '--allow-empty',
+    '-m',
+    'Delivery',
+  );
+  const head = git(root, 'rev-parse', 'HEAD');
+  const contributionBranch = proof.branch;
+  const before = events.findIndex((e) => 'activation' in e);
+  events.splice(before, 0, {
+    contributionBranch,
+    contributionCheckpoint: { head, parent: proof.head },
+  });
+  const run = () => isolatedTrial(task, t.signal);
+  await assert.rejects(run());
+  gate.answer = JSON.stringify({ ...proof, head });
+  await assert.rejects(run());
+  events.splice(before + 1, 0, { contributionBranch, dependencyApplied: head });
+  assert(await run());
 });

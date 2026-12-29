@@ -1,3 +1,4 @@
+import { stageCheckedTree } from './checkpoint.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import { linkedProducer, type RequestEvent } from './paused-requester.js';
 import { receiveDeliveries } from './contribution-commit.js';
@@ -174,6 +175,8 @@ export class ContributionWorkspace {
     leases.add(this.path);
     try {
       return await active.run(this, async () => {
+        // Restore interrupted checked edits under the lease before exposing any bytes.
+        if (this.dirty()) stageCheckedTree(this.task);
         if (
           signal &&
           !this.prepared &&
@@ -205,6 +208,11 @@ export class ContributionWorkspace {
     this.prepared = false;
   }
 
+  /** Include untracked files even when the developer hides them from status. */
+  private dirty() {
+    return git(this.path, 'status', '--porcelain', '--untracked-files=all');
+  }
+
   /** Resolve only a clean, historically recorded contribution under the original task claim. */
   verifiedHead() {
     this.task.journal.assertWriter();
@@ -212,10 +220,7 @@ export class ContributionWorkspace {
     const latest = this.task
       .observations<Entry>()
       .findLast((e) => e.contributionBranch === this.branch && e.contributionCheckpoint);
-    if (
-      head !== (latest?.contributionCheckpoint?.head ?? this.binding.base) ||
-      git(this.path, 'status', '--porcelain')
-    )
+    if (head !== (latest?.contributionCheckpoint?.head ?? this.binding.base) || this.dirty())
       throw Error('Contribution changed after its recorded checkpoint');
     return head;
   }
