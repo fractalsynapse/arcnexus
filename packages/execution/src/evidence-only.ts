@@ -22,6 +22,7 @@ export interface Observation {
   evidenceOnly?: z.output<typeof evidenceOnly>;
 }
 interface RecordEntry {
+  milestoneTiming?: { phase: string; node?: string; evidence?: string };
   operatorObservation?: Observation;
   contributionWorkspace?: { id: string; owner: string; branch: string; base: string };
   contributionNode?: string;
@@ -40,9 +41,7 @@ export function confirmEvidence(
   const proof = answer.evidenceOnly;
   if (!proof) return;
   const events = task.observations<RecordEntry>();
-  const original = events.find(
-    (e) => e.operatorObservation?.evidence === proof.source,
-  )?.operatorObservation;
+  const original = committedObservation(events, node.id, proof.source);
   if (
     !original ||
     original.evidence === answer.evidence ||
@@ -110,12 +109,26 @@ function verifyBranch(
   }
 }
 
-/** A disposition is read-only even if subsequent work invalidates the recorded proof. */
+/** An answer is prepared before the clock accepts the trial. Only a later commit activates it. */
+export function committedObservation(events: readonly RecordEntry[], id: string, source?: string) {
+  const commits = new Set<string>();
+  for (let i = events.length - 1; i >= 0; i--) {
+    const { milestoneTiming: clock, operatorObservation: answer } = events[i]!;
+    if (
+      answer?.milestone === id &&
+      commits.has(answer.evidence) &&
+      (!source || source === answer.evidence)
+    )
+      return answer;
+    if (clock?.phase === 'trial' && clock.node === id && clock.evidence)
+      commits.add(clock.evidence);
+  }
+}
+
+/** Only a later admitted operator answer may release the frozen contribution. */
 export function clearance(task: HostTask, id: string) {
-  return task
-    .observations<RecordEntry>()
-    .findLast((e) => e.operatorObservation?.milestone === id && e.operatorObservation.evidenceOnly)
-    ?.operatorObservation;
+  const latest = committedObservation(task.observations<RecordEntry>(), id);
+  return latest?.evidenceOnly && latest;
 }
 
 export function unchanged(task: HostTask, node: Milestone) {

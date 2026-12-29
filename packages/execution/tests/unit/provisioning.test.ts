@@ -114,7 +114,10 @@ test('an answered escalation starts a separate isolated trial and exposes observ
     node: node.id,
     startedAt: proof.trialStartedAt,
     evidence: gate.evidence,
+    answer: { activation: proof.activation, ordinal: proof.ordinal },
   });
+  assert.doesNotMatch(JSON.stringify(assignment('design')), /Two simultaneous writes/);
+  events.push(trialRecord(gate.evidence));
   assert.match(JSON.stringify(assignment('design')), /Two simultaneous writes/);
   assert.doesNotMatch(JSON.stringify(assignment('review')), /Two simultaneous writes/);
   const count = events.length;
@@ -165,11 +168,15 @@ function unchangedArchive(root: string) {
 test('evidence-only clearance is bound to the original acceptance, recorded proof and exact unchanged tree', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'archive-proof-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const { task, gate, milestone, proof, evidenceOnly } = unchangedArchive(root);
+  const { task, gate, milestone, proof, evidenceOnly, events } = unchangedArchive(root);
   const run = () => isolatedTrial(task, new AbortController().signal);
   const needsPrediction = () => missingPrediction(task, milestone, 'implementation');
   assert(needsPrediction());
   await run();
+  assert(needsPrediction());
+  events.push(trialRecord(gate.evidence, 'foreign'), trialRecord('different'));
+  assert(needsPrediction());
+  events.push(trialRecord(gate.evidence));
   assert(!needsPrediction());
   assert.match(
     JSON.stringify(supplierAssignment(task, [], milestone, 'review', undefined)),
@@ -205,6 +212,31 @@ function retainArchiveProof({ task, proof, events }: ReturnType<typeof heldArchi
         evidence: source,
       },
     },
+    trialRecord(source),
   );
   return source;
 }
+
+function trialRecord(evidence: string, milestone = node.id) {
+  return { milestoneTiming: { phase: 'trial', node: milestone, evidence } };
+}
+
+test('only an admitted ordinary answer restores correction and prediction after frozen work', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-proof-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { task, gate, milestone, proof, events } = unchangedArchive(root);
+  const run = () => isolatedTrial(task, t.signal);
+  await run();
+  events.push(trialRecord(gate.evidence));
+  gate.evidence = 'repair';
+  task.evidence.push(gate.evidence);
+  gate.answer = JSON.stringify(proof);
+  await run();
+  assert(!missingPrediction(task, milestone, 'implementation'));
+  events.push(trialRecord(gate.evidence));
+  assert(missingPrediction(task, milestone, 'implementation'));
+  assert.doesNotMatch(
+    JSON.stringify(supplierAssignment(task, [], milestone, 'review', undefined)),
+    /Evidence only/,
+  );
+});

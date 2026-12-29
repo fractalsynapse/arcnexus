@@ -13,6 +13,7 @@ export interface ProbeResolution {
 export interface MilestoneTiming {
   priorDeadline?: number;
   probe?: ProbeResolution;
+  answer?: Pick<ProbeResolution, 'ordinal' | 'activation'>;
   evidence?: string;
   phase:
     | 'trial'
@@ -117,6 +118,7 @@ export class MilestoneTimers {
       evidence,
       ...(trial.priorDeadline !== undefined && { priorDeadline: trial.priorDeadline }),
       probe: trial.probe,
+      ...(trial.answer && { answer: trial.answer }),
       ...this.start(startedAt),
     });
   }

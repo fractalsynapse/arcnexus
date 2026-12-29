@@ -80,8 +80,8 @@ test('WFL-15 a later interruption cannot resurrect a resolved provisioning reque
   assert.equal(replay(2).length, 2);
 });
 
-test('WFL-16 only a verified trial disposition retires the stopped escalation, without advancing Testing', () => {
-  const activation = {
+function stoppedEscalation() {
+  return {
     milestone: 'printing',
     owner: 'press',
     index: 1,
@@ -94,13 +94,30 @@ test('WFL-16 only a verified trial disposition retires the stopped escalation, w
       evidence: [],
     },
   } as const;
-  const trial = { phase: 'trial', node: 'printing', at: 3, evidence: 'operator-ack' } as const;
+}
+
+test('WFL-16 only a verified trial disposition retires the stopped escalation, without advancing Testing', (t) => {
+  const activation = stoppedEscalation();
+  const trial = { node: 'printing', startedAt: Date.now(), evidence: 'operator-ack' } as const;
   const probe = { ordinal: 1, activation, log: 'observation' };
-  const pending = (clock: typeof trial & { probe?: typeof probe }) => {
-    const events = [{ activation }, { milestoneTiming: clock }];
+  const answer = { ordinal: 1, activation };
+  const pending = (clock: typeof trial & { probe?: typeof probe; answer?: typeof answer }) => {
+    const { session, events } = stopped();
+    session.record({ activation });
+    const open = (startedAt: number) =>
+      new MilestoneTimers(session, policy, 0, t.signal, { ...clock, startedAt });
+    assert.throws(() => open(1), /Invalid isolated/);
+    assert.equal(
+      restorePosition(events, new Map(), new Set()).pending.filter((e) => 'activation' in e).length,
+      1,
+    );
+    open(clock.startedAt);
+    new MilestoneTimers(session, policy, 0, t.signal);
     return restorePosition(events, new Map(), new Set()).pending.filter((e) => 'activation' in e);
   };
   assert.equal(pending(trial).length, 1);
+  assert.equal(pending({ ...trial, answer: { ...answer, ordinal: 2 } }).length, 1);
+  assert.equal(pending({ ...trial, answer }).length, 0);
   assert.equal(pending({ ...trial, probe }).length, 0);
 });
 

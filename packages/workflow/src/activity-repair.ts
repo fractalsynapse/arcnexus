@@ -188,13 +188,8 @@ function acknowledgement(event: TaskEvent, activation: ActivityCheckpoint) {
     return event.capabilityResolution;
   if (activation.outcome.kind !== 'escalation' || !('milestoneTiming' in event)) return;
   const clock = event.milestoneTiming;
-  if (
-    clock.phase === 'trial' &&
-    clock.evidence &&
-    clock.node === activation.milestone &&
-    clock.probe?.log
-  )
-    return clock.probe;
+  if (clock.phase === 'trial' && clock.evidence && clock.node === activation.milestone)
+    return clock.probe?.log ? clock.probe : clock.answer;
 }
 
 /** A position acknowledges the activities it actually advanced, never an unrelated sibling. */

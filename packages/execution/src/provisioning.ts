@@ -1,4 +1,9 @@
-import { confirmEvidence, evidenceOnly, type Observation } from './evidence-only.js';
+import {
+  committedObservation,
+  confirmEvidence,
+  evidenceOnly,
+  type Observation,
+} from './evidence-only.js';
 import { authorizedTrial } from './isolated-attempt.js';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
@@ -233,6 +238,8 @@ export async function isolatedTrial(task: HostTask, signal: AbortSignal) {
     if (decision.action === 'resumeEscalation') recordAnswer(task, node, decision);
   }
   const trial = { node: activation.milestone, startedAt, evidence };
+  if (decision.action === 'resumeEscalation')
+    return { ...trial, answer: { activation, ordinal: decision.ordinal } };
   if (decision.action !== 'resumeInvestigation') return trial;
   return { ...trial, probe: stoppedInvestigation(task, decision) };
 }
@@ -289,14 +296,11 @@ function recordAnswer(
     throw Error('Escalation answer changed');
 }
 
-function operatorEvidence(events: readonly Event[], node: Milestone, activity: string) {
-  return events.findLast(
-    ({ operatorObservation: o }) =>
-      o?.milestone === node.id &&
-      o.owner === node.owner &&
-      (o.step === activity || !!o.evidenceOnly),
-  )?.operatorObservation;
-}
-
 const readOnlyScope =
   'Evidence only. The approved checkpoint is read-only. Evaluate the retained evidence against each criterion. No prediction is required for unchanged behavior. Complete every activity and all formal checks. Escalate any gap.';
+
+function operatorEvidence(events: readonly Event[], node: Milestone, activity: string) {
+  const answer = committedObservation(events, node.id);
+  if (answer?.owner === node.owner && (answer.step === activity || answer.evidenceOnly))
+    return answer;
+}
