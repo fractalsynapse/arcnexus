@@ -240,3 +240,63 @@ test('only an admitted ordinary answer restores correction and prediction after 
     /Evidence only/,
   );
 });
+
+test('an opening escalation can resume before any position was saved', async (t) => {
+  const { task, events } = heldArchive();
+  events.splice(1, 1);
+  const trial = await isolatedTrial(task, t.signal);
+  assert(trial && 'answer' in trial);
+});
+
+test('an interrupted checked edit after answer admission does not restart the trial', async (t) => {
+  const { task, events, proof } = heldArchive();
+  const trial = await isolatedTrial(task, t.signal);
+  assert(trial && 'answer' in trial);
+  events.push(
+    { milestoneTiming: { ...trial, phase: 'trial' } },
+    {
+      contributionNode: node.id,
+      contributionBranch: proof.branch,
+      contributionConfirmed: 'edited',
+    },
+  );
+  assert.equal(await isolatedTrial(task, t.signal), undefined);
+});
+
+test('an untouched opening branch needs its recorded base and live matching ref', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-proof-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { task, gate, proof, events } = heldArchive();
+  const base = archiveBase(root);
+  Object.assign(task.capture.source, { root });
+  events.splice(1, 2, {
+    contributionWorkspace: { id: node.id, owner: node.owner, branch: proof.branch, base },
+  });
+  gate.answer = JSON.stringify({ ...proof, head: base });
+  await isolatedTrial(task, t.signal);
+  git(
+    root,
+    '-c',
+    'user.name=Archive',
+    '-c',
+    'user.email=archive@example.org',
+    'commit',
+    '--allow-empty',
+    '-m',
+    'Changed',
+  );
+  await assert.rejects(isolatedTrial(task, t.signal));
+});
+
+test('a committed local rewind retires a frozen disposition and restores prediction', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'archive-proof-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { task, gate, milestone, events } = unchangedArchive(root);
+  await isolatedTrial(task, t.signal);
+  events.push(trialRecord(gate.evidence));
+  const repair = { milestone: node.id, activity: 'design' };
+  events.push({ position: {}, repair: { ...repair, milestone: 'foreign' } });
+  assert(!missingPrediction(task, milestone, 'implementation'));
+  events.push({ position: {}, repair });
+  assert(missingPrediction(task, milestone, 'implementation'));
+});

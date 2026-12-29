@@ -395,3 +395,73 @@ test('WFL-16 a historical timeout cannot suppress Reflection after a verified ne
   assert.equal(result.kind, 'merged', JSON.stringify(result));
   assert(reflections.includes('merged'), JSON.stringify(reflections));
 });
+
+function openingEscalation() {
+  return {
+    milestone: 'accepted',
+    owner: 'owner',
+    step: 'implementation',
+    index: 0,
+    outcome: {
+      kind: 'escalation',
+      reason: 'unavailable evidence',
+      question: 'Resume?',
+      criteria: [],
+      evidence: [],
+    },
+  } as const;
+}
+
+async function answeredTask(t: import('node:test').TestContext) {
+  const fixture = timed(t);
+  const { task, run, events } = fixture;
+  assert.equal((await run()).kind, 'merged');
+  const index =
+    events.findIndex((e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'dispatched') + 1;
+  assert(index);
+  const activation = openingEscalation();
+  events.splice(index, events.length, { activation });
+  task.calls.length = 0;
+  t.mock.timers.tick(1);
+  const trial = { node: activation.milestone, evidence: 'answer', startedAt: Date.now() };
+  events.push({
+    milestoneTiming: {
+      ...trial,
+      phase: 'trial',
+      at: trial.startedAt,
+      target: Date.now() + 15 * minute,
+      deadline: Date.now() + 30 * minute,
+    },
+  });
+  const admit = task.execution.admit;
+  task.execution.admit = async (...args) => ({
+    ...(await admit(...args)),
+    isolatedTrial: async () => ({ ...trial, answer: { ordinal: 1, activation } }),
+  });
+  return fixture;
+}
+
+test('WFL-16 a retained trial resumes its exact activity and remains subject to independent rejection', async (t) => {
+  const { task, run, events } = await answeredTask(t);
+  const assemble = task.execution.assemble;
+  task.execution.assemble = async (...args) => {
+    task.calls.push('assemble');
+    return assemble(...args);
+  };
+  task.verification.assess = async (_session, _plan, candidate) => {
+    task.calls.push('review');
+    return {
+      kind: 'rejected',
+      candidate: candidate.digest,
+      findings: [
+        { owner: 'owner', criterion: 'accepted', reason: 'Missing record', evidence: ['record'] },
+      ],
+    };
+  };
+  task.delivery.integrate = async () => assert.fail('rejected task reached delivery');
+  const result = await run();
+  assert.equal(task.calls[0], 'accepted/implementation', JSON.stringify(result));
+  assert(task.calls.includes('assemble') && task.calls.includes('review'), JSON.stringify(result));
+  assert(events.some((e) => 'verdict' in e && e.verdict.kind === 'rejected'));
+  assert.notEqual(result.kind, 'merged');
+});

@@ -166,3 +166,34 @@ for (const catalog of [true, false])
       else await assert.rejects(project.assemble(), /ordinary owner gate selected|Recheck work/);
     },
   );
+
+test('EX-11 only an admitted answer freezes checked edits until the next admitted correction', async (t) => {
+  const { task } = new RecoveredProject(t);
+  const node = { id: 'catalogue', owner: 'work' };
+  const workspace = openContribution(task, node);
+  await workspace.run(async () => {
+    const observation = {
+      milestone: node.id,
+      owner: node.owner,
+      step: 'implementation',
+      authority: task.capture.source.revision,
+      head: workspace.head(),
+      observations: 'Prior verification',
+      evidence: 'frozen',
+    };
+    task.note({
+      operatorObservation: {
+        ...observation,
+        evidenceOnly: { source: 'source', base: observation.head, criteria: [] },
+      },
+    });
+    change(task, 'checked.txt', 'before admission');
+    const trial = { node: node.id, phase: 'trial', evidence: observation.evidence };
+    task.note({ milestoneTiming: trial });
+    assert.throws(() => change(task, 'checked.txt', 'during freeze'), /read-only/);
+    task.note({ operatorObservation: { ...observation, evidence: 'correction' } });
+    assert.throws(() => change(task, 'checked.txt', 'pending correction'), /read-only/);
+    task.note({ milestoneTiming: { ...trial, evidence: 'correction' } });
+    change(task, 'checked.txt', 'after correction');
+  });
+});

@@ -2,14 +2,15 @@ import {
   committedObservation,
   confirmEvidence,
   evidenceOnly,
-  type Observation,
+  type RecordEntry,
 } from './evidence-only.js';
+import { git } from './git.js';
 import { authorizedTrial } from './isolated-attempt.js';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { retainedCapture } from './isolated-attempt.js';
 import type { HostTask } from './index.js';
-import type { ActivityCheckpoint, TaskOutcome } from '../../workflow/src/index.js';
+import type { ActivityCheckpoint, TaskEvent, TaskOutcome } from '../../workflow/src/index.js';
 import type { Milestone } from '../../direction/src/index.js';
 import { investigation } from './diagnostic-check.js';
 import type { ObligationFact } from './obligation.js';
@@ -18,14 +19,12 @@ import { probeTestStack } from './test-stack.js';
 import { predecessorBinding, type StackObservation } from './test-stack-protocol.js';
 
 type Binding = NonNullable<StackObservation['predecessor']>;
-type Event = {
-  contributionNode?: string;
+type Event = RecordEntry & {
   developmentServices?: StackObservation;
   contributionConfirmed?: string;
   contributionBranch?: string;
   activation?: ActivityCheckpoint;
   capabilityResolution?: Resolution;
-  operatorObservation?: Observation;
 };
 
 function authorizedChecks(task: HostTask, owner: string, activity: string, predecessor?: Binding) {
@@ -117,8 +116,33 @@ export async function operatorDisposition(task: HostTask, signal: AbortSignal, t
   const gate = task.history().findLast((e) => 'clarification' in e)?.clarification;
   if (!gate?.answer || !gate.evidence || gate.scope !== latest.clarification.scope) return;
   const proof = disposition(gate.answer, last);
-  if (!proof) return;
+  if (
+    !proof ||
+    (proof.action === 'resumeEscalation' && answered(pending, last, proof.ordinal, gate.evidence))
+  )
+    return;
   return verifiedDecision(task, proof, last, gate.evidence);
+}
+
+/** Recognize admission even when a resumed edit advanced the head before interruption. */
+function answered(
+  pending: readonly TaskEvent[],
+  last: ActivityCheckpoint,
+  ordinal: number,
+  evidence: string,
+) {
+  return pending.some((event) => {
+    const clock = 'milestoneTiming' in event && event.milestoneTiming;
+    const answer =
+      'recoveredAnswer' in event && event.recoveredAnswer.evidence === evidence
+        ? event.recoveredAnswer
+        : clock &&
+          clock.phase === 'trial' &&
+          clock.node === last.milestone &&
+          clock.evidence === evidence &&
+          clock.answer;
+    return !!answer && answer.ordinal === ordinal && isDeepStrictEqual(answer.activation, last);
+  });
 }
 
 function disposition(answer: string, last: ActivityCheckpoint) {
@@ -148,6 +172,25 @@ function disposition(answer: string, last: ActivityCheckpoint) {
   return proof;
 }
 
+/** Before the first edit the recorded workspace base is the only eligible checkpoint. */
+function untouched(
+  task: HostTask,
+  events: Event[],
+  activation: ActivityCheckpoint,
+  proof: z.output<typeof decision>,
+) {
+  if (proof.action !== 'resumeEscalation') return false;
+  const binding = events.findLast(
+    (e) => e.contributionWorkspace?.id === activation.milestone,
+  )?.contributionWorkspace;
+  return (
+    binding?.owner === activation.owner &&
+    binding.branch === proof.branch &&
+    binding.base === proof.head &&
+    git(task.capture.source.root, 'rev-parse', 'refs/heads/' + binding.branch) === binding.base
+  );
+}
+
 /** Identify the precise stopped request, including reissues with identical prose. */
 function verifiedDecision(
   task: HostTask,
@@ -162,9 +205,9 @@ function verifiedDecision(
     (e) => e.contributionNode === activation.milestone && e.contributionConfirmed,
   );
   if (
-    !saved ||
-    saved.contributionConfirmed !== proof.head ||
-    saved.contributionBranch !== proof.branch ||
+    !(saved
+      ? saved.contributionConfirmed === proof.head && saved.contributionBranch === proof.branch
+      : untouched(task, history, activation, proof)) ||
     proof.receipt !== task.journal.stagingReceipt ||
     proof.execution !== task.taskID ||
     !task.evidence.includes(evidence)
@@ -256,8 +299,8 @@ function validateCaller(task: HostTask, proof: Exclude<Disposition, Resolution>)
     proof.authority !== retainedCapture(task).source.revision ||
     node?.owner !== owner ||
     node.steps[index]?.activity !== step ||
-    cursor?.activities[milestone] !== index ||
-    cursor.accepted?.includes(milestone) ||
+    (cursor?.activities[milestone] ?? 0) !== index ||
+    cursor?.accepted?.includes(milestone) ||
     proof.trialStartedAt > Date.now()
   )
     throw Error('Stale escalation trial');

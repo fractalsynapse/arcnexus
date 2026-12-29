@@ -186,7 +186,9 @@ function resolvedRequests(events: readonly TaskEvent[]) {
 function acknowledgement(event: TaskEvent, activation: ActivityCheckpoint) {
   if (activation.outcome.kind === 'supplier' && 'capabilityResolution' in event)
     return event.capabilityResolution;
-  if (activation.outcome.kind !== 'escalation' || !('milestoneTiming' in event)) return;
+  if (activation.outcome.kind !== 'escalation') return;
+  if ('recoveredAnswer' in event) return event.recoveredAnswer;
+  if (!('milestoneTiming' in event)) return;
   const clock = event.milestoneTiming;
   if (clock.phase === 'trial' && clock.evidence && clock.node === activation.milestone)
     return clock.probe?.log ? clock.probe : clock.answer;

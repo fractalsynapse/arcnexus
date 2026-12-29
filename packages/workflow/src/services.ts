@@ -157,6 +157,7 @@ export type TaskEvent =
       clarification: TaskQuestion & { answer?: string; evidence?: string };
     }
   | { activation: ActivityCheckpoint }
+  | { recoveredAnswer: { activation: ActivityCheckpoint; ordinal: number; evidence: string } }
   | { capabilityResolution: { activation: ActivityCheckpoint; ordinal: number } }
   | { reviewedHold: HoldContext }
   | { reflectionOutcome: Extract<TaskOutcome, { kind: 'merged' | 'planned' | 'satisfied' }> }

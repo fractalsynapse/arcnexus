@@ -1,6 +1,6 @@
 import { handoffReady } from './milestone-graph.js';
 import type { Plan } from '../../direction/src/index.js';
-import type { ActivityCheckpoint, TaskSession, TaskOutcome } from './services.js';
+import type { ActivityCheckpoint, TaskEvent, TaskSession, TaskOutcome } from './services.js';
 import { stopped } from './services.js';
 
 export interface ProbeResolution {
@@ -34,6 +34,7 @@ export interface MilestoneTiming {
   overTarget?: boolean;
   final?: boolean;
 }
+type Trial = NonNullable<Awaited<ReturnType<NonNullable<TaskSession['isolatedTrial']>>>>;
 type Policy = { targetMinutes: number; hardMinutes: number };
 type Running = Required<Pick<MilestoneTiming, 'startedAt' | 'deadline' | 'target'>> & {
   node?: string;
@@ -55,7 +56,7 @@ export class MilestoneTimers {
     private readonly policy: Policy,
     submitted: number,
     parent: AbortSignal,
-    trial?: Awaited<ReturnType<NonNullable<TaskSession['isolatedTrial']>>>,
+    trial?: Trial,
   ) {
     this.signal = AbortSignal.any([parent, this.controller.signal]);
     const history = session.history?.() ?? [];
@@ -63,9 +64,7 @@ export class MilestoneTimers {
     if (events.length) {
       if (events[0]?.phase !== 'submitted') throw Error('Missing submission timing');
       for (const event of events) this.restore(event);
-      if (trial && !events.some((e) => e.phase === 'trial' && e.evidence === trial.evidence)) {
-        this.beginTrial(trial);
-      }
+      if (trial) this.admitTrial(trial, events, history);
     } else {
       const invocation = history.find((e) => 'invocation' in e);
       const at = invocation ? Date.parse(invocation.invocation.startedAt) : submitted;
@@ -96,9 +95,25 @@ export class MilestoneTimers {
   }
 
   /** Start a separately authorized isolated attempt without erasing its predecessor. */
-  private beginTrial(
-    trial: NonNullable<Awaited<ReturnType<NonNullable<TaskSession['isolatedTrial']>>>>,
-  ) {
+  private admitTrial(trial: Trial, clocks: MilestoneTiming[], history: readonly TaskEvent[]) {
+    const prior = clocks.find((e) => e.phase === 'trial' && e.evidence === trial.evidence);
+    if (!prior) return this.beginTrial(trial);
+    // A stopped predecessor may have committed the clock without the caller acknowledgement.
+    if (!trial.answer || prior.answer) return;
+    const { answer, node, evidence, startedAt } = trial;
+    if (
+      prior.probe ||
+      prior.node !== node ||
+      prior.startedAt !== startedAt ||
+      answer.activation.milestone !== node
+    )
+      throw Error('Mismatched isolated trial answer');
+    if (!history.some((e) => 'recoveredAnswer' in e && e.recoveredAnswer.evidence === evidence))
+      this.session.record({ recoveredAnswer: { ...answer, evidence } });
+  }
+
+  /** Persist the admitted trial and caller together before any agent work. */
+  private beginTrial(trial: Trial) {
     const { node, evidence, startedAt } = trial;
     const clock = this.running.get(node);
     if (

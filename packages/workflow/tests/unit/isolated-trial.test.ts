@@ -142,3 +142,32 @@ test('WFL-16 an independent trial matches one exact expiry and does not renew on
     1,
   );
 });
+
+test('WFL-16 replay binds a stopped answer to its previous trial without renewing the clock', (t) => {
+  const { session, events } = stopped();
+  const activation = stoppedEscalation();
+  session.record({ activation });
+  const trial = {
+    node: String(activation.milestone),
+    evidence: 'first-answer',
+    startedAt: Date.now(),
+  };
+  new MilestoneTimers(session, policy, 0, t.signal, trial);
+  const count = events.length;
+  const answer = { ordinal: 1, activation };
+  const resume = (input = trial) =>
+    new MilestoneTimers(session, policy, 0, t.signal, { ...input, answer });
+  const pending = () =>
+    restorePosition(events, new Map(), new Set()).pending.filter((e) => 'activation' in e);
+  assert.throws(() => resume({ ...trial, startedAt: trial.startedAt + 1 }), /Mismatched/);
+  assert.throws(() => resume({ ...trial, node: 'foreign' }), /Mismatched/);
+  assert.equal(pending().length, 1);
+  resume();
+  assert.equal(pending().length, 0);
+  assert.equal(resume().accept(trial.node, false).deadline, trial.startedAt + 1800000);
+  assert.equal(
+    events.filter((e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'trial').length,
+    1,
+  );
+  assert.equal(events.slice(count).filter((e) => !('milestoneTiming' in e)).length, 1);
+});

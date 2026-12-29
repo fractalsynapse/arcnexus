@@ -21,7 +21,9 @@ export interface Observation {
   head: string;
   evidenceOnly?: z.output<typeof evidenceOnly>;
 }
-interface RecordEntry {
+export interface RecordEntry {
+  position?: unknown;
+  repair?: { milestone: string };
   milestoneTiming?: { phase: string; node?: string; evidence?: string };
   operatorObservation?: Observation;
   contributionWorkspace?: { id: string; owner: string; branch: string; base: string };
@@ -113,7 +115,8 @@ function verifyBranch(
 export function committedObservation(events: readonly RecordEntry[], id: string, source?: string) {
   const commits = new Set<string>();
   for (let i = events.length - 1; i >= 0; i--) {
-    const { milestoneTiming: clock, operatorObservation: answer } = events[i]!;
+    const { milestoneTiming: clock, operatorObservation: answer, position, repair } = events[i]!;
+    if (!source && position && repair?.milestone === id) return;
     if (
       answer?.milestone === id &&
       commits.has(answer.evidence) &&
@@ -125,7 +128,7 @@ export function committedObservation(events: readonly RecordEntry[], id: string,
   }
 }
 
-/** Only a later admitted operator answer may release the frozen contribution. */
+/** A committed rewind or superseding answer ends the frozen disposition. */
 export function clearance(task: HostTask, id: string) {
   const latest = committedObservation(task.observations<RecordEntry>(), id);
   return latest?.evidenceOnly && latest;
