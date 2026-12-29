@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { reviewLease, validateReviewLease } from './prepared-recovery.js';
 import { currentContribution } from './milestone-workspace.js';
 import { publishTaskProgress } from './task-records.js';
@@ -7,7 +9,14 @@ import type { ActivityCheckpoint } from '../../workflow/src/index.js';
 import { digest, editFingerprint, protectedFingerprint, type ObservedEdit } from './edits.js';
 import { Architecture } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
-import { checkoutPreimage, committedDiff, git, gitBlob, gitChangedPaths } from './git.js';
+import {
+  normalizedText,
+  checkoutPreimage,
+  committedDiff,
+  git,
+  gitBlob,
+  gitChangedPaths,
+} from './git.js';
 import { boundContributor } from './contributor-import.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import { architectureCheckpoint } from './architecture-edits.js';
@@ -54,18 +63,31 @@ export function checkoutHistory(task: HostTask, id: string): import('./git.js').
     base,
     updates,
     validate(root, path, before, after) {
-      const index = intents.findLastIndex(
-        (e) =>
-          e.contributionCheckpoint &&
-          gitChangedPaths(
-            root,
-            e.contributionCheckpoint.parent,
-            e.contributionCheckpoint.head,
-          ).includes(path),
-      );
-      checkedWrites(task, path, digest(before), digest(after), intents.slice(index + 1), root);
+      const state = writeHistory(root, path, digest(before), intents);
+      checkedWrites(task, path, state.original, digest(after), state.remaining, root);
     },
   };
+}
+
+/** A supplier resets a path. A local checkpoint keeps the bytes actually written by the Host. */
+function writeHistory(root: string, path: string, blob: string | null, events: CheckoutEvent[]) {
+  const at = events.findLastIndex(
+    (e) =>
+      e.contributionCheckpoint &&
+      gitChangedPaths(
+        root,
+        e.contributionCheckpoint.parent,
+        e.contributionCheckpoint.head,
+      ).includes(path),
+  );
+  const remaining = events.slice(at + 1);
+  const change = events[at];
+  if (!change || change.dependencyIntent) return { original: blob, remaining };
+  const prior = events
+    .slice(0, at)
+    .flatMap((e) => e.editIntent ?? [])
+    .findLast((edit) => edit.path === path);
+  return { original: prior?.after ?? blob, remaining };
 }
 
 /** Commit checked work and move the activity cursor only after the remote checkpoint is observed. */
@@ -271,32 +293,55 @@ export function stageCheckedTree(task: HostTask) {
   const intents = events.slice(from + 1);
   const staged = gitChangedPaths(worktree, '--cached', 'HEAD');
   const paths = pendingPaths(worktree, staged);
-  const expected = [...paths].map((path) => {
-    const before = snapshot(worktree, head, path);
-    const after = protectedFingerprint(worktree, path);
-    const original = checkedPreimage(task, path, before.digest, intents);
-    const allowed = checkedWrites(task, path, original, after, intents);
-    if (staged.includes(path))
-      assertSnapshot(path, snapshot(worktree, '', path), before.mode, allowed);
-    return { path, after, mode: before.mode };
-  });
+  const expected = [...paths].map((path) =>
+    checkedPathState(task, path, head, intents, staged.includes(path)),
+  );
   git(worktree, 'add', '-A', '--', '.');
   for (const { path, after, mode } of expected)
-    assertSnapshot(path, snapshot(worktree, '', path), mode, new Set([after]));
+    assertSnapshot(path, snapshot(worktree, '', path), mode, after);
   return git(worktree, 'write-tree');
 }
 
-function checkedPreimage(
+function checkedPathState(
   task: HostTask,
   path: string,
-  blob: string | null,
+  head: string,
   intents: CheckpointEvent[],
+  staged: boolean,
 ) {
+  const root = task.worktree!;
+  const before = snapshot(root, head, path);
+  const after = protectedFingerprint(root, path);
   const scope = currentContribution(task);
-  const first = intents.flatMap((e) => e.editIntent ?? []).find((edit) => edit.path === path);
-  if (!scope || !blob || !first || first.before === blob) return blob;
-  const prior = checkoutPreimage(scope.path, path, checkoutHistory(task, scope.binding.id));
-  return prior ? digest(prior) : blob;
+  let original = before.digest;
+  const first = intents.flatMap((e) => e.editIntent ?? []).find((e) => e.path === path);
+  if (scope && first?.before !== original) {
+    const all = task
+      .observations<CheckoutEvent>()
+      .filter((e) => e.contributionBranch === scope.branch);
+    const own = all.slice(all.findLastIndex((e) => e.contributionMaterialized) + 1);
+    const state = writeHistory(root, path, original, own);
+    const prior = checkoutPreimage(root, path, checkoutHistory(task, scope.binding.id));
+    original = prior ? digest(prior) : state.original;
+    intents = state.remaining;
+  }
+  const allowed = checkedWrites(task, path, original, after, intents);
+  const hashes = scope && after ? stagedDigests(root, path, after) : new Set([after]);
+  if (staged)
+    assertSnapshot(path, snapshot(root, '', path), before.mode, new Set([...allowed, ...hashes]));
+  return { path, after: hashes, mode: before.mode };
+}
+
+function stagedDigests(root: string, path: string, after: string) {
+  const raw = readFileSync(join(root, path));
+  if (digest(raw) !== after) throw Error('Unrecorded write: ' + path);
+  const hashes = new Set<string | null>([after]);
+  if (raw.includes('\r\n')) {
+    const blob = git(root, 'hash-object', '-w', '--path=' + path, '--', path);
+    const normalized = normalizedText(raw);
+    if (normalized.equals(gitBlob(root, blob))) hashes.add(digest(normalized));
+  }
+  return hashes;
 }
 
 function pendingPaths(worktree: string, staged: string[]) {

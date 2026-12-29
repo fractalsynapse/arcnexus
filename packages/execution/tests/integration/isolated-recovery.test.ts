@@ -1,6 +1,6 @@
 import { git } from '../../src/git.js';
 import assert from 'node:assert/strict';
-import { mkdirSync, existsSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs';
+import { rmSync, mkdirSync, existsSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
@@ -249,8 +249,13 @@ for (const stage of ['registered', 'rendered', 'lock', 'empty', 'initializing', 
     const { task, node, space, path, lock, head } = await interruptedRegistration(t, stage);
     const resume = () =>
       openContribution(task, node).run(async () => readFileSync(join(space.path, path), 'utf8'));
+    if (lock) {
+      assert.throws(resume, /lock/i);
+      assert.equal(readFileSync(lock, 'utf8'), 'unrelated');
+      assert(!existsSync(join(space.path, path)));
+      rmSync(lock);
+    }
     assert.equal(await resume(), 'authorized\r\n');
-    if (lock) assert.equal(readFileSync(lock, 'utf8'), 'unrelated');
     assert.equal(await resume(), 'authorized\r\n');
     assert.equal(
       task
@@ -353,3 +358,27 @@ test('EX-11 receipt history follows a changed supplier path', async (t) => {
     assert.equal(readFileSync(join(space.path, path), 'utf8'), 'supplier\n'),
   );
 });
+
+for (const separate of [false, true])
+  test(
+    'EX-11 retain normalized checked text across checkpoints, unrelated=' + separate,
+    async (t) => {
+      const { task, node, space, path, resume, content } = await normalizedWrite(t, true);
+      const edit = (file: string, value: string) =>
+        space.run(async () => {
+          const expected = editFingerprint(space.path, task.capture, node.owner, file);
+          task.edits(node.owner, 'implementation', [{ path: file, expected, content: value }]);
+        });
+      if (separate) {
+        await edit(path, content);
+        git(space.path, 'add', path);
+        await edit('baseline.txt', 'different');
+        await space.run(async () => assert(saveCheckpoint(task)));
+      }
+      const changed = separate ? 'revised\n' : 'revised\r\n';
+      await edit(path, changed);
+      assert.equal(await resume(), changed);
+      await space.run(async () => assert(saveCheckpoint(task)));
+      assert.equal(await resume(), changed);
+    },
+  );

@@ -85,8 +85,8 @@ export function checkoutPreimage(root: string, path: string, history: Checkout) 
 export function verifyContributionBytes(root: string, tree: string, history: Checkout) {
   requirePrivateCheckout(root, root);
   const sources = pathOrigins(root, history);
-  if (tree !== 'HEAD')
-    for (const path of gitChangedPaths(root, 'HEAD', tree)) sources.set(path, null);
+  const staged = new Set(tree === 'HEAD' ? [] : gitChangedPaths(root, 'HEAD', tree));
+  for (const path of staged) sources.set(path, null);
   const files = git(root, 'ls-tree', '-rz', tree).split('\0').filter(Boolean);
   const directory = mkdtempSync(join(tmpdir(), 'arcnexus-expected-'));
   try {
@@ -99,12 +99,22 @@ export function verifyContributionBytes(root: string, tree: string, history: Che
         source === null ? undefined : render(source ?? history.base),
         entry,
         path,
-        history.validate,
+        staged.has(path) ? normalizedPreview : history.validate,
       );
     }
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+}
+
+/** Translate CRLF without changing any other byte. */
+export function normalizedText(raw: Buffer) {
+  return Buffer.from(raw.toString('latin1').replaceAll('\r\n', '\n'), 'latin1');
+}
+
+/** The private staging preview has already validated the exact checked-write chain. */
+function normalizedPreview(_root: string, path: string, blob: Buffer, raw: Buffer) {
+  if (!blob.equals(normalizedText(raw))) throw Error('Unrecorded conversion: ' + path);
 }
 
 /** Render each actual checkout once. Preserve the original attributes for untouched files. */
@@ -160,6 +170,26 @@ function checkRegularEntry(file: string, path: string, mode?: string, type?: str
     throw Error('Unrecorded contribution entry: ' + path);
 }
 
+/** Identify even a missing checkout by its unique, private administrative backpointer. */
+function verifyAdministrativeRecord(common: string, path: string) {
+  const registry = join(common, 'worktrees');
+  const owners = readdirSync(registry, { withFileTypes: true }).filter((entry) => {
+    if (!entry.isDirectory()) return false;
+    const link = join(registry, entry.name, 'gitdir');
+    const stat = lstatSync(link, { throwIfNoEntry: false });
+    if (!stat?.isFile() || stat.nlink !== 1) return false;
+    if (readFileSync(link, 'utf8').trimEnd() !== join(path, '.git')) return false;
+    assertUnlocked(join(registry, entry.name, 'index'));
+    return true;
+  });
+  if (owners.length !== 1) throw Error('Missing or foreign contribution registration');
+}
+
+/** Never admit a writer or publish checkout files against a locked index. */
+function assertUnlocked(index: string) {
+  if (lstatSync(index + '.lock', { throwIfNoEntry: false })) throw Error('Foreign Git index lock');
+}
+
 /** Check both directions of the link before inspecting the worktree's index or unlocking it. */
 export function registeredCheckout(root: string, path: string, branch: string) {
   const common = git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir');
@@ -170,6 +200,7 @@ export function registeredCheckout(root: string, path: string, branch: string) {
   const here = rows[0];
   if (rows.length > 1 || registrations.some((row) => row !== here && row.includes(branch)))
     throw Error('Ambiguous contribution registration');
+  if (here) verifyAdministrativeRecord(common, path);
   if (!existsSync(path)) return here;
   const control = join(path, '.git');
   const admin = readFileSync(control, 'utf8').trimEnd().slice('gitdir: '.length);
@@ -199,6 +230,8 @@ export function requirePrivateCheckout(root: string, checkout: string) {
     if (!directory.isDirectory() || !control.isFile() || control.nlink !== 1)
       throw Error('Untrusted Git control file');
   }
+  if (root === checkout)
+    assertUnlocked(git(root, 'rev-parse', '--path-format=absolute', '--git-path', 'index'));
   if (externalFilters(root).size)
     throw Error('External Git filters are unavailable for isolated recovery');
 }
@@ -231,6 +264,7 @@ export function pendingDependency(root: string) {
  */
 export function populateRegistration(root: string, expected: string) {
   const index = git(root, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
+  assertUnlocked(index);
   if (existsSync(index)) return;
   const dir = mkdtempSync(join(dirname(index), 'restoring-'));
   try {
