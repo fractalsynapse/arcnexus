@@ -88,6 +88,21 @@ function writeHistory(root: string, path: string, blob: string | null, events: C
   return { original: saved?.digest ?? blob, remaining };
 }
 
+/** A normalized blob needs both the recorded checked write and its actual checkpoint digest. */
+export function matchesCheckedDocument(
+  task: HostTask,
+  branch: string,
+  edit: ObservedEdit,
+  blob: string,
+) {
+  const root = task.config.capture.source.root;
+  const stored = digest(gitBlob(root, blob));
+  if (stored === edit.after) return true;
+  if (stored !== edit.normalized) return false;
+  const records = task.observations<CheckoutEvent>().filter((e) => e.contributionBranch === branch);
+  return writeHistory(root, edit.path, stored, records).original === edit.after;
+}
+
 /** Commit checked work and move the activity cursor only after the remote checkpoint is observed. */
 export async function checkpoint(
   task: HostTask,

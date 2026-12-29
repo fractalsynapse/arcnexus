@@ -1,10 +1,10 @@
-import { checkoutHistory } from './checkpoint.js';
+import { checkoutHistory, matchesCheckedDocument } from './checkpoint.js';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import type { Milestone } from '../../direction/src/index.js';
 import type { HostTask } from './index.js';
-import { digest, requiresArchitectureApproval, type ObservedEdit } from './edits.js';
-import { contributionStatus, git, gitBlob, gitChangedPaths } from './git.js';
+import { requiresArchitectureApproval, type ObservedEdit } from './edits.js';
+import { contributionStatus, git, gitChangedPaths } from './git.js';
 
 /** An invalid submitted decision needs a corrected answer, while infrastructure failures are retryable. */
 export class InvalidDisposition extends Error {}
@@ -119,7 +119,7 @@ function verifyBranch(
       !['', '100644'].includes(entry(root, base, path)[0] ?? '') ||
       mode !== '100644' ||
       !blob ||
-      digest(gitBlob(root, blob)) !== edit.after
+      !matchesCheckedDocument(task, branch, edit, blob)
     )
       throw new InvalidDisposition('Evidence-only completion requires unchanged behavior: ' + path);
   }

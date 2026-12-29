@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { digest } from '../../src/edits.js';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { git } from '../../src/git.js';
@@ -121,4 +122,19 @@ function archiveBase(root: string, executable: boolean) {
 export function commitArchive(root: string) {
   git(root, 'commit', '--allow-empty', '-m', 'Archive checkpoint');
   return git(root, 'rev-parse', 'HEAD');
+}
+
+export function stageDocument(root: string, variant: string) {
+  const path =
+    variant === 'code' ? 'behavior.ts' : variant === 'template' ? 'template.md' : 'guide.md';
+  if (variant === 'converted') git(root, 'config', 'core.autocrlf', 'input');
+  writeFileSync(join(root, path), variant === 'converted' ? 'recorded\r\n' : 'recorded');
+  if (variant === 'demote') chmodSync(join(root, path), 0o644);
+  if (variant === 'mode') chmodSync(join(root, path), 0o755);
+  git(root, 'add', path);
+  const receipt =
+    variant === 'converted'
+      ? { path, after: digest('recorded\r\n'), normalized: digest('recorded\n') }
+      : { path, after: digest(variant === 'digest' ? 'different' : 'recorded') };
+  return { path, receipt };
 }

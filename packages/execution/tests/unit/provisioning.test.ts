@@ -1,13 +1,18 @@
 import { cpSync, linkSync, existsSync, chmodSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { digest } from '../../src/edits.js';
 import { git } from '../../src/git.js';
 import { missingPrediction } from '../../src/sequence-replay.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { supplierAssignment } from '../../src/supplier-context.js';
 import { isolatedTrial as proposedTrial } from '../../src/provisioning.js';
-import { fixture, node, heldArchive, commitArchive } from '../fixtures/held-archive.js';
+import {
+  stageDocument,
+  fixture,
+  node,
+  heldArchive,
+  commitArchive,
+} from '../fixtures/held-archive.js';
 
 import type { HostTask } from '../../src/index.js';
 
@@ -263,38 +268,27 @@ test('recovery can skip inapplicable steps but cannot jump past required work', 
   await assert.rejects(run(), /Stale escalation/);
 });
 
-function stageDocument(root: string, variant: string) {
-  const path =
-    variant === 'code' ? 'behavior.ts' : variant === 'template' ? 'template.md' : 'guide.md';
-  writeFileSync(join(root, path), 'recorded');
-  if (variant === 'demote') chmodSync(join(root, path), 0o644);
-  if (variant === 'mode') chmodSync(join(root, path), 0o755);
-  git(root, 'add', path);
-  return path;
-}
-
 function documented(t: import('node:test').TestContext, variant: string) {
   const state = unchangedArchive(t, variant === 'demote');
   const { task, events, proof, gate, evidenceOnly } = state;
   const root = task.worktree!;
-  const path = stageDocument(root, variant);
+  const { path, receipt } = stageDocument(root, variant);
   const parent = proof.head;
-  const head = commitArchive(root);
-  proof.head = head;
-  const contributionBranch = proof.branch;
+  const head = (proof.head = commitArchive(root));
   const contributionNode = node.id;
   events[3] = {
-    contributionBranch,
+    contributionBranch: proof.branch,
     contributionNode,
     contributionConfirmed: head,
-    contributionCheckpoint: { parent, head },
+    contributionCheckpoint: {
+      parent,
+      head,
+      ...(variant === 'converted' && { converted: [{ path, digest: receipt.after }] }),
+    },
   };
   const original = events[4] as { operatorObservation: { head: string } };
   original.operatorObservation.head = head;
-  const edits =
-    variant === 'missing'
-      ? []
-      : [{ path, after: digest(variant === 'digest' ? 'different' : 'recorded') }];
+  const edits = variant === 'missing' ? [] : [receipt];
   events.splice(3, 0, { contributionNode, activity: 'documentation', owner: node.owner, edits });
   const nonBehavioralDocuments = [variant === 'template' ? 'guide.md' : path];
   gate.answer = JSON.stringify({
@@ -310,6 +304,7 @@ test('only checked documentation can precede a freeze and a clean changed commit
     await assert.rejects(isolatedTrial(task, t.signal), /unchanged behavior/);
     assert(missingPrediction(task, milestone, 'implementation'));
   }
+  assert(await isolatedTrial(documented(t, 'converted').task, t.signal));
   const { task, gate, events, milestone } = documented(t, 'permitted');
   await isolatedTrial(task, t.signal);
   events.push(trialRecord(gate.evidence));

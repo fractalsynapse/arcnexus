@@ -1,6 +1,14 @@
 import { git } from '../../src/git.js';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, existsSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs';
+import {
+  lstatSync,
+  rmSync,
+  mkdirSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  symlinkSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
@@ -429,3 +437,17 @@ for (const phase of ['overwrite', 'staged', 'intent'])
     writeFileSync(file, retained);
     assert.equal(await resume(), retained);
   });
+
+test('EX-11 index is published with a single name before restoration acknowledgement', async (t) => {
+  const { task, node, space } = await interruptedRegistration(t, 'registered');
+  const note = task.note.bind(task);
+  const hook = t.mock.method(task, 'note', (event: Record<string, unknown>) => {
+    if (event.contributionMaterialized) throw Error('worker lost');
+    note(event);
+  });
+  assert.throws(() => openContribution(task, node), /worker lost/);
+  hook.mock.restore();
+  const index = git(space.path, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
+  assert.equal(lstatSync(index).nlink, 1);
+  assert.equal(openContribution(task, node).verifiedHead(), space.head());
+});

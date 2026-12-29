@@ -3,7 +3,6 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
-  linkSync,
   renameSync,
   readdirSync,
   existsSync,
@@ -288,7 +287,9 @@ export function populateRegistration(root: string, expected: string) {
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
-    linkSync(stage + '.index', index);
+    assertUnlocked(index);
+    if (lstatSync(index, { throwIfNoEntry: false })) throw Error('Concurrent index publication');
+    renameSync(stage + '.index', index);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
