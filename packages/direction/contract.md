@@ -107,7 +107,7 @@ separate from intent and planned verification.
 | DI-13 | A human clarification records its requesting actor and position. The original activity receives the complete recorded answer on continuation, including after restart without a duplicate prompt. |
 | DI-14 | The plan render after `revise` differs from the previous render only in the fields the observation changed, so plan evolution is reviewable as a diff. |
 | DI-15 | The same planner handles the initial sequence and a supplier request without a separate admission or retirement process. |
-| DI-16 | Conflicting standalone or project-exclusive work is refused rather than queued. Independently admitted hosted goals can both be planned and revised without changing each other’s retained plan, position, issue or acceptance. |
+| DI-16 | Conflicting standalone or project-exclusive work is refused rather than queued. Goals in independent hosted receipts, including inventory Run and refinement, can be planned and revised concurrently without changing each other’s retained plan, position, issue or acceptance. |
 | DI-17 | A verified staging goal closes after the configured checks and review are observed and the provider reports its merge identity. The host can integrate once gates are satisfied. |
 | DI-19 | The first build refuses a component-scoped workday directive with a stated reason. |
 | DI-20 | The director selects a supplier from a Team view. An unowned resource or ownership collision is reported with affected resources and owners instead of guessing a recipient. A supplier request grants no write authority. |

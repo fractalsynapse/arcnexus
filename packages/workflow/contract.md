@@ -129,8 +129,10 @@ order for each requested round. The default count is one. Run captures the
 verified priority-ordered inventory after the first two phases and invokes the
 Director for every goal regardless of existing passing measures. Every new round
 reassesses guides and consumes prior results; no-change assessments remain valid.
-Use the existing Coordination store and retain the project-exclusive reservation
-across sequential phase and task sessions. A pending approval preserves the exact phase and proposal.
+Use the existing Coordination store across sequential phase and goal sessions.
+Standalone refinement and explicitly project-exclusive invocations retain their
+reservations through phase transitions and approval waits. Completing a child
+cannot release an ancestor's reservation.
 Restart resumes the same invocation and first unfinished position without duplicate
 issues, edits or PRs. Runtime updates may be adopted only at a recorded validated
 safe boundary, with uncertain effects reconciled before continuing. The same
@@ -139,16 +141,40 @@ timing and reported usage overall and per profile. Later Plan and Architect
 assessments consume these measurements to optimize useful outcomes, reliability
 and attributable cost without adding quantitative work limits.
 
-A hosted explicit single-task Run may overlap another independent hosted
-single-task Run under separate admitted scopes. Each runs the same Director,
-milestones, independent review and delivery lifecycle with its admitted inputs.
-Plan, Architect, unqualified inventory Run and refinement remain project-exclusive.
-A supplier, repair, approval pause or retry inside a run uses that execution's
-existing sequencing and retained history. Completing or cancelling one invocation
-cannot advance another. Workflow routes a stale staging basis or conflict back to
-the accountable owner and preserves the original accepted criteria and valid
-receipts. A changed assembled tree or staging basis requires fresh affected
-verification and an applicable independent verdict before publication.
+Independent hosted Plan, Architect, explicit task Run, inventory Run and
+refinement invocations may overlap under separate [Coordination](../coordination/contract.md)
+admissions. Each retains its own receipt, execution identity, captured inputs,
+workspace, fenced writer and evidence. Each phase uses its existing lifecycle.
+A hosted Run may advance ready independent milestones concurrently under
+separate ownership fences. Each milestone's activities remain sequential.
+Inventory goals retain their pinned priority order and respect dependencies.
+Standalone SQLite work remains sequential.
+
+Use Coordination's durable eligibility and ready-receipt ordering, including
+priority inheritance for focused prerequisites. An unanswered hosted approval
+releases worker capacity and retains the exact receipt, phase, gate, baseline,
+proposal and cursor. Apply an answer only to the addressed gate. Commands
+exposes each receipt's priority and its applicable capacity, dependency,
+approval, yielded background and guarded publication waits.
+
+When eligible higher-priority work contends for its worker, background
+refinement yields at the next completed phase or goal boundary. Reconcile the
+effects and persist the completed boundary, checkpoint and first unfinished
+position before releasing the fenced claim. On recovery or resumption, use the
+same receipt and retained round, phase, goal and activity positions, pinned
+inventory, completed outcomes, checkpoints, proposals and complete answers.
+Reconcile uncertain effects before continuing so interruption on either side of
+the durable boundary cannot duplicate an effect. A supplier, repair or retry
+uses the execution's existing sequencing and retained history. Completing or
+cancelling one invocation cannot advance another.
+
+If staging advanced while work was suspended, refresh affected pending work and
+its evidence while preserving the original capture, accepted criteria and
+completed history. Retain completed observations and approvals whose inputs
+and authority still apply. Workflow routes a stale staging basis or conflict
+back to the accountable owner and retains valid receipts. A changed assembled
+tree or staging basis requires fresh affected verification and an applicable
+independent verdict before publication through Delivery's guarded publisher.
 
 ## Project and task loops
 
@@ -208,7 +234,7 @@ update is pending.
 | --- | --- |
 | WFL-1 | Commands submits a task, and Workflow invokes the Director, preserves each selected contribution and its complete captured sequence across interruptions and supplier returns, executes it in full, then invokes the final Reviewer and authorized host integration through their existing boundaries. |
 | WFL-2 | A supplier request or rejected verdict goes to Direction. The recorded revised plan controls what Workflow executes next. |
-| WFL-3 | A competing goal cannot enter a standalone or exclusive lane, or acquire an active logical task identity. Cancellation retains progress and evidence for the addressed invocation through the existing Execution and Coordination services. |
+| WFL-3 | Conflicting standalone or project-exclusive admission and duplicate active logical task identities are refused. Eligible focused Plan, Architect and task Run receipts can all complete while the same independent hosted background receipt remains unfinished. An unanswered hosted approval releases the worker while preserving its exact gate. Cancellation retains progress and evidence for the addressed invocation through the existing Execution and Coordination services. |
 | WFL-4 | Inspecting an actor and activity creates no admitted task, workflow state or activation. |
 | WFL-5 | A correction that resolves a compiler error and exposes a different assertion failure returns the exact new finding to the accountable activity. Local rewinds remain within its milestone and preserve original ownership and acceptance without another Director call. |
 | WFL-6 | A repeated unchanged diagnostic with unchanged relevant inputs holds or explicitly escalates before another identical correction. Human approvals concern objectives and architecture. Unavailable external prerequisites retain named holds. |
@@ -221,7 +247,7 @@ update is pending.
 | WFL-13 | A pending Architect review resumes after restart. Revision feedback produces a freshly reviewable batch within the same execution. Approval of that batch continues to the next authorized stage without a separate application confirmation. |
 | WFL-14 | The Architect approval and committed application occur before Director activates for assignments. Each affected steward receives a separate exact human approval. Its approved file commit precedes dependent work. Decline at the initial Architect gate creates no delivery work or review record. |
 | WFL-15 | The issue and central integration branch precede the Director. Preserve one work record, staging review and Architect timeline through approvals, retries and restart. Declined batches or failed required checks block integration and preserve earlier checkpoints. |
-| WFL-16 | Independent hosted invocations retain separate graphs, work records, questions, checkpoints and staging reviews. Within a Run, ready independent nodes can overlap under separate ownership fences. Preserve completed nodes on revision and recover by identity. A project with milestone timing records the original submission and one deadline per dispatched node. Include setup, waits, repairs, Reflection, verification and integration. Charge final delivery to the last milestone. Abort all activity on the first expired deadline and retain that outcome across worker recovery. Activities within a node, dependent goals and standalone work remain sequential. |
+| WFL-16 | Independent hosted Plan, Architect, explicit task Run, inventory Run and refinement retain separate receipts and any associated graphs, work records, questions, checkpoints and staging reviews. Within a hosted Run, ready independent nodes can overlap under separate ownership fences. Preserve completed nodes on revision and recover by identity. Under higher-priority contention, background refinement persists a reconciled completed phase or goal boundary before yielding and resumes the same receipt at the first unfinished position with its pinned inventory and complete answers. Staging movement refreshes affected pending work and evidence while retaining still-applicable completed observations and approvals. A project with milestone timing records the original submission and one deadline per dispatched node. Include setup, waits, repairs, Reflection, verification and integration. Charge final delivery to the last milestone. Abort all activity on the first expired deadline and retain that outcome across worker recovery. Activities within a node, dependent goals and standalone work remain sequential. |
 | WFL-17 | A failed landed staging check reaches Direction on the original invocation and a production incident reaches Direction with release evidence. Each correction receives applicable verification and independent council review together before integration. |
 | WFL-18 | Documentation activates first when declared first, even when existing guidance already covers the assignment. Its no-change evidence and mandatory checks precede Testing. A requested Research activation leaves the position intact. Rewind and restart use the retained sequence; a new corrective assignment starts at its first position. |
 | WFL-19 | A resumed steward reads the original acceptance, confirmed commits, decisions, failed and applicable passing checks, and next action from retained records. Replaying the same workflow event creates no duplicate progress comment. |
