@@ -2,10 +2,6 @@
 
 ## [Unreleased]
 
-- Bind Coordination Testing's tagged PostgreSQL regression check to the admitted
-  Compose `tests` service so the required check routes through the existing
-  Architecture resolver (#864).
-
 - Keep production milestones small and independently acceptable, plan the
   smallest production slice with only its required contract prerequisites, and
   leave unrelated production behavior for a later revision (#864).
