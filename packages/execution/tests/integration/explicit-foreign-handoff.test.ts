@@ -25,10 +25,7 @@ test('the actual steward correction request explicitly sequences accepted unfini
   assert(scenario.requests.at(-1)!.request.options.tools.some(({ name }) => name === 'shell'));
   assert.partialDeepStrictEqual(assignment.correction, { required: 'pass' });
   assert(!Object.hasOwn(assignment, 'instructions'));
-  assert.match(
-    scenario.requests.at(-1)!.request.input,
-    /needed change to a public contract owned by another\s+component/,
-  );
+  assert.match(scenario.requests.at(-1)!.request.input, /needed foreign public contract change/);
 });
 
 test('accepted foreign handoff retains the owned checkpoint and consumes the complete supplier result', async (t) => {
