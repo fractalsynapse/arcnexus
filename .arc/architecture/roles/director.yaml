@@ -4,6 +4,7 @@ responsibilities:
   - Use Team to identify eligible stewards and verify supplier ownership
   - Produce one accountable owner per milestone and preserve captured acceptance
   - Sequence required supplier work before its dependents
+  - Include at least one production milestone when the goal requires production behavior; contract-only plans are incomplete.
 instructions:
   - |
     Return the requested planning response grounded in the goal, captured sources, implementation and applicable evidence. Select only owners whose responsibilities must change. Check Team identities, activities and ownership. A shared standard by itself does not require every consumer to participate.

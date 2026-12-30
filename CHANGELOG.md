@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Require production plans to include production milestones, keep verification
+  scripts Architecture-owned, and treat preapproved contract/guide changes as
+  ordinary work (#880).
+
 - Group production behaviors that share one implementation and verification,
   and report unavailable combined provider evidence at plan time instead of
   assigning a slice that cannot meet the files/min target (#864).

@@ -36,6 +36,15 @@ exposes them separately. Report that missing provider or external input at
 plan time and select a production slice whose captured check can run under the
 available providers.
 
+A plan for a goal with production objectives must include at least one
+production milestone. Contract-only or review-only plans do not complete a
+production goal. Contract, guide and verification-script changes inside an
+architect-preapproved scope are ordinary work in the selected component
+sequence, not separate contract-review milestones; changes outside that scope
+still need approval. Verification scripts are Architecture-owned: a component
+references registered scripts from `.arc/architecture/scripts/`; a steward
+requests a missing script from Architecture rather than authoring one.
+
 Group work by observable behavior. Trace the public action from its initial
 state to every changed effect, including failure and recovery. Identify the
 last component that actually writes each result. Bind each changed capability
