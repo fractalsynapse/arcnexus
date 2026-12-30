@@ -44,6 +44,7 @@ activityFlow:
         parallelWith: npm run build
       - command: npm test -- {owner} --tag postgresql --require-complete true
         fixture: postgresql
+        service: tests
   sequence: [documentation, testing, implementation, review]
   sequences:
     journal-integrated:
