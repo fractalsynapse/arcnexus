@@ -2,6 +2,69 @@ import { team } from '../../team/src/index.js';
 import type { Capture } from '../../architecture/src/index.js';
 import type { Milestone, Plan } from './index.js';
 
+export interface ProfileRequirement {
+  milestone: Milestone;
+  capability: string;
+  provider: string;
+  candidates: readonly string[];
+}
+
+function selectedSequence(node: Pick<Milestone, 'sequence' | 'contribution'>) {
+  return node.sequence ?? node.contribution ?? 'default';
+}
+
+/**
+ * Resolve every pending milestone's required capability deliveries from the component profiles.
+ * A single provider milestone is linked automatically; ambiguous providers must be named.
+ */
+export function profileRequirements(
+  capture: Capture,
+  plan: Plan,
+  completed = 0,
+): ProfileRequirement[] {
+  const providers = team.providers(capture.components);
+  const requirements: ProfileRequirement[] = [];
+  for (const [index, milestone] of plan.milestones.entries()) {
+    if (index < completed) continue;
+    const profile = capture.components[milestone.owner]?.dependencies;
+    for (const { capability, when } of profile?.requires ?? []) {
+      if (when && !when.includes(selectedSequence(milestone))) continue;
+      const provider = providers.get(capability);
+      if (!provider) throw Error('Unknown capability ' + capability);
+      if (provider.available) continue;
+      const candidates = plan.milestones
+        .filter((candidate) => candidate.owner === provider.owner && candidate.id !== milestone.id)
+        .map((candidate) => candidate.id);
+      requirements.push({ milestone, capability, provider: provider.owner, candidates });
+    }
+  }
+  return requirements;
+}
+
+/**
+ * Add the profile-derived provider edge for every unambiguous capability requirement.
+ * Ambiguous providers remain explicit Director choices so a tight graph never guesses.
+ */
+export function linkProfileDependencies(capture: Capture, plan: Plan, completed = 0): Plan {
+  const requirements = profileRequirements(capture, plan, completed);
+  const milestones = [...plan.milestones];
+  for (const { milestone, capability, provider, candidates } of requirements) {
+    const index = milestones.findIndex(({ id }) => id === milestone.id);
+    const current = milestones[index]!;
+    const dependencies = new Set(current.dependsOn ?? []);
+    if (!candidates.length)
+      throw Error(`${current.id} requires a delivery of ${capability} by ${provider}`);
+    if (candidates.some((id) => dependencies.has(id))) continue;
+    if (candidates.length > 1)
+      throw Error(
+        `${current.id} requires a delivery of ${capability} by ${provider}; name one of ${candidates.join(', ')} in dependsOn`,
+      );
+    dependencies.add(candidates[0]!);
+    milestones[index] = { ...current, dependsOn: [...dependencies] };
+  }
+  return { ...plan, milestones };
+}
+
 /** Preserve the Director's tie order independently of forward references. */
 export function orderMilestones(nodes: readonly Milestone[]) {
   const pending = new Map(nodes.map((node) => [node.id, node]));
@@ -30,17 +93,18 @@ export function orderMilestones(nodes: readonly Milestone[]) {
 export function checkDeliveries(capture: Capture, plan: Plan, completed: number) {
   if (plan.milestones.some((m) => m.checkpointFrom)) validateHandoffs(plan.milestones);
   const providers = team.providers(capture.components);
-  const owners = new Map(plan.milestones.map((node) => [node.id, node.owner]));
   for (const node of plan.milestones.slice(completed)) {
     validateEffects(plan, node, providers);
-    const profile = capture.components[node.owner]?.dependencies;
-    for (const { capability, when } of profile?.requires ?? []) {
-      if (when && !when.includes(node.contribution ?? 'default')) continue;
-      const provider = providers.get(capability);
-      if (!provider) throw Error('Unknown capability ' + capability);
-      if (!provider.available && !node.dependsOn?.some((id) => owners.get(id) === provider.owner))
-        throw Error(node.id + ' requires a delivery of ' + capability + ' by ' + provider.owner);
-    }
+  }
+  for (const { milestone, capability, provider, candidates } of profileRequirements(
+    capture,
+    plan,
+    completed,
+  )) {
+    if (!candidates.length)
+      throw Error(`${milestone.id} requires a delivery of ${capability} by ${provider}`);
+    if (!candidates.some((id) => milestone.dependsOn?.includes(id)))
+      throw Error(`${milestone.id} requires a delivery of ${capability} by ${provider}`);
   }
 }
 

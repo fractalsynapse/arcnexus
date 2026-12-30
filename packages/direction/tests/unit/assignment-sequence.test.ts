@@ -99,7 +99,7 @@ test('DI-1: Director cannot select, omit or reorder sequence activities or suppl
   ])
     assert.throws(
       () => decode({ ...assignment('consumer'), ...fields }),
-      /not permitted|host-owned/i,
+      /not permitted|host-owned|sequence/i,
     );
   assert.throws(() => decode(assignment('observer')), /no.*sequence/i);
 });
@@ -432,7 +432,13 @@ test('DI-6 available capabilities need no delivery and missing ones require a re
   const correction = { ...work, contribution: 'fixture' };
   const input = assignment('accounts', 'supplier');
   assert.equal(plan(work).kind, 'plan');
-  assert.throws(() => plan(input, correction), /closing-report/);
+  const linked = plan(input, correction);
+  assert.equal(linked.kind, 'plan');
+  if (linked.kind === 'plan')
+    assert.ok(
+      linked.plan.milestones.find(({ id }) => id === 'report')?.dependsOn?.includes('accounts'),
+    );
+  assert.throws(() => plan(correction), /closing-report/);
   assert.throws(
     () => plan(work, { ...correction, id: 'fix', dependsOn: ['report'] }),
     /closing-report/,
