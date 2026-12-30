@@ -74,9 +74,14 @@ original snapshot at `92fe9377e`.
   blocked immediately at `Missing scoped service for npm run format:check`; that
   combined delivery is reverted. The binding needs a corrected
   architecture/stack decision, not just the accepted contract context.
-- **Corrected binding scope:** allow inventory checks to bind a scoped service,
-  bind Coordination's format and lint checks to the Compose `tests` service,
-  and retest the approved tagged PostgreSQL binding together with it.
+- **Inventory-service attempt:** allowing inventory checks to bind a scoped
+  service and giving Coordination's format/lint checks the `tests` service still
+  blocked at `Missing scoped service for npm run format:check`. Capture shows
+  the real cause: removing `testing` from `optionalDuring` leaves its granted
+  npm shell commands without any permitted verification check, so the Host
+  cannot provision a route for them. This delivery is reverted; restoring
+  testing's inherited optional checks (or binding the tagged PostgreSQL check
+  directly with fixture+service) is the corrected direction.
 
 ## Summary
 
