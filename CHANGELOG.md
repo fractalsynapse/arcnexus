@@ -6,6 +6,10 @@
   scripts Architecture-owned, and treat preapproved contract/guide changes as
   ordinary work (#880).
 
+- Derive milestone dependencies from component capability profiles, allow an
+  explicit named sequence per milestone, and require explicit provider choice
+  when a capability has multiple candidate milestones (#880).
+
 - Group production behaviors that share one implementation and verification,
   and report unavailable combined provider evidence at plan time instead of
   assigning a slice that cannot meet the files/min target (#864).

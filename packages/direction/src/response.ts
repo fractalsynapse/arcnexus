@@ -1,4 +1,4 @@
-import { orderMilestones } from './graph.js';
+import { linkProfileDependencies, orderMilestones } from './graph.js';
 import { citesVerifiedRun } from '../../execution/src/index.js';
 import { InvalidAgentResponse } from '../../agent/src/index.js';
 import { revisionCitation, type Capture } from '../../architecture/src/index.js';
@@ -44,10 +44,11 @@ function bindGraph(capture: Capture, plan: Record<string, unknown>) {
     milestones.push(bindAssignment(capture, value, path));
   });
   return directorBoundary(() => {
-    const bound = {
+    const linked = linkProfileDependencies(capture, {
       focus: plan.focus as Plan['focus'],
-      milestones: orderMilestones(milestones),
-    };
+      milestones,
+    });
+    const bound = { ...linked, milestones: orderMilestones(linked.milestones) };
     validatePlan(capture, bound);
     return bound;
   });
@@ -170,6 +171,7 @@ function bindAssignment(capture: Capture, value: unknown, path: string) {
     'intent',
     'criteria',
     'dependsOn',
+    'sequence',
     'contribution',
     'contract',
     'catalogPaths',
@@ -177,6 +179,7 @@ function bindAssignment(capture: Capture, value: unknown, path: string) {
     'behavior',
   ]);
   ownership(entry, path, true);
+  if (entry.sequence !== undefined) string(entry.sequence, path + '.sequence');
   if (capture.project.requireBehavior && entry.behavior === undefined)
     throw new DirectorResponseError(
       path + '.behavior: describe the observable transition and accountable effects',
@@ -228,7 +231,7 @@ export interface RevisionRequest {
   finding: RevisionFeedback;
 }
 
-type RevisionMilestone = Pick<Milestone, 'id' | 'steps' | 'intent' | 'dependsOn'>;
+type RevisionMilestone = Pick<Milestone, 'id' | 'steps' | 'intent' | 'dependsOn' | 'sequence'>;
 
 /** Advance the exact predeclared supplier only when its complete assignment is runnable now. */
 export function linkedRevision(
@@ -274,9 +277,10 @@ export function decodeRevisionResponse(
   const proposed = pendingMilestones(value.plan, accepted, capture);
   const { completed, activities: positions } = request.position;
   const proposedPlan = reconstructPlan(accepted, proposed, request.position);
+  const linked = linkProfileDependencies(capture, proposedPlan, completed);
   const plan = directorBoundary(() => ({
-    ...proposedPlan,
-    milestones: orderMilestones(proposedPlan.milestones),
+    ...linked,
+    milestones: orderMilestones(linked.milestones),
   }));
   validateRevisionPlan(capture, accepted, plan, request, completed, positions);
   return { kind: 'plan', plan };
@@ -319,15 +323,18 @@ function reviseAssignment(
   path: string,
   original: Milestone,
 ): RevisionMilestone {
-  permittedFields(entry, path, ['id', 'intent', 'dependsOn']);
+  permittedFields(entry, path, ['id', 'intent', 'dependsOn', 'sequence']);
   const intent = entry.intent === undefined ? original.intent : entry.intent;
   const dependsOn = entry.dependsOn === undefined ? original.dependsOn : entry.dependsOn;
+  const sequence = entry.sequence === undefined ? original.sequence : entry.sequence;
+  if (sequence !== undefined) string(sequence, path + '.sequence');
   assignmentFields({ intent, dependsOn }, path);
   return {
     id: original.id,
     steps: original.steps,
     intent: intent as string,
     dependsOn: dependsOn as string[],
+    sequence: sequence as string | undefined,
   };
 }
 
@@ -379,7 +386,12 @@ function reconstructMilestone(
 ): Milestone {
   const offset = positions[candidate.id] ?? 0;
   if (original.intent !== undefined)
-    return { ...original, intent: candidate.intent, dependsOn: candidate.dependsOn };
+    return {
+      ...original,
+      intent: candidate.intent,
+      dependsOn: candidate.dependsOn,
+      ...(candidate.sequence !== undefined && { sequence: candidate.sequence }),
+    };
   return { ...original, steps: [...original.steps.slice(0, offset), ...candidate.steps] };
 }
 

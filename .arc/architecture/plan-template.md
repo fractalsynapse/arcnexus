@@ -24,6 +24,13 @@ revision. Use observed milestone files/min when choosing the slice: a one- or
 two-file production milestone with several minutes of fixed preparation,
 verification and testing overhead cannot meet the captured files/min target.
 
+Component dependency profiles are the source of delivery prerequisites. The
+Host links every unambiguous required-capability provider into the milestone
+graph; when several provider milestones exist, the assignment must name its
+provider dependency. Select one captured sequence for each milestone as its
+`sequence` (or the captured contribution alias); the selected sequence defines
+its steps.
+
 For every production criterion, name the captured check that supplies its
 failing assertion and its final passing evidence. That check must run under the
 captured activity grants, services and fixtures: a currently passing
