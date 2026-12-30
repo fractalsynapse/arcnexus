@@ -22,7 +22,7 @@ are required.
 ```sh
 arcnexus inspect agent testing
 arcnexus inspect director planning
-arcnexus inspect reviewer assessment
+arcnexus inspect reviewer security
 ```
 
 After `npm run build`, run the built entry directly with
@@ -41,7 +41,7 @@ Add the general `--json` option for a structured result with the same prompt in
 
 ```sh
 arcnexus --json inspect director planning
-arcnexus inspect reviewer assessment --json
+arcnexus inspect reviewer security --json
 ```
 
 ## Run a task

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { AgentActivityHold } from '../../../agent/src/index.js';
-import type { Verdict } from '../../../verification/src/index.js';
+import { verdictResponseSchema, type Verdict } from '../../../verification/src/index.js';
 import { BindingScenario, identity, plan, type Assignment } from './binding-fixture.js';
 
 export const suite = { owner: 'reviewer', level: 'integration', tags: ['regression'] } as const;
@@ -50,6 +50,25 @@ for (const kind of ['accepted', 'rejected'] as const) {
     assert.deepEqual(await fixture.run(() => fixture.verdict(kind)), fixture.verdict(kind));
   });
 }
+
+test('RVR-1 council assessments receive the verdict response schema', async (t) => {
+  const fixture = new BindingScenario(t);
+  assert.deepEqual(
+    await fixture.run(() => fixture.verdict('accepted')),
+    fixture.verdict('accepted'),
+  );
+  assert.deepEqual(fixture.requests[0]?.outputSchema, verdictResponseSchema(false));
+  assert.doesNotMatch(JSON.stringify(fixture.requests[0]?.outputSchema), /research-report/);
+});
+
+test('RVR-1 pending council assessments allow awaiting check results', async (t) => {
+  const fixture = new BindingScenario(t);
+  assert.deepEqual(
+    await fixture.run(() => fixture.verdict('accepted'), true),
+    fixture.verdict('accepted'),
+  );
+  assert.deepEqual(fixture.requests[0]?.outputSchema, verdictResponseSchema(true));
+});
 
 function rejection(fixture: BindingScenario) {
   return fixture.verdict('rejected') as Extract<Verdict, { kind: 'rejected' }>;

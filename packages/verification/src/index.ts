@@ -100,6 +100,8 @@ export {
 } from './assertion-review.js';
 export { verify, verificationChecks } from './native.js';
 
+export { verdictResponseSchema } from './verdict-schema.js';
+
 export {
   verifyActivityCommands,
   verifyStage,

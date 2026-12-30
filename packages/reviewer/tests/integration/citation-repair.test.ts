@@ -72,7 +72,7 @@ class CitationScenario {
       },
       components: {},
       project: {
-        council: [{ component: 'reviewer', activity: 'assessment', requiresResults: true }],
+        council: [{ component: 'reviewer', activity: 'security', requiresResults: true }],
         checks: policy.checks,
       },
       inspectChecks: policy.inspectChecks,

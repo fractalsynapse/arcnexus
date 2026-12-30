@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Give final council assessments the independent verdict response schema while
+  requested assessment reports keep the research-report schema, and name current
+  captured reviewer council activities in CLI, Agent and guide references (#864).
+
 - Allow an isolated steward to demonstrate already satisfied behavior from approved
   checkpoint evidence and explicitly identified nonbehavioral documentation while preserving all sequence checks and independent review (#861).
 

@@ -180,14 +180,22 @@ contracts:
     file: apps/cli/contract.md
     owner: cli-app
     stage: locked
-    digest: 63df632d196fe3df91f1f0abd6834577f0b5dfdd104775a05cb357b530a8ac34
+    digest: b620d16f51eaa3d033a9959b7ffd9a2e18006ec21fb10e9b80ad51cf4c667f6a
     dependsOn:
       - arcnexus/project
       - arcnexus/commands
     scenarios: 30
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-12-17'
+    acceptedAt: '2026-12-29'
     history:
+      - stage: locked
+        digest: 63df632d196fe3df91f1f0abd6834577f0b5dfdd104775a05cb357b530a8ac34
+        file: apps/cli/contract.md
+        revision: 85b4b67c1bf4eb0caab4f499ed0a0761b1c5f47b
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-12-17'
+        approvalRecord: Issue 842 explicit Architect selection requires exact human approval in Codex chat and delegation to Codex on 842-operational-foundation.
+        note: "Superseded by issue 864 approved instruction-redesign plan: current Reviewer examples use captured council activities."
       - stage: locked
         digest: 32036a2a1dafe80dda1e7d96652df22b176a5a18f749f7ae99b5f807e82aa6a0
         file: apps/cli/contract.md
@@ -407,7 +415,7 @@ contracts:
     efficiencyAmendmentRecord: >-
       Conditional on exact human approval in Codex chat for issue 615; approved
       host/editor delegation must be recorded before this proposal is applied.
-    approvalRecord: Issue 842 explicit Architect selection requires exact human approval in Codex chat and delegation to Codex on 842-operational-foundation.
+    approvalRecord: "Issue 864 approved instruction-redesign plan: exact Reviewer reference amendment approved by the Architect on 2026-12-29; prior approval records remain in history."
   - id: arcnexus/architecture-model
     type: library
     file: packages/architecture/contract.md
@@ -1523,7 +1531,7 @@ contracts:
     file: packages/agent/contract.md
     owner: agent
     stage: proposed
-    digest: 7336bcfa183161b56108123a4512a310e7f614d7658f42ea656e54ea0c2186d7
+    digest: d4147b90281e1239f2a1bbf3484ed8d587e0b5914d3848007bb9a999d6dd91f6
     dependsOn:
       - arcnexus/architecture-model
       - arcnexus/execution
@@ -1532,6 +1540,11 @@ contracts:
       Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
       named editor delegation must be recorded before applying it for issue #793.
     history:
+      - stage: proposed
+        digest: 7336bcfa183161b56108123a4512a310e7f614d7658f42ea656e54ea0c2186d7
+        file: packages/agent/contract.md
+        revision: 85b4b67c1bf4eb0caab4f499ed0a0761b1c5f47b
+        note: "Superseded by issue 864 approved instruction-redesign plan: Reviewer runs under the project's captured council activities, not reviewer/assessment."
       - stage: proposed
         digest: 0a0632263ce40592672621c4437a09f43d464039a3650587ae92e1cca20c8279
         file: packages/agent/contract.md

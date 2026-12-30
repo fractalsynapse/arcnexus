@@ -164,6 +164,7 @@ function independentReview({ verdict, nativeStarted }: Observation): Step | unde
   if (verdict?.kind === 'blocked') return { state: 'pending', detail: 'Blocked' };
   if (
     nativeStarted?.role === 'reviewer' ||
+    // Historical journals retained the old reviewer activity before role attribution.
     (nativeStarted?.component === 'reviewer' && nativeStarted.activity === 'assessment')
   )
     return { state: 'active', detail: 'In progress' };

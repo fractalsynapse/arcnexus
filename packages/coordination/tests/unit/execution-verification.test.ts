@@ -68,6 +68,17 @@ test('Plan preserves recorded check failure and independent review activity', ()
   assert.equal(executionVerification(frames, plan).review?.state, 'active');
 });
 
+test('current council review activity is recognized through its reviewer role', () => {
+  const frames = [
+    frame(1, { verification: { checks: [{ status: 0 }] } }),
+    frame(2, {
+      nativeStarted: { role: 'reviewer', component: 'reviewer', activity: 'security' },
+    }),
+  ];
+  const plan = { ...selection, phase: 'plan' } as const;
+  assert.equal(executionVerification(frames, plan).review?.state, 'active');
+});
+
 test('a cancelled run does not continue to pulse at the old approval gate', () => {
   const frames = [frame(1, { architectureProposal: { proposal } })];
   for (const [kind, expected] of [

@@ -42,7 +42,8 @@ Inspection requires both positional arguments. Missing or extra arguments,
 an unknown component, and an activity absent from the component's explicit
 activity map are input errors with exit 2 and no effects. Use
 `arcnexus inspect director planning` for the captured Director binding and
-`arcnexus inspect reviewer assessment` for the captured Reviewer binding.
+`arcnexus inspect reviewer security` for the captured Reviewer binding; each
+captured Reviewer council activity resolves the same actor.
 Declared component IDs remain valid, including `arcnexus inspect direction planning`.
 Actor selectors still require an explicit activity.
 
@@ -199,7 +200,7 @@ cannot establish delivery of this candidate's CLI.
 | GW-20 | `inspect` with an unknown component or an activity outside the declared set is exit 2 naming the valid values. |
 | GW-22 | Inspection, ownership audit, task execution, goal planning, architecture updates and refinement delegate through the same structured SDK available to in-process callers. The CLI alone translates terminal arguments, progress, questions and results into its transport. |
 | GW-23 | Bare `inspect`, an invocation with only one positional argument, and an invocation with extra arguments each exit 2 without effects. |
-| GW-24 | `inspect director planning` and `inspect reviewer assessment` resolve the captured special actor bindings. `inspect direction planning` remains a valid component and activity selection. |
+| GW-24 | `inspect director planning` and `inspect reviewer security` resolve the captured special actor bindings; each captured Reviewer council activity resolves the Reviewer actor. `inspect direction planning` remains a valid component and activity selection. |
 | GW-25 | Inspection prints the full ordered context and request from the activation builder. With matching inputs the payload matches the Codex adapter's input. Before admission it prints `<goal>` and names unavailable task-only values. |
 | GW-26 | Both permitted placements of `--json` return the same structured inspection result. Its `request.input` equals the default rendered prompt. Duplicate or misplaced flags exit 2 with stderr diagnostics and empty stdout. |
 | GW-27 | Bare `task plan` maps the captured project. Explicit `task plan "<objective>"` retains its verbatim submission and can resume a clarification. Recommendation mode reads the captured sources and resumes the exact objective review. Authorized wording feeds goal alignment and resulting changes enter reviewed delivery. |
