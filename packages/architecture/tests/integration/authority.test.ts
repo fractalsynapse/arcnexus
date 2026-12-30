@@ -418,7 +418,6 @@ test('ARC-25 formal sequence checks follow the terminal review without granting 
   const verification = {
     after: 'documentation',
     commands: ['npm test -- {owner}'],
-    optionalDuring: ['maintenance'],
   };
   function bind(flow: object) {
     repo.yaml(root + 'components/beta.yaml', {
@@ -429,7 +428,7 @@ test('ARC-25 formal sequence checks follow the terminal review without granting 
   }
   const approved = bind({ verification });
   const inspect = (name: string) => approved.inspectVerification('beta', name).grants.shell;
-  assert.deepEqual(inspect('maintenance').optionalChecks, ['npm test -- beta']);
+  assert.equal(inspect('maintenance').optionalChecks, undefined);
   assert.deepEqual(inspect('maintenance').verification, []);
   assert.deepEqual(inspect('documentation').verification, ['npm test -- beta']);
   const reviewer = approved.inspect('beta', 'documentation').grants.shell;

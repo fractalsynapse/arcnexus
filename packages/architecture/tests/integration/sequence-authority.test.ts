@@ -8,14 +8,13 @@ export const suite = { owner: 'architecture', level: 'integration', tags: ['regr
 
 const architecture = new Architecture();
 
-test('ARC-25 an explicit optional review command is independent from the mandatory Host verdict', (t) => {
+test('ARC-25 the sequence review stays Host-only without activity optional checks', (t) => {
   const repo = new OwnershipProject(t);
   const revision = prepare(repo, { commands: ['npm test'], paired: true });
   const beta = architecture.captureAuthority(repo.root, revision).components.beta!;
   const gate = {
     after: 'documentation',
     commands: ['npm test -- {owner}'],
-    optionalDuring: ['documentation'],
   };
   const activities = {
     ...beta.activities,
@@ -27,9 +26,7 @@ test('ARC-25 an explicit optional review command is independent from the mandato
     activityFlow: { ...beta.activityFlow, verification: gate },
   });
   const authority = architecture.captureAuthority(repo.root, commit(repo));
-  assert.deepEqual(authority.inspect('beta', 'documentation').grants.shell.optionalChecks, [
-    'npm test -- beta',
-  ]);
+  assert.equal(authority.inspect('beta', 'documentation').grants.shell.optionalChecks, undefined);
   assert.deepEqual(authority.inspect('beta', 'documentation').grants.shell.verification, []);
   assert.deepEqual(
     authority.inspectVerification('beta', 'documentation').grants.shell.verification,

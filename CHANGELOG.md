@@ -10,6 +10,10 @@
   explicit named sequence per milestone, and require explicit provider choice
   when a capability has multiple candidate milestones (#880).
 
+- Attach formal verification only to the activity sequence after self-review,
+  remove per-activity verification exceptions and optional-during checks, and
+  route Architecture ownership checks through the sequence gate (#880).
+
 - Group production behaviors that share one implementation and verification,
   and report unavailable combined provider evidence at plan time instead of
   assigning a slice that cannot meet the files/min target (#864).
