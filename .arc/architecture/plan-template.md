@@ -15,11 +15,23 @@ accepted plan in Coordination. The host renders it under Direction's
   stable acceptance IDs and dependencies. A proposed component names the
   missing responsibility and waits at an architectural gate.
 
-Keep production milestones small and independently acceptable. Put at most one
-original behavior in a production milestone, and split several independent
-behaviors into ordered milestones. Plan the smallest production slice and only
-the contract prerequisites it needs first; leave unrelated production behavior
-for a later plan revision.
+Keep production milestones independently acceptable. Put at most one original
+behavior in a production milestone, and split independent behaviors into
+ordered milestones. Plan the smallest production slice that includes the
+complete production change and the tests for that behavior, and only the
+contract prerequisites it needs; leave unrelated production behavior for a
+later plan revision. Do not split one behavior into a narrow file-count slice:
+the fixed preparation, verification and testing overhead must still allow the
+milestone to meet the captured files/min target.
+
+For every production criterion, name the captured check that supplies its
+failing assertion and its final passing evidence. That check must run under the
+captured activity grants, services and fixtures: a currently passing
+characterization is not a failing assertion. Do not assign a production
+behavior whose evidence depends on Host-supplied runtime observations, an
+isolated publisher, a hosted-delivery command outside the activity's grants, or
+another missing external input. Report that missing input at plan time instead
+of spending an engineering turn that Testing cannot complete.
 
 Group work by observable behavior. Trace the public action from its initial
 state to every changed effect, including failure and recovery. Identify the
