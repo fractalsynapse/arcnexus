@@ -64,6 +64,12 @@ original snapshot at `92fe9377e`.
   contained fourteen milestones. The next correction keeps production milestones
   to one original behavior and plans only the smallest production slice with its
   required contract prerequisites.
+- **Architecture-gate trial after #870:** accepted the four contract reviews
+  within time and token gates at the gate (elapsed 2,442,392 ms; input 12,881,531;
+  uncached 986,238) but required the exact Coordination catalog-binding proposal
+  to pause for human approval; the resumed trial then hit the `hosted-preflight`
+  hard deadline. The architect approved the exact binding and it is delivered
+  through the normal upstream workflow so a later trial does not pause on it.
 
 ## Summary
 
