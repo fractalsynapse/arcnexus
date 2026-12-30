@@ -3,7 +3,12 @@ import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { Plan } from '../../direction/src/index.js';
 import { withResponseCorrections, hostTask, retainedEvidence } from '../../execution/src/index.js';
-import { validateVerdict, type Candidate, type Verdict } from '../../verification/src/index.js';
+import {
+  validateVerdict,
+  verdictResponseSchema,
+  type Candidate,
+  type Verdict,
+} from '../../verification/src/index.js';
 import type { TaskSession } from '../../workflow/src/index.js';
 
 import type { ActivitySelection } from '../../architecture/src/index.js';
@@ -49,6 +54,7 @@ function assessmentInput(
 ) {
   const evidence = retainedEvidence(task, candidate.evidence);
   return {
+    outputSchema: verdictResponseSchema(pending),
     assignment: {
       ...responseShape(candidate, checks),
       ...(pending && {

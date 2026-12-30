@@ -5,7 +5,7 @@ type Component = Capture['components'][string];
 
 const actors = {
   director: { component: 'direction', activity: 'planning' },
-  council: [{ component: 'reviewer', activity: 'assessment' }],
+  council: [{ component: 'reviewer', activity: 'security' }],
   planner: { component: 'planner', activity: 'planning' },
 } satisfies Pick<Capture['project'], 'director' | 'council' | 'planner'>;
 

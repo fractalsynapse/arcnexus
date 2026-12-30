@@ -14,6 +14,11 @@ export function responseActivityIcon(activity?: string): IconName {
     case 'review':
       return 'checklist';
     case 'assessment':
+    case 'security':
+    case 'performance':
+    case 'code-quality':
+    case 'test-coverage':
+    case 'extensibility':
       return 'review';
     case 'research':
       return 'info';

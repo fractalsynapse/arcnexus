@@ -202,7 +202,7 @@ function researchCapture(root: string, commands: string[], requested = 'research
       extra,
       checks: { environment: 'host', acceptance: ['node --version'] },
       director: { component: 'direction', activity: 'planning' },
-      council: [{ component: 'reviewer', activity: 'assessment', requiresResults: true }],
+      council: [{ component: 'reviewer', activity: 'security', requiresResults: true }],
     },
   );
   return { ...authority, source: { ...authority.source, ...researchSource(root) } };
@@ -220,7 +220,7 @@ function researchSource(root: string) {
 
 /** Give each generic actor the same explicit read-only research capability. */
 function researchComponent(id: string, commands: string[], requested: string) {
-  const activity = id === 'direction' ? 'planning' : id === 'team' ? 'testing' : 'assessment';
+  const activity = id === 'direction' ? 'planning' : id === 'team' ? 'testing' : 'security';
   return {
     id,
     purpose: 'Investigate upstream behavior',
@@ -286,7 +286,7 @@ function verifyClarificationEvidence(
 for (const [owner, activity] of [
   ['direction', 'planning'],
   ['team', 'testing'],
-  ['reviewer', 'assessment'],
+  ['reviewer', 'security'],
 ] as const) {
   test(`${owner} receives the exact recorded clarification after interruption`, async (t) => {
     const fixture = new ResearchScenario(t);
@@ -319,7 +319,7 @@ for (const [owner, activity] of [
 for (const [owner, activity] of [
   ['direction', 'planning'],
   ['team', 'testing'],
-  ['reviewer', 'assessment'],
+  ['reviewer', 'security'],
 ] as const) {
   test(`${owner} optionally researches and resumes in the same scope`, async (t) => {
     const fixture = new ResearchScenario(t);
@@ -393,7 +393,7 @@ test('a steward requests a custom activity and resumes Testing with the same acc
 
 test('an actor can finish in a single activation with no research request', async (t) => {
   const fixture = new ResearchScenario(t);
-  assert.deepEqual(await fixture.activate('reviewer', 'assessment', [{ kind: 'accepted' }]), {
+  assert.deepEqual(await fixture.activate('reviewer', 'security', [{ kind: 'accepted' }]), {
     kind: 'accepted',
   });
   assert.equal(fixture.activations.length, 1);

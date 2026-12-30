@@ -201,7 +201,7 @@ class FixtureServices implements WorkflowServices {
 
   readonly verification: WorkflowServices['verification'] = {
     assess: (session, _plan, candidate, signal) =>
-      this.activate(session, 'reviewer', 'reviewer', 'assessment', signal, () => {
+      this.activate(session, 'reviewer', 'reviewer', 'security', signal, () => {
         this.calls.push(`reviewer:${candidate.digest}`);
         return candidate.digest === 'initial'
           ? { kind: 'rejected', candidate: candidate.digest, findings }

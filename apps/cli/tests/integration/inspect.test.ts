@@ -60,7 +60,7 @@ test('GW-20, GW-23, GW-24: inspect requires both positions and resolves special 
   }
   for (const [actor, phase, message] of [
     ['director', 'planning', 'Fixture director instruction'],
-    ['reviewer', 'assessment', 'Fixture reviewer instruction'],
+    ['reviewer', 'security', 'Fixture reviewer instruction'],
   ] as const) {
     const result = inspect(root, actor, phase);
     assert.equal(result.status, 0, result.stderr);
