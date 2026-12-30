@@ -32,12 +32,14 @@ activityFlow:
   verification:
     after: review
     regression: required
-    optionalDuring: [documentation, testing, implementation, review]
+    optionalDuring: [documentation, implementation, review]
     commands:
       - command: npm run format:check -- {owner}
         git: inventory
+        service: tests
       - command: npm run lint -- {owner}
         git: inventory
+        service: tests
       - npm run build
       - command: npm test -- {owner}
         service: tests
@@ -115,6 +117,9 @@ activities:
     shell:
       include: [source, changes, archiving, testing, escalation]
       commands: [arc-expect]
+      optionalChecks:
+        - command: npm test -- {owner} --tag postgresql --require-complete true
+          service: tests
     data:
       resources:
         - execution_evidence

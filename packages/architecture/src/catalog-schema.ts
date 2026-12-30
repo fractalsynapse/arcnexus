@@ -19,7 +19,11 @@ export const checks = z.array(
     serviceCheck,
     z.strictObject({ command: name, supervised: z.literal(true), fixture: fixture.optional() }),
     z.strictObject({ command: name, fixture }),
-    z.strictObject({ command: name, git: z.literal('inventory') }),
+    z.strictObject({
+      command: name,
+      git: z.literal('inventory'),
+      service: stackServiceName.optional(),
+    }),
   ]),
 );
 export const commands = z.strictObject({ commands: names.optional(), include: names.optional() });
