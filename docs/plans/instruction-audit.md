@@ -27,7 +27,10 @@ original snapshot at `92fe9377e`.
   drift corrections, historical banners for retired guides and the specification guard
   against retired guidance vocabulary. The current `prompt-practices` authoring-guide
   rewrite remains with Delivery 4.
-- **Delivery 3–4:** P5, P6, P12 and P7, P8, P9 — pending.
+- **Delivery 3:** P5, P6 and P12 — capability-scoped write, verification and routing
+  protocol modules; role de-duplication for the five affected roles; consistent
+  TypeScript-standard attachment; earlier worked scripting reference.
+- **Delivery 4:** P7, P8 and P9 — pending.
 - **Live scorecard gate:** pending controlled Experiment D runs.
 
 ## Summary

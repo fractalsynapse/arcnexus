@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Scope shared agent protocol into write, verification and routing standards,
+  remove duplicated role restatements, attach the TypeScript standard consistently
+  and point computational investigation to the worked scripting guidance (#864).
+
 - Present retained research reports as historical evidence when recorded under an
   earlier revision, with provenance and current-authority notes while preserving the
   original reports (#864).

@@ -101,7 +101,7 @@ activities:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -122,6 +122,9 @@ activities:
       - investigation
       - readable-typescript
       - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -141,6 +144,9 @@ activities:
       - investigation
       - readable-typescript
       - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -160,6 +166,8 @@ activities:
       - investigation
       - readable-typescript
       - agent-operating-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
   security:
     role: reviewer
     profile: gpt-sol
@@ -172,7 +180,7 @@ activities:
     data:
       resources: [execution_evidence]
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-routing-protocol]
   performance:
     role: reviewer
     profile: gpt-sol
@@ -185,7 +193,7 @@ activities:
     data:
       resources: [execution_evidence]
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-routing-protocol]
   code-quality:
     role: reviewer
     profile: gpt-sol
@@ -198,7 +206,7 @@ activities:
     data:
       resources: [execution_evidence]
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-routing-protocol]
   test-coverage:
     role: reviewer
     profile: gpt-sol
@@ -211,7 +219,7 @@ activities:
     data:
       resources: [execution_evidence]
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-routing-protocol]
   extensibility:
     role: reviewer
     profile: gpt-sol
@@ -224,4 +232,4 @@ activities:
     data:
       resources: [execution_evidence]
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-routing-protocol]
