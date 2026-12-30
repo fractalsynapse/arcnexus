@@ -98,6 +98,18 @@ original snapshot at `92fe9377e`.
   files/min. Expected improvement: no clarification stop; a production slice
   executable under the captured checks and services with enough files to exceed
   0.5 files/min.
+- **After the plan-evidence trial:** the run accepted four contract reviews and
+  reached `hosted-receipt-admission` (2 files, 706,723 ms, 0.170 files/min),
+  then stopped at a clarification because Testing needed the Host to confirm a
+  paused Coordination checkpoint and preflight a check combining the
+  broker-assigned private PostgreSQL socket with the read-only predecessor; the
+  current provider exposes the execution and verification paths separately.
+  Elapsed 2,852,961 ms and input 18,129,818 exceeded baseline; no production
+  behavior was accepted. The plan template now groups tightly coupled
+  behaviors and requires the missing combined provider to be reported at plan
+  time. Expected improvement: no Host-confirmation clarification; a coupled
+  production slice whose captured check runs under the available providers and
+  whose files exceed 0.5 files/min.
 
 ## Summary
 

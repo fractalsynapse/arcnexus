@@ -15,23 +15,26 @@ accepted plan in Coordination. The host renders it under Direction's
   stable acceptance IDs and dependencies. A proposed component names the
   missing responsibility and waits at an architectural gate.
 
-Keep production milestones independently acceptable. Put at most one original
-behavior in a production milestone, and split independent behaviors into
-ordered milestones. Plan the smallest production slice that includes the
-complete production change and the tests for that behavior, and only the
-contract prerequisites it needs; leave unrelated production behavior for a
-later plan revision. Do not split one behavior into a narrow file-count slice:
-the fixed preparation, verification and testing overhead must still allow the
-milestone to meet the captured files/min target.
+Keep production milestones independently acceptable. Group only original
+behaviors that share one implementation and verification; split independent
+behaviors into ordered milestones. A production milestone includes the complete
+production change and tests for its grouped criteria, plus only the contract
+prerequisites it needs; leave unrelated production behavior for a later plan
+revision. Use observed milestone files/min when choosing the slice: a one- or
+two-file production milestone with several minutes of fixed preparation,
+verification and testing overhead cannot meet the captured files/min target.
 
 For every production criterion, name the captured check that supplies its
 failing assertion and its final passing evidence. That check must run under the
 captured activity grants, services and fixtures: a currently passing
 characterization is not a failing assertion. Do not assign a production
 behavior whose evidence depends on Host-supplied runtime observations, an
-isolated publisher, a hosted-delivery command outside the activity's grants, or
-another missing external input. Report that missing input at plan time instead
-of spending an engineering turn that Testing cannot complete.
+isolated publisher, a hosted-delivery command outside the activity's grants, a
+Host-confirmed paused Testing checkpoint, or a check combining a private
+PostgreSQL socket with the read-only predecessor while the captured provider
+exposes them separately. Report that missing provider or external input at
+plan time and select a production slice whose captured check can run under the
+available providers.
 
 Group work by observable behavior. Trace the public action from its initial
 state to every changed effect, including failure and recovery. Identify the
