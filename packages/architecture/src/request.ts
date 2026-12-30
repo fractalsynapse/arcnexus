@@ -41,7 +41,13 @@ export function activityContext(
       Boolean(lookup(component.id, 'research')) &&
       (name === 'research' || operations.some(({ tool }) => tool === 'research')),
     guidance: activityGuidance(
-      { capture, requester: component.id, actor, requestedActivity: lookup },
+      {
+        capture,
+        requester: component.id,
+        actor,
+        role: selected.activity.role,
+        requestedActivity: lookup,
+      },
       operations,
     ),
     scope: capabilityScope(actor, component.owns, operations),
@@ -328,15 +334,11 @@ function contractReferences(capture: Capture) {
 function componentIndex(capture: Capture, current: string) {
   const acceptsAssignments: string[] = [];
   const otherComponents: string[] = [];
-  const summaries = new Map<string, string>();
   const grouped = new Map<string, string[]>();
-  for (const { id, summary, activityFlow } of team.list<Capture['components'][string]>(
-    capture.components,
-  )) {
+  for (const { id, activityFlow } of team.list<Capture['components'][string]>(capture.components)) {
     if (id === current) continue;
     const members = activityFlow?.sequence.length ? acceptsAssignments : otherComponents;
     members.push(id);
-    if (summary !== undefined) summaries.set(id, summary);
     for (const [name, flow] of Object.entries(activityFlow?.sequences ?? {})) {
       const key = JSON.stringify({ name, ...flow });
       const owners = grouped.get(key) ?? [];
@@ -347,12 +349,26 @@ function componentIndex(capture: Capture, current: string) {
   return {
     source: definitionPath('components', '<id>'),
     acceptsAssignments,
-    otherComponents,
-    ...(summaries.size && { summaries: Object.fromEntries(summaries) }),
+    ...(otherComponents.length && { otherComponents }),
     ...(grouped.size && {
-      contributions: Array.from(grouped, ([entry, owners]) => ({ ...JSON.parse(entry), owners })),
+      contributionOwnerDefault: 'acceptsAssignments',
+      contributions: contributionIndex(grouped, acceptsAssignments),
     }),
   };
+}
+
+/** List explicit owners only when they differ from the accepting-owner default. */
+function contributionIndex(
+  grouped: ReadonlyMap<string, readonly string[]>,
+  acceptsAssignments: readonly string[],
+) {
+  const accepting = new Set(acceptsAssignments);
+  return Array.from(grouped, ([entry, owners]) => {
+    const flow = JSON.parse(entry) as { name: string } & Record<string, unknown>;
+    const defaultOwners =
+      owners.length === acceptsAssignments.length && owners.every((owner) => accepting.has(owner));
+    return { ...flow, ...(defaultOwners ? {} : { owners }) };
+  });
 }
 
 /** Preserve nested machine schemas as compact JSON rather than deeply indented YAML. */

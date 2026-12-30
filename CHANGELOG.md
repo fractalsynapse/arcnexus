@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Compact the component index by defaulting contribution owners, correct the
+  duplicate integrated contribution names, make local-work guidance actor-specific,
+  trim shared guidance strings and consolidate Planner and Director planning guidance
+  (#864).
+
 - Scope shared agent protocol into write, verification and routing standards,
   remove duplicated role restatements, attach the TypeScript standard consistently
   and point computational investigation to the worked scripting guidance (#864).

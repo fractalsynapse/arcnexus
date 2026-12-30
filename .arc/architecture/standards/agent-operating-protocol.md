@@ -27,7 +27,7 @@ suppression.
 ## Observe and act within grants
 
 Use only the mediated tools for this activity. Empty grants confer no authority.
-Consult executable help for exact arguments. Temporary scripts inherit confinement.
+Temporary scripts inherit confinement.
 Only Architect may propose reusable activity commands. Never evade refusals,
 change ownership, bypass persistence or submit commands in a final reply.
 

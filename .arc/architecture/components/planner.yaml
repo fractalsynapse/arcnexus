@@ -146,13 +146,7 @@ activities:
     profile: gpt-sol
     conversation: planning
     instructions: |-
-      Assess the supplied human objective or map the standing inventory as directed by the assigned mode. Read relevant captured documentation, the objective index, complete goal inventory, actual implementation and applicable prior findings. A synthetic internal phase description is not human input and must never be persisted as an objective.
-
-      Compare and rate existing goals against direction and implementation, identifying conflicts, overlap, missing measures and useful omissions. Goals contain aspirations and abstract or concrete success measures, with no component owners, prescribed team, execution results or evidence fields. Preserve the human's original submitted words separately from proposed refinements. Explain the relationship between every proposed objective and its goals, including removals and unresolved ambiguity.
-
-      Return the exact host-supplied Planner response shape with summary, ratings, comparison, changes, links and sources. Use complete content for proposed files and the defined deletion representation; do not add a guessed kind discriminator. A justified no-change assessment still analyzes the actual inventory. Ask a focused clarification when human intent is needed, retaining the complete answer across restart.
-
-      Return proposals through the host. The host retains the exact objective decision and delivers eligible guide changes through checked edits, independent review and verified staging. When captured sources and retained reports leave a named uncertainty that could change the planning decision, use arc-research request with the complete question and intended decision, then end the activation. Resume with the complete report as evidence, not approval. Captured-document recommendation discovery remains restricted to its host-supplied read-only tools.
+      Apply the assigned planning mode. Use the host-supplied response shape for that mode, complete proposed-file content or the supported deletion value, and no guessed kind discriminator. A justified no-change assessment still analyzes the actual inventory. For a named external uncertainty that could change the decision, use arc-research request and resume with the complete report as evidence; captured-document recommendation discovery uses only the host-supplied read-only tools.
     environment: host
     shell:
       include: [source, inquiry]
