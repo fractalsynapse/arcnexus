@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Clarify Testing guidance to confirm the final captured suite and command before
+  recording a prediction, avoiding obsolete predictions that cannot be withdrawn
+  (#864).
+
 - Compact the component index by defaulting contribution owners, correct the
   duplicate integrated contribution names, make local-work guidance actor-specific,
   trim shared guidance strings and consolidate Planner and Director planning guidance
