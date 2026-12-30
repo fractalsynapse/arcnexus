@@ -87,7 +87,7 @@ The Host starts one development project per dispatched milestone before the
 first steward activity. The Launcher derives each Compose identity from its
 own lease and the Host's private milestone binding. Siblings share a control
 socket and an approved specification. Each has separate networks, database
-state, build records and optional loopback ports. Service operations serialize
+state, build records and optional loopback ports. Service actions serialize
 within that project and independent projects may proceed concurrently.
 
 The Launcher reserves the receipt's baseline network before admission. It
@@ -95,7 +95,7 @@ reconciles source and image changes when a scoped service command runs and
 cleans up the receipt and milestone resources on shutdown or broker recovery.
 A provisioning failure keeps its diagnostic and blocks activation.
 
-Operations reach the provider through the receipt's private control mount.
+The local MCP tools reach the provider through the receipt's private control mount.
 If a service cannot start during assembled verification, the Host retains the
 Docker diagnostic and allows the operator to retry the same receipt after
 recovering the provider. Completed assignments stay in the journal. The Host
@@ -105,7 +105,7 @@ a particular test service.
 
 The repository acceptance and staging gates also run `repository-hosted-delivery-tests`
 in the declared test service. Platform's implementation verification selects
-the gateway composition suite through the same captured operation. The gate
+the gateway composition suite through the same captured check command. The gate
 requires all selected cases to run, including their PostgreSQL assertions.
 Use `npm run test:hosted-delivery` with a disposable `ARC_TEST_DATABASE_URL` for
 the same suite selection outside the Host. Keep the test database separate from
@@ -127,14 +127,15 @@ archives. Set `npmRegistries` in trusted provider configuration when the
 receipt needs uncached packages from a registry. A runner with a warm
 toolchain can use the same Compose definition without registry access.
 
-For each activity, grant the [existing check tool](../../packages/execution/README.md#compose-test-operations)
-with a declared stack operation. A named `test-service` on `owner-tests`
-runs the existing owner test command through that service. Its endpoint
-settings come from Compose. A changed candidate snapshot triggers Compose
-reconciliation before the next command. Changes to the image build inputs
-rebuild the runner. The captured restart operation can restart a selected
-service and wait for health checks. Ordinary local checks continue to use
-the Host's networkless Bubblewrap overlay.
+Declare a check with `service: <name>` in `activityFlow.verification` (or the project
+checks) to run it in a named managed Compose service; for example
+`npm run test:hosted-delivery --` on `tests`. Endpoint settings come from Compose.
+An activity may additionally receive a captured `service` grant for scoped service
+inspection or control, and `shell.restartService` enables the receipt-local
+`arc-stack restart <service>` command, which waits for health checks. A changed
+candidate snapshot triggers Compose reconciliation before the next command.
+Changes to the image build inputs rebuild the runner. Ordinary local checks
+continue to use the Host's networkless Bubblewrap overlay.
 
 For a fixture that uses real external providers, create a dedicated Docker
 bridge ending in `_outbound` and set the trusted assignment's `egress` to its

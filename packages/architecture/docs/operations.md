@@ -1,5 +1,16 @@
 # Configuring reusable activity operations
 
+> **Historical and superseded.** This document records the retired YAML
+> operation-declaration model with typed parameters and `operationParameters`
+> overrides. Issue 842 (#854) replaced it with scoped Bash, Data and Service
+> grants and reusable scripts under `.arc/architecture/scripts`; the catalog
+> schema now rejects `operationParameters` and `operationCategories`. Current
+> boundaries are in the [Architecture contract](../contract.md#obligations),
+> [Shell contract](../../shell/contract.md), [Data contract](../../data/contract.md),
+> [Execution contract](../../execution/contract.md#obligations) and
+> `.arc/architecture/scripts`. The text below is retained as the historical
+> record of that model, not as current authoring guidance.
+
 The operation declaration defines its executable, confinement and argument tokens
 once. Parameters have explicit types and optional defaults. Component
 `operationParameters` overrides those defaults; a configured use in an activity's

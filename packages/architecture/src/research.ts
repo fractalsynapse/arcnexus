@@ -29,7 +29,11 @@ export function researchIndex(
     const name = path.slice(directory.length + 1);
     if (!path.startsWith(directory + '/') || !/^[a-f0-9]{64}\.md$/.test(name)) return [];
     const entry = reportSummary(capture.source.read(path));
-    return entry ? [{ path, ...entry }] : [];
+    if (!entry) return [];
+    const historical =
+      entry.revision === undefined ||
+      (capture.source.revision !== undefined && entry.revision !== capture.source.revision);
+    return [{ path, ...entry, ...(historical && { historical: true as const }) }];
   });
   reports.sort(
     (left, right) =>
@@ -47,21 +51,40 @@ function reportSummary(markdown: string) {
       question?: unknown;
       summary?: unknown;
       consulted?: unknown;
+      revision?: unknown;
     } | null;
     if (
       typeof data?.question === 'string' &&
       typeof data.summary === 'string' &&
       typeof data.consulted === 'string' &&
       /^\d{4}-\d{2}-\d{2}$/.test(data.consulted)
-    )
+    ) {
+      const revision =
+        typeof data.revision === 'string' && data.revision.trim() ? data.revision : undefined;
       return {
         question: data.question,
         summary: data.summary,
         consulted: data.consulted,
+        ...(revision && { revision }),
       };
+    }
   } catch {
     return undefined;
   }
+}
+
+/** Render retained reports without presenting an earlier revision's stale question as current instruction. */
+export function researchInbox<T extends ReturnType<typeof researchIndex>>(index: T) {
+  const historical = index.recent.some(({ historical }) => historical);
+  return {
+    historical,
+    index: {
+      ...index,
+      recent: index.recent.map(({ question, historical: marker, ...report }) =>
+        marker ? { ...report, historical: marker } : { question, ...report },
+      ),
+    },
+  };
 }
 
 export const researchReportSchema = {

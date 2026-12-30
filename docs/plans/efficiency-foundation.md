@@ -1,27 +1,44 @@
 # Efficiency foundation for continuous refinement
 
+> **Historical snapshot.** This checklist records the efficiency foundation at
+> staging `0ea0b179` on 2026-11-20. It is not current catalog or contract state.
+> Its typed operation-declaration and parameter model was retired by Issue 842
+> (#854); current activity grants are shell command prefixes and shared groups,
+> Data relations, service bindings, environment and verification commands.
+> Current boundaries are in the
+> [Architecture contract obligations](../../packages/architecture/contract.md#obligations),
+> [Shell contract](../../packages/shell/contract.md),
+> [Data contract](../../packages/data/contract.md) and reusable scripts under
+> `.arc/architecture/scripts`. Current work is tracked in
+> [recovery](recovery.md) and the
+> [Architect performance baseline](architect-performance.md).
+
 Status: implementation checklist requested by the architect on 2026-11-19.
 The architect approved exact amendment `cb6a431032a9` and delegated application and
 implementation. Its contract and registry bytes have been applied and verified
 against the manifest. This document records
 engineering work, not a hand-authored Director plan or delivered capability.
 
-## Current position and next work
+## Position at the 2026-11-20 snapshot and next work
 
 Updated 2026-11-20 against staging `0ea0b179`. Completed boxes describe the
 specific capability and linked evidence below, not completion of the entire
 efficiency batch. Unchecked items may have partial implementation; the remaining
-behavior or proof is stated explicitly.
+behavior or proof is stated explicitly. Subsequent staging deliveries include
+#686 (the #668 delivery PR), #854 (scoped Bash, Data and Service grants), #849
+(execution phase, timing and cost analysis), 0.4.0 and #862/#863. Three-round
+qualification remains **0/3**, and verified monetary pricing remains unknown.
 
 | Area                        | Verified delivery                                                                                                                                                                                                                 | Still outstanding                                                                                                                                       |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Retained quality work       | [PR #665](https://github.com/fractalsynapse/arcnexus/pull/665) reconciled the exact approved guide batch and delivered the reduced confined owner-check implementation.                                                           | The old interrupted #638 attempt remains historical evidence; its failed attempt is not a successful run.                                               |
-| Architecture and operations | [PR #640](https://github.com/fractalsynapse/arcnexus/pull/640) delivered typed operation overrides, activity verification, approved adoption boundaries and observable execution.                                                 | The broader merge/provenance, runtime-adoption and same-run live acceptance items in B remain open.                                                     |
-| Acting context              | [PR #664](https://github.com/fractalsynapse/arcnexus/pull/664) delivered the source-linked component index; [PR #667](https://github.com/fractalsynapse/arcnexus/pull/667) preserved originating findings through nested repairs. | All 18 purposes, 94 model activities and one host procedure were approved by the architect and merged in #673. Live behavioral acceptance remains open. |
-| Timeline and measurements   | Complete provider/MCP artifacts, ordered live human/JSONL observations and time/token accounting are operating through the existing journal.                                                                                      | Full round/phase analysis, verified monetary pricing and subsequent refinement consuming those findings remain open.                                    |
-| Continuous refinement       | All fourteen #668 milestones passed self-review in run 112, and the assembled checks passed. PR #683 delivered all 34 approved Sol profile mappings across 18 components and the preceding checklist update.                                          | Independent review could not start because historical artifact paths were repeated inline. #684 repairs that boundary through the existing file index. Staging delivery and three production rounds remain unproved, **0/3**.                                              |
+| Architecture and operations | [PR #640](https://github.com/fractalsynapse/arcnexus/pull/640) delivered typed operation overrides, activity verification, approved adoption boundaries and observable execution.                                                 | Merge/provenance and runtime-adoption mechanisms were later contracted and implemented; qualified same-run live adoption remains unproven. The typed operation model was superseded by Issue 842 (#854).                                                     |
+| Acting context              | [PR #664](https://github.com/fractalsynapse/arcnexus/pull/664) delivered the source-linked component index; [PR #667](https://github.com/fractalsynapse/arcnexus/pull/667) preserved originating findings through nested repairs. | At this snapshot all 18 purposes, 94 model activities and one host procedure were approved by the architect and merged in #673. The catalog now has 32 components, 202 activities (201 model and 1 host-only) and 11 roles. Live behavioral acceptance remains open. |
+| Timeline and measurements   | Complete provider/MCP artifacts, ordered live human/JSONL observations and time/token accounting are operating through the existing journal.                                                                                      | Execution economics (#849) now delivers phase, timing, supplier and check analysis. Verified monetary pricing and subsequent refinement consuming those findings remain open.                                    |
+| Continuous refinement       | All fourteen #668 milestones passed self-review in run 112, and the assembled checks passed. PR #683 delivered all 34 approved Sol profile mappings across 18 components and the preceding checklist update.                                          | Independent review could not start because historical artifact paths were repeated inline. #684 repairs that boundary through the existing file index. Staging delivery later landed through #686 (the #668 delivery PR); three production rounds remain unproved, **0/3**.                                              |
 
-Latest completed delivery: [PR #683](https://github.com/fractalsynapse/arcnexus/pull/683)
+At this snapshot, the latest completed delivery was
+[PR #683](https://github.com/fractalsynapse/arcnexus/pull/683)
 applied the approved Sol profile experiment at `0ea0b179`, with Development and
 Staging CI passing. Run 112 resumed the same goal, issue and checkpoints, accepted
 all fourteen milestones and passed assembled checks. Its independent Reviewer
@@ -29,16 +46,18 @@ could not start: the actual Codex transport rejected the initial request contain
 the complete historical artifact path list inline. The named bootstrap correction
 in [#684](https://github.com/fractalsynapse/arcnexus/issues/684) reuses Execution's
 existing complete evidence-file index for assessment and citation repair.
-No #668 delivery PR exists at this checkpoint; qualification remains **0/3**.
+No #668 delivery PR existed at this checkpoint; #686 later delivered the #668
+staging candidate. Qualification remains **0/3**.
 No operator candidate edits, database repair or bypassed checks occurred.
 
 The architect reviewed the complete rewrite and explicitly approved merging #673
-and proceeding with testing. The earlier D review stop is satisfied. All 18
-purposes, 94 model activity procedures, the host-only Delivery procedure and all
-ten roles are now accepted in staging. The existing single request string remains
-unchanged. Authoring and guide delivery are complete; useful agent behavior,
-remaining operation capabilities and three-round live qualification still need
-observed evidence.
+and proceeding with testing. The earlier D review stop is satisfied. At this
+snapshot, all 18 purposes, 94 model activity procedures, the host-only Delivery
+procedure and all ten roles were accepted in staging; the current catalog has 32
+components, 202 activities (201 model and 1 host-only) and 11 roles. The existing
+single request string remains unchanged. Authoring and guide delivery were
+complete; useful agent behavior, remaining command and data capabilities and
+three-round live qualification still need observed evidence.
 
 [PR #673](https://github.com/fractalsynapse/arcnexus/pull/673) merged at
 `ffed7c41a9fde0008b807a0d99dc4e6a48f878e7`. Its exact-head
@@ -75,11 +94,13 @@ known missing capabilities; retain its checkpoints and failed observations.
 
 ### Reconciled implementation and deferred qualification
 
-- [#634](https://github.com/fractalsynapse/arcnexus/issues/634) uses the shared
-  operation category check during offline specification validation. Its
-  regression rejects a model activity's mismatch with the profile, operation,
-  category and activity in the diagnostic, then accepts the corrected mapping
-  alongside a host-only activity. Both validation paths require an actual
+- Historical: [#634](https://github.com/fractalsynapse/arcnexus/issues/634) used
+  the shared operation category check during offline specification validation
+  under the retired operation model. `operationCategories` is now rejected by the
+  catalog schema, and only shell verification applicability remains. The original
+  regression rejected a model activity's mismatch with the profile, operation,
+  category and activity in the diagnostic, then accepted the corrected mapping
+  alongside a host-only activity. Both validation paths required an actual
   list of categories.
 - [#674](https://github.com/fractalsynapse/arcnexus/issues/674) projects the
   originating supplier request once when the scheduled request carries the
@@ -152,13 +173,13 @@ E/F, implement B/C through that observable path, complete D and the remaining E/
 requirements, then perform G. The current sequencing instruction above now puts D
 before any additional live test after the in-flight run. These are coherent
 contributions to the existing lifecycle, not separate orchestration subsystems.
-Do not continue a live run with a known invalid fixture, missing required operation,
-unresolved authority transition or a result that its current evidence cannot support.
+Do not continue a live run with a known invalid fixture, missing required command or
+grant, unresolved authority transition or a result that its current evidence cannot support.
 
 - [x] Read current contracts, catalog, production request builder, process adapter
       and CLI output path; enumerate every component and activity.
 - [x] Confirm that the retained parent and child are inactive; do not launch an
-      unchanged attempt while the known operation-authority hold remains.
+      unchanged attempt while the known authority hold remains.
 - [x] Preserve the final retained branch/checkpoint identities and complete failed
       evidence. Compare outstanding work with this checklist, rather than rebuilding
       already completed contributions or making historical repair a qualification gate.
@@ -171,7 +192,8 @@ unresolved authority transition or a result that its current evidence cannot sup
       task. Replace that task-wide freeze with recorded adoption of approved model
       versions within the existing run. Align Workflow, Direction, Coordination,
       Verification, Agent and CLI references at the same time. Workflow stays proposed.
-- [x] Include typed operation parameters, activity completion requirements and
+- [x] Include typed operation parameters (later superseded by Issue 842's scoped
+      Bash, Data and Service grants), activity completion requirements and
       full event streaming in the same reviewed public-boundary amendment. Preserve
       ownership, exact guide approval, checked edits, independent review and cancellation.
 - [x] Reconcile approved but unapplied quality batch `303689eed95a` with this
@@ -196,14 +218,14 @@ carried forward. The preserved `638-task` checkpoint and failed evidence remain
 available; #665 replaces that implementation rather than claiming the interrupted
 attempt completed.
 
-Acceptance: approved operations can become usable in the retained run at a recorded
-boundary once their implementation is available. No candidate edit can approve
-itself. There is one orchestration path, journal and project writer.
+Acceptance: approved commands and grants can become usable in the retained run at a
+recorded boundary once their implementation is available. No candidate edit can
+approve itself. There is one orchestration path, journal and project writer.
 
 ## B. Resolve and reload one integrated architecture
 
 - [ ] Use Architecture's existing loader and shared request builder as the sole
-      resolver. Compose project, component, role, activity, operation, profile,
+      resolver. Compose project, component, role, activity, grants, profile,
       standards and approved host bindings into one validated model with source provenance.
 - [ ] Specify merge rules once: recursively merge permitted object properties;
       scalar values and explicitly supplied arrays replace defaults. Empty arrays
@@ -225,7 +247,7 @@ itself. There is one orchestration path, journal and project writer.
       declarations alone do not load missing code or activate absent tools.
 - [ ] Remove redundant frozen-catalog projections and raw whole-file ownership
       comparisons. Compare actual ownership through the canonical Team/model resolver.
-- [ ] Test same-run addition of an implemented check, removal/change of an operation,
+- [ ] Test same-run addition of an implemented check, removal/change of a grant,
       changed ownership, explicit empty lists, rejected/stale approvals, restart during
       adoption, unavailable handlers and inspect/activation parity after reload.
 
@@ -242,11 +264,23 @@ and records the transition before switching the next request. Original engineeri
 and approval baselines remain separate from active authority. Complete answers are
 reused across adoption. [The adoption reference](../../packages/execution/docs/architecture-adoption.md)
 describes this implementation and its availability-versus-acceptance distinction.
-Focused generic Git/SQLite regressions pass, including a real confined operation.
-The live retained delivery and qualified same-run adoption remain unproven; the
-broader merge/provenance and runtime-adoption checklist items stay open.
+Focused generic Git/SQLite regressions pass, including a real confined command.
+The merge/provenance and runtime-adoption mechanisms are now contracted and
+implemented; the live retained delivery and qualified same-run adoption remain
+unproven.
 
 ## C. Parameterize operations and declare activity verification
+
+**Historical (superseded by Issue 842, #854).** This section records the typed
+operation-parameter model as proposed and delivered in 2026. Issue 842 replaced
+the YAML operation declarations with scoped Bash, Data and Service grants and
+reusable scripts under `.arc/architecture/scripts`; the catalog schema now
+rejects `operationParameters` and `operationCategories`. The requirement that
+activities declare their applicable verification survives as declared shell
+verification commands. See the
+[Architecture contract obligations](../../packages/architecture/contract.md#obligations),
+[Shell contract](../../packages/shell/contract.md) and
+[Data contract](../../packages/data/contract.md).
 
 - [x] Extend the existing operation declaration with typed named parameters and
       defaults. Support relevant existing selectors, including owner, test tags and
@@ -258,9 +292,11 @@ broader merge/provenance and runtime-adoption checklist items stay open.
       precise binding and field in their diagnostics.
 - [x] Interpolate declared values into executable arguments as data. Lists expand
       to argument lists; strings remain individual arguments. Reuse the current owner
-      argument resolver. Do not introduce a shell, expression language, script generator
-      or separate operation engine. Parameters do not rewrite executable, confinement,
-      ownership or network policy outside their approved declaration.
+      argument resolver. At the time, this model introduced no shell, expression
+      language, script generator or separate operation engine; Issue 842 later
+      replaced it with scoped Bash, Data and Service grants and
+      `.arc/architecture/scripts`. Parameters did not rewrite executable,
+      confinement, ownership or network policy outside their approved declaration.
 - [x] Add an activity `verification` declaration referencing its resolved operation
       bindings. Define each operation and its parameter values once; the completion
       declaration refers to that binding instead of restating its command/configuration.
@@ -292,13 +328,16 @@ The approved #665 mappings declare owner format/lint plus shared types/build for
 Testing, and add passing owner tests for Implementation. Run 100 (#667) observed
 the intended red, returned lint/type/build failures to their callers, reused
 unchanged check observations, and reached independent acceptance and staging.
-The real native/provider operation declarations and guide review/adoption remain
-open. The complete per-activity authoring proposal is in draft #673; existing
-integration tests do not establish improved behavior under those proposed prompts.
+At this snapshot, the real native/provider operation declarations and guide
+review/adoption remained open. The complete per-activity authoring proposal was in
+draft #673 (merged at `ffed7c41`); existing integration tests do not establish
+improved behavior under those proposed prompts.
 
 ## D. Rewrite component purposes and every activity prompt
 
-Use the [prompt practices and authoring template](../../packages/architecture/docs/prompt-practices.md).
+Use the [prompt practices and authoring template](../../packages/architecture/docs/prompt-practices.md)
+(historical; current authoring standards are in `.arc/architecture/standards` and
+the [Architecture contract](../../packages/architecture/contract.md)).
 The architect requested substantial prose with targets of at least 4K tokens per
 component purpose and 6K per model activity's instructions. Record these as human
 authoring targets; do not turn them into runtime rejection, truncation or padding.
@@ -385,16 +424,17 @@ activities locally. With tiktoken 0.14.0 / o200k_base, purposes measured
 6,115–12,907 tokens. Activity-specific text alone measured 163–6,282; common
 method is authored once in the selected role and Agent operating protocol.
 No new runtime size gate, schema, channel, loader or product code was added.
-The structural audit preserves owners, profiles, roles, operations, verification,
+The structural audit preserves owners, profiles, roles, grants, verification,
 locked contracts and registry bytes. Specification validation passes.
 
 Planner planning lacks a research-request mapping and Planner lacks a declared
-research archive root. Native/provider operation completion is also still open.
+research archive root. Native/provider command completion was also still open at
+this snapshot.
 The proposal exposes those gaps rather than claiming prose implements them.
 The architect accepted the single input string, completed the requested review
 and authorized #673 integration and resumed testing. [Issue #672](https://github.com/fractalsynapse/arcnexus/issues/672)
-retains the review/approval record. Research mapping and native-operation gaps
-remain open rather than being completed by instruction text.
+retains the review/approval record. Research mapping and native-command gaps
+remained open rather than being completed by instruction text.
 
 ## E. Capture and stream the complete execution timeline
 
@@ -412,7 +452,7 @@ remain open rather than being completed by instruction text.
       everything the provider exposes; explicitly identify fields it does not expose.
 - [ ] Keep raw credential values out of invocation construction and records. Preserve
       complete project content and ordinary tool evidence in private application storage.
-- [ ] Correlate harness tool events with local MCP requests, operation starts/ends,
+- [ ] Correlate harness tool events with local MCP shell, Data and service requests,
       edit receipts/checkpoints, check observations, answers, research, rewinds,
       escalations, approvals, model adoption and GitHub effects. Do not double-count a
       tool merely because both harness and host observed it.
@@ -443,7 +483,7 @@ remain open rather than being completed by instruction text.
 - [ ] Continuously update totals for the whole invocation and breakdowns by round,
       phase, task, component, activity and execution profile. Preserve both the profile
       alias and resolved provider/model/settings used for that activation.
-- [ ] Record wall-clock start/end, elapsed time to date and operation durations.
+- [ ] Record wall-clock start/end, elapsed time to date and command and check durations.
       Attribute model/provider time, checks, tool work, handoffs, retries, approvals
       and publication where observable. Distinguish inclusive from exclusive durations
       so nested intervals are not summed twice. Show approval wait separately from
@@ -480,7 +520,7 @@ choose or evaluate a useful efficiency correction.
 - [ ] Record intent, establish focused public regressions and observe the relevant
       failing cases before implementing behavior changes. Use meaningful fixture
       assertions and keep native/simulated/provider evidence distinct.
-- [ ] Assemble architecture reload, operation parameters/completion, logging and
+- [ ] Assemble architecture reload, activity grants and completion verification, logging and
       the full prompt catalog before repeating expensive integration campaigns. Run
       focused checks during construction and refresh only evidence affected by edits.
 - [ ] Apply formatting, lint, TypeScript, ownership/specification/guidance checks,
@@ -526,18 +566,25 @@ provider results are retained outside source. Cost remains unknown. It made no
 source changes and earns no delivery or qualification credit. That batch's
 `0e4da679` passed [CI](https://github.com/fractalsynapse/arcnexus/actions/runs/44646556705).
 
-The next operation batch uses one resolver for inspection, execution and check
-identity. It supports typed scalar/argv-array parameters with provenance and
-enforces required passing checks even when the model omits them or predicts red.
-Its 53 focused built-program cases pass, including a real confined argv/cache
-test. [Operation configuration](../../packages/architecture/docs/operations.md)
-describes this boundary. That batch did not include test-selector support or
+The operation batch recorded at this snapshot used one resolver for inspection,
+execution and check identity. It supported typed scalar/argv-array parameters with
+provenance and enforced required passing checks even when the model omitted them or
+predicted red. Its 53 focused built-program cases passed, including a real confined
+argv/cache test. That typed operation-parameter model was later superseded by
+Issue 842 (#854); current boundaries are described in the
+[Architecture obligations](../../packages/architecture/contract.md#obligations),
+[Shell contract](../../packages/shell/contract.md),
+[Data contract](../../packages/data/contract.md) and reusable scripts under
+`.arc/architecture/scripts`. That batch did not include test-selector support or
 activate unapproved catalog declarations. The subsequent adoption batch passed
 394 native-enabled built-program cases and
 [CI at b41c162c](https://github.com/fractalsynapse/arcnexus/actions/runs/44653859480).
 That batch did not complete the catalog rewrite. The later authoring proposal is
-recorded in D; review/adoption, broader architecture merge/provenance, complete
-cost/phase analysis and refinement remain outstanding. The live streak remains 0/3.
+recorded in D; review/adoption and broader architecture merge/provenance were
+later contracted and implemented, execution economics (#849) delivered
+phase/timing/supplier/check analysis, and verified monetary pricing, refinement
+consumption and live three-round qualification remain outstanding. The live streak
+remains 0/3.
 
 The shared test command now accepts declared tag/level and literal path selection,
 with explicit native-test opt-in. Its metadata reader validates literal fields

@@ -1,5 +1,17 @@
 # Verified local MCP operations
 
+> **Historical and superseded.** This guide records the retired operation-ID and
+> mapped local MCP tool model (`read-file`, `checked-edit`, `request-supplier`).
+> Issue 842 (#854) replaced it with scoped Bash, Data and Service grants exposed
+> through the three local MCP tools `shell`, `data` and `service`; checked edits
+> use `arc-edit` and foreign contributions use `arc-supplier`. Current behavior
+> is in the [Execution contract obligations](../contract.md#obligations),
+> [Architecture contract obligations](../../architecture/contract.md#obligations),
+> [Shell contract](../../shell/contract.md), [Data contract](../../data/contract.md)
+> and the [quality reference](../../../docs/foundation/quality.md). The timeline,
+> evidence and measurement sections below remain the record of that work; tool
+> and operation names are retained history, not current guidance.
+
 Use the operation IDs and descriptions captured for the current activity. Project
 reads and edits go through its mapped local MCP tools; native shell and unmapped
 operations are unavailable (Execution EX-16). Built-in web access follows the

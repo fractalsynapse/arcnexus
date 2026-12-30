@@ -82,8 +82,8 @@ tools, installation, compilation, setup, teardown and skips from the intended
 red. Correct mistaken predictions against the same check. An unexpected pass
 needs a fresh expected pass on unchanged behavior. Preserve prior red on rewind.
 Never manufacture failures for refactors or weaken an assertion. Implementation
-corrects behavior and proves the downstream pass. Complete the present step
-rather than requesting your own later step as supplier work.
+corrects behavior and proves the downstream pass. Complete the present activity
+rather than requesting your own later activity as supplier work.
 
 Use realistic public shapes, committed layout, roles, grants, registry, approved
 dependencies and generic fixtures independent of local configuration. Match the
@@ -125,7 +125,7 @@ Rewind only to the earliest available earlier activity capable of fixing the
 cause. Explain the finding and target. Use Documentation for intent, Testing
 for fixtures, selection, assertions or red interpretation, Implementation for
 behavior. If no earlier assertion target exists, Implementation repairs owned
-tests directly. Never jump forward or rewind to the current step.
+tests directly. Never jump forward or rewind to the current activity.
 
 Retry on a meaningful change in inputs or diagnosis. Preserve successful effects.
 Check an alleged prerequisite through its public interface. Host observations

@@ -152,7 +152,7 @@ the completed admission, inventory and descendant-history contributions.
 
 Add `Journal.completedRounds(): JournalEvent[]` to the
 [public Journal entry](src/index.ts). This is intended behavior, not an available
-or demonstrated operation at this documentation step. Read the existing
+or demonstrated behavior at this documentation step. Read the existing
 project connection without admission, writes, another cursor or another store.
 Return all persisted top-level `{ completedRound }` observations matching
 Workflow's public
@@ -205,12 +205,12 @@ normal Planner, Architect and Director requests.
 
 Existing `Journal.artifactRecorded(path)` checks original top-level
 `{ artifact: path }` registrations across this project's events.
-[Execution's file reader](../execution/src/tool-files.ts) consults that operation
+[Execution's file reader](../execution/src/tool-files.ts) consults that journal check
 for retained absolute paths and enforces its regular-file and alias checks.
 Discovery neither registers referenced files nor grants access because a string
 appears in a marker or report. A registered originating artifact in this project
-remains readable by a normal child through `HostTask.readFile` and mapped
-read-file; an unregistered or solely foreign-project artifact gains no access
+remains readable by a normal child through `HostTask.readFile` or its permitted
+read commands; an unregistered or solely foreign-project artifact gains no access
 from discovery. Explicit task evidence retains its existing authorization path.
 
 Execution owns activation enrichment, including first calls, resumed callers
@@ -297,14 +297,14 @@ the complete artifact even if the worker used a generic log name.
 
 ### Engineering outcome economics
 
-The project history economics operation distinguishes the first independent
+The project history economics query distinguishes the first independent
 assessment, repairs, escalation, eventual acceptance and a recorded merge.
 Compare equivalent executions using their actual profile mix, inclusive elapsed
 time and all reported usage including retries. A satisfied unchanged tree is
 separate from a merged change. An earlier acceptance does not erase rejection
 or imply delivery. Keep absent billing evidence unknown.
 
-Survey rows include completed activities, edited paths and refused operations
+Survey rows include completed activities, edited paths and refused commands
 attributed to the recorded actor. Follow the original event references before
 interpreting a refusal or repeated work. A return to the same assignment is
 observable even if it has no new edit. A return alone does not establish waste.

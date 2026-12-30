@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Present retained research reports as historical evidence when recorded under an
+  earlier revision, with provenance and current-authority notes while preserving the
+  original reports (#864).
+
+- Replace retired operation-model wording in shared roles and current guidance,
+  correct historical plan references, and reject retired guidance vocabulary in the
+  specification check (#864).
+
 - Give final council assessments the independent verdict response schema while
   requested assessment reports keep the research-report schema, and name current
   captured reviewer council activities in CLI, Agent and guide references (#864).

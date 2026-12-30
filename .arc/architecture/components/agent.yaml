@@ -73,7 +73,7 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Follow an option and a refused operation from the catalog to the active turn.
+      Follow an available option and a refused command from the captured grants to the active turn.
     service: { observe: [tests, postgres] }
     environment: host
     shell:

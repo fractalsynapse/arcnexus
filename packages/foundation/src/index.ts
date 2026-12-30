@@ -19,6 +19,7 @@ export { unifiedDiff, type ContentPatch } from './diff.js';
 export { platformEndpoint } from './platform-endpoint.js';
 export { TestSelection, type TestFilter } from './test-selection.js';
 export { Quality, qualityScopePrefix, type QualityScope } from './quality.js';
+export { retiredGuidanceFindings } from './retired-guidance.js';
 
 /** Identify exact UTF-8 content used in reviewed proposals and recorded source observations. */
 export function textDigest(content: string) {

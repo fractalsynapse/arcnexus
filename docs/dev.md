@@ -1,14 +1,17 @@
 # Development direction
 
-The current [efficiency foundation checklist](plans/efficiency-foundation.md)
-tracks the proposed architecture reload, activity prompt/operation rewrite and
-complete live timeline, including continuous time, token and profile-cost analysis.
-Its exact contract amendment is approved and applied; implementation and live
-acceptance of the complete batch remain outstanding.
+The [efficiency foundation checklist](plans/efficiency-foundation.md) is the
+2026-11-20 baseline for the architecture reload, activity prompt and live-timeline
+work, including continuous time, token and profile-cost analysis. Its
+operation-declaration model is historical after Issue 842's scoped Bash, Data and
+Service grants (#854). Later work is tracked in the
+[recovery plan](plans/recovery.md) and the
+[Architect performance baseline](plans/architect-performance.md); live acceptance
+of the efficiency batch remains outstanding.
 
 Start with the [charter](charter.md), the [first delivery and qualification](plans/self-development-mvp.md),
 and the [interface registry](interface/registry.yaml). The contracts distinguish accepted target behavior from implementation and
-record the tests that establish it.
+anchor acceptance through scenario IDs; tests live beside each owner.
 
 The catalog distinguishes project, app and plugin ownership. The CLI app owns
 its composition and terminal adapter in [apps/cli](../apps/cli/README.md).
@@ -38,8 +41,9 @@ objective records. Explore the current mapping with `arcnexus task plan` or
 submit a human objective to guide it. Approve objective changes through Plan.
 Goal changes go through independent review before delivery.
 Bare `arcnexus task run` evaluates the reviewed inventory in priority order.
-`arcnexus architecture update [<feedback>]` assesses architecture and proposes
-exact changes for approval. Required implementation is delivered within Architect
+`arcnexus architecture update [--activity <selection>] ["<feedback>"]` assesses
+architecture and proposes exact changes for approval; the selection resolves
+`project.architect.selections`. Required implementation is delivered within Architect
 through the ordinary task lifecycle before Run captures the accepted model.
 `arcnexus refine [--rounds <N>]` runs Plan, Architect and every approved goal,
 defaulting to one round. The existing journal retains approval pauses and phase
@@ -54,17 +58,20 @@ architecture catalog, root README and contract records. Direction owns the gener
 the accountable owner.
 
 The local Cordis and DeepSeek Harness examples informed the layout. ArcNexus uses
-a single trusted CLI composition for the first build. That composition is captured
-for each task. Production hot reload, external plugin installation, alternate
-launch modes and clustered hosting are deferred.
+a single trusted CLI composition for the initial implementation; the catalog now
+also declares hosted app compositions. The captured composition is used for each
+task. Production hot reload, external plugin installation, alternate launch modes
+and clustered hosting are deferred.
 
-Maintainers can audit an activity's mapped local MCP project operations with `inspect`,
-which exposes the selected activity's captured operation IDs and tool descriptions.
-Under [Architecture's operation-authority obligations](../packages/architecture/contract.md#obligations),
-inspection and activation use the same captured bindings; an explicitly empty
-operations list exposes no project tools. This captured project tool list grants
-no additional authority and is separate from built-in web access, which the
-execution provider independently controls.
+Maintainers can audit an activity's captured grants with `inspect`, which exposes the
+selected activity's resolved shell command prefixes and shared groups, Data relations,
+service bindings, environment, verification commands and the three local MCP tools
+(`shell`, `data` and `service`). Under
+[Architecture's obligations](../packages/architecture/contract.md#obligations),
+inspection and activation use the same captured grants; empty grants confer no
+execution rights. This captured grant set grants no additional authority and is
+separate from built-in web access, which the execution provider independently
+controls.
 
 ## Previous attempts
 

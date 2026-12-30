@@ -64,15 +64,18 @@ for the test command and default CI skip behavior for the Bubblewrap test.
 
 The host keeps task metadata, output, and the active worktree outside the
 source checkout under `${XDG_STATE_HOME:-$HOME/.local/state}/arcnexus`. Codex
-uses the current activity's mapped local MCP tools for project reads, checked
-edits and declared owner checks. Each `checked-edit` call touches exactly one
+uses the current activity's captured grants through the three local MCP tools
+(`shell`, `data` and `service`): captured Bash commands and shared groups for
+project reads and checks, Data relations for read-only queries, and assigned
+development services. Checked edits use `arc-edit`; each call touches exactly one
 owned file and checks its current complete-file digest. Execution retains the
 checkpoint and durable receipt before acknowledging success; the receipt
 identifies the file and its before and after digests. An identical request
 returns the retained receipt without repeating the write. The host runs
 captured checks in a disposable networkless overlay. See the
-[local MCP operations guide](../../packages/execution/docs/mcp-operations.md)
-for Execution EX-1, EX-14, EX-16 and EX-17.
+[Execution contract obligations](../../packages/execution/contract.md#obligations)
+and [Architecture contract obligations](../../packages/architecture/contract.md#obligations)
+for EX-1, EX-14, EX-16, EX-17 and grant resolution.
 The shared long-running output contract is ordered JSONL observations followed by
 one terminal result on stdout; stderr carries diagnostics and interactive prompts.
 The existing task renderer already emits typed progress, event, measurements and
@@ -94,7 +97,7 @@ diagnostic and retained transcript. A refused checked edit returns its diagnosti
 in the same run and preserves earlier successful edits, checkpoints, receipts
 and refusal evidence. Correct only the refused request within existing authority:
 reread a stale file digest, correct an erroneous owned path, or use
-`request-supplier` through Direction for another owner's contribution. A refusal
+`arc-supplier` through Direction for another owner's contribution. A refusal
 grants no additional authority; confirmed edits need no resubmission.
 When the installed project formatter is available, a steward can request exact
 text substitutions and formatter output in a checked edit. Execution computes
@@ -259,7 +262,7 @@ A competing foreground root is refused with exit 2. Standalone `task run`,
 The terminal adds no scheduler, lock store, state database or private task loop.
 
 Human output identifies the current round and phase as work proceeds, with the
-acting component/activity, operations, outcomes and evidence references. JSON mode
+acting component/activity, capabilities, outcomes and evidence references. JSON mode
 streams the same ordered typed phase, provider/tool, progress and measurement
 observations, then exactly one terminal result for the invocation. Child outcomes
 remain observations inside that stream. Complete originating messages, tool
@@ -325,11 +328,12 @@ until phase completion can arrive before process exit. Use the same controlled
 boundary to establish live human round/phase visibility, without sleeps or a new
 timeout.
 
-Compare the complete provider payload and mapped tool response, including every
-content block, literal newlines, the read-file path/hash header and its
-structuredContent path, sha256 and text. Derive the expected digest from the
-fixture's known file bytes; preserve the full response rather than matching only
-its body or discarding additional fields. Then compare observation ordering,
+Compare the complete provider payload and tool response, including every content
+block, literal newlines, the file path/hash header and its structured `path`,
+`sha256` and `text` fields (the retained fixture records the historical
+read-tool response shape). Derive the expected digest from the fixture's known
+file bytes; preserve the full response rather than matching only its body or
+discarding additional fields. Then compare observation ordering,
 reported profile usage and terminal uniqueness after release. A final output
 buffer or a fixture that never emits its intended tool result cannot establish
 streaming. Diagnose a missing observation at its originating fixture or

@@ -1,5 +1,14 @@
 # Component purposes and activity operating instructions
 
+> **Historical and superseded authoring guidance.** This document is retained as
+> the record of the 2026 prompt-practice proposal; a current authoring guide will
+> replace this record. Do not use it as current authoring guidance. Current
+> standards and contracts are the `.arc/architecture/standards` directory and the
+> [Architecture contract](../contract.md), [Shell contract](../../shell/contract.md),
+> [Data contract](../../data/contract.md), [Execution contract](../../execution/contract.md)
+> and [Agent contract](../../agent/contract.md); the authored catalog lives under
+> `.arc/architecture/components` and `.arc/architecture/roles`.
+
 Status: proposed authoring practices for the architect's efficiency correction.
 The [implementation checklist](../../../docs/plans/efficiency-foundation.md) tracks
 approval, catalog migration and behavioral verification. This document does not
