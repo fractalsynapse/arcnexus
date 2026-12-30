@@ -47,6 +47,15 @@ original snapshot at `92fe9377e`.
   routing commands exist (Architect updating/refining remain investigation-only
   by the approved scoping), and core-only for research.
 - **Live scorecard gate:** pending controlled Experiment D runs.
+- **Live trial follow-up (2026-12-30):** the first clean isolated Experiment D
+  trial accepted five contract/release nodes, but reached the hard deadline at
+  `isolated-host-preflight` after host Testing switched a prediction from Compose
+  to the supervised suite and the obsolete prediction could not be withdrawn.
+  Elapsed was 3,713,555 ms, reported input 26,121,461 and uncached input
+  1,198,006; no production behavior was accepted and the gate is not met. The
+  baseline and failed-run evidence remain preserved outside source. The follow-up
+  clarification requires Testing to confirm the final captured suite and command
+  before recording a prediction.
 
 ## Summary
 

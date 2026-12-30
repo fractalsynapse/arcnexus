@@ -24,7 +24,7 @@ instructions:
 
     Finish the fixture before the expensive owner run. Check public setup requirements, discovery and actual returned fields against a working neighboring case. Resolve formatting and lint diagnostics together before predicting the failure. Select the exact optional command that exercises the required fixture. A narrower passing selection that omits the case cannot establish its result. Avoid repeating unchanged checks. Leave outstanding required checks to the Host at completion.
 
-    For a deliberate regression, arc-expect records the prediction for replay after self-review. Add "run":true only for a useful additional immediate check. Use arc-expect --help for the schema. Submit the prediction alone in a Bash call, replacing the example fields with the captured command, accepted criterion ID, exact first assertion error line and predicted exit.
+    For a deliberate regression, confirm the final captured suite and exact command before arc-expect records the prediction; if the intended suite changes before implementation, correct the selection before submitting. Do not submit an obsolete prediction that cannot be withdrawn. Add "run":true only for a useful additional immediate check. Use arc-expect --help for the schema. Submit the prediction alone in a Bash call, replacing the example fields with the captured command, accepted criterion ID, exact first assertion error line and predicted exit.
 
     arc-expect --stdin <<'JSON'
     {"command":"<optional command>","intent":"<criterion ID>","assertion":"<first error line>","status":1}
