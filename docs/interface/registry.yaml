@@ -9,9 +9,9 @@ authority:
   editorDelegation: Local issue-branch exploration under arcnexus/project or exact
     named architect delegation.
   approvalRecord: Exact proposal intent
-    a2de7eeb687c35e69d6f8761279a00abefbca1aa4bea836b0e012973ed6d3bb4; see
+    ef725d8adf8c62f1a2fc0b5969240b1df7a765b4d7b0f6d4c1df6cccb1c697d3; see
     Coordination for the exact application authority.
-  approvedBase: d64afc50c1172c98b4b9055fe68a4aa114f3e167
+  approvedBase: b982800815d1b7d697cc7b8fc88b63bf8513625a
 contracts:
   - id: arcnexus/project
     type: project
@@ -917,14 +917,14 @@ contracts:
     file: packages/execution/contract.md
     owner: execution
     stage: locked
-    digest: b8234299f6980e3b2b28cfbe3f253524a3c3431b1709738905fa6687089fa987
+    digest: 96ab233de903c2233a52e6a598f1f89b322367f382b2eae0c9b1ef6472dd7856
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
       - arcnexus/coordination
     scenarios: 44
-    acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-12-20'
+    acceptedBy: Trusted Host under recorded Coordination authority
+    acceptedAt: '2026-12-30'
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the
       reviewed patch.'
@@ -1138,16 +1138,54 @@ contracts:
         revision: f439ee023f59961addba616537db8a42946d2926
         note: Replaced by human-reviewed proposal intent
           9a412363e830c5f6ff438559ef63feead85b869e8e4aad69389ff19f5f8d4924.
+      - id: arcnexus/execution
+        type: library
+        file: packages/execution/contract.md
+        owner: execution
+        stage: locked
+        digest: b8234299f6980e3b2b28cfbe3f253524a3c3431b1709738905fa6687089fa987
+        dependsOn:
+          - arcnexus/project
+          - arcnexus/architecture-model
+          - arcnexus/coordination
+        scenarios: 44
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: 2026-12-20
+        portableGitApprovalRecord: "Exact amendment 24af1237 approved by Adrian Webb in
+          Codex chat on 2026-12-01 for #774. Codex is authorized to apply the
+          reviewed patch."
+        componentSequenceAmendmentRecord: "Exact proposal intent
+          71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf.
+          Approval of this exact change and named editor delegation must be
+          recorded before applying it for issue #793."
+        templatedCollaborationRecord: "Exact human approval and named editor delegation
+          must be recorded before applying the templated collaboration records
+          amendment for issue #799."
+        stagingRetryRecoveryRecord: "Issue #788, original amendment 19bdfcab. Requires
+          exact human approval and delegation to Codex for application on
+          788-staging-retry-recovery."
+        amendmentRecord: "Architect approved the exact self-healing refinement amendment
+          in Codex chat for issue #615. Base:
+          fc6df1e8755764adfc133fbc2776257a9c6e1bbb."
+        efficiencyAmendmentRecord: Conditional on exact human approval in Codex chat for
+          issue 615; approved host/editor delegation must be recorded before
+          this proposal is applied.
+        approvalRecord: Issue 842 proposal
+          9a412363e830c5f6ff438559ef63feead85b869e8e4aad69389ff19f5f8d4924
+          requires exact architect approval in Codex chat delegating application
+          to Codex on 842-operational-foundation.
+        revision: b982800815d1b7d697cc7b8fc88b63bf8513625a
+        note: Replaced by proposal intent
+          ef725d8adf8c62f1a2fc0b5969240b1df7a765b4d7b0f6d4c1df6cccb1c697d3.
     amendmentRecord: 'Architect approved the exact self-healing refinement amendment
       in Codex chat for issue #615. Base:
       fc6df1e8755764adfc133fbc2776257a9c6e1bbb.'
     efficiencyAmendmentRecord: >-
       Conditional on exact human approval in Codex chat for issue 615; approved
       host/editor delegation must be recorded before this proposal is applied.
-    approvalRecord: Issue 842 proposal
-      9a412363e830c5f6ff438559ef63feead85b869e8e4aad69389ff19f5f8d4924 requires
-      exact architect approval in Codex chat delegating application to Codex on
-      842-operational-foundation.
+    approvalRecord: Exact proposal intent
+      ef725d8adf8c62f1a2fc0b5969240b1df7a765b4d7b0f6d4c1df6cccb1c697d3; see
+      Coordination for the recorded decision.
   - id: arcnexus/direction
     type: library
     file: packages/direction/contract.md
