@@ -221,7 +221,7 @@ commit and its message before advancing the existing branch or activity cursor.
 | EX-4 | Checked edits to a locked file or the registry are refused in a product run, with the lock named. |
 | EX-5 | A symlink, alias or hardlink anywhere in the workspace, target path or evidence path is refused. |
 | EX-6 | `activate` produces byte-identical context to `inspect` for the same revision, component, activity and milestone, apart from declared placeholders. |
-| EX-7 | Conflicting activations in a standalone or project-exclusive lane are refused. Independently admitted hosted invocations can overlap in isolated scopes. Independent milestones within a hosted Run can overlap while each milestone executes its activities sequentially. A competing Host claim for the same execution is refused, and only the current fenced writer can produce effects. |
+| EX-7 | Two activations in one project cannot overlap; the second is refused while the first holds the lane. |
 | EX-8 | Cancellation during a running operation stops the process group, leaves no orphan, and produces one terminal event and one terminal state. |
 | EX-9 | An activation with no observable progress is reported as stalled with its last evidence; no budget ever terminates healthy work. |
 | EX-10 | Record the submitted invocation, resolved command, working directory, authority, parser, runtime, service and input identities, exit, duration, complete output and error, effects and log path. Distinguish skipped checks. |
