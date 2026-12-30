@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Require production milestones to name a captured failing assertion and final
+  passing evidence, avoid Host-only or missing-service evidence, and include
+  the complete change and tests needed to meet the files/min target (#864).
+
 - Allow a verification check to bind both its private PostgreSQL fixture and a
   scoped Compose `tests` service, and bind Coordination's tagged PostgreSQL
   check directly to both while retaining its inherited Testing checks (#864).

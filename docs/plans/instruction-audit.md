@@ -86,6 +86,18 @@ original snapshot at `92fe9377e`.
   private-fixture check to bind the Compose `tests` service, and bind the tagged
   PostgreSQL check directly to both fixture and service; the trial will verify
   this root-cause correction.
+- **After the fixture-service trial:** the run accepted four contract reviews
+  and reached `isolated-publisher-preflight`, but that milestone was a two-file,
+  passing characterization whose evidence required Host-supplied publisher
+  runtime, binding and ref observations outside the captured `tests`/`postgres`
+  services and grants. It stopped at a clarification; no production behavior
+  was accepted, and elapsed 2,842,809 ms and input 15,529,452 exceeded baseline.
+  The plan template now requires a captured failing assertion and final passing
+  evidence, forbids Host-only or missing-service evidence, and requires a
+  production slice to include the complete change and tests needed to meet
+  files/min. Expected improvement: no clarification stop; a production slice
+  executable under the captured checks and services with enough files to exceed
+  0.5 files/min.
 
 ## Summary
 
