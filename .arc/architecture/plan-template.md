@@ -73,6 +73,11 @@ Report a missing external input before spending an engineering turn.
 
 ## Activities and evidence
 
+Formal verification is attached to the selected activity sequence and runs only
+after self-review. Activities do not carry formal verification and activity
+switches do not run optional verification commands; diagnostic observations, if
+any, remain diagnostics and never substitute for sequence acceptance.
+
 Keep contract-only amendments independent. Order each before its actual
 consumers. The Host prepares only the dispatched owner's protected change.
 Each owner finishes self-review, applicable verification and Reflection before

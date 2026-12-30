@@ -329,10 +329,7 @@ function activities(authority: Authority, scripts: Scripts) {
       for (const check of [...entry.verification, ...(entry.shell.optionalChecks ?? [])])
         unused.delete(checkTemplate(check));
       const key = id + '/' + name;
-      const optional = gate?.optionalDuring?.includes(name)
-        ? optionalChecks(entry, gate.commands)
-        : entry;
-      index.set(key, selection(authority, scripts, id, name, optional));
+      index.set(key, selection(authority, scripts, id, name, entry));
     }
   }
   if (unused.size) throw new Error('Unknown applicability commands: ' + [...unused].join(', '));
@@ -349,21 +346,6 @@ function sequenceGate(entry: Mapping, verification: Mapping['verification']): Ma
     service: undefined,
     data: { resources: [] },
     verification,
-  };
-}
-
-function optionalChecks(entry: Mapping, commands: Mapping['verification']) {
-  const optionalChecks = commands.map((c) => {
-    if (typeof c === 'string' || !('parallelWith' in c)) return c;
-    const { parallelWith: _pair, ...check } = c;
-    return check;
-  });
-  return {
-    ...entry,
-    shell: {
-      ...entry.shell,
-      optionalChecks: [...(entry.shell.optionalChecks ?? []), ...optionalChecks],
-    },
   };
 }
 

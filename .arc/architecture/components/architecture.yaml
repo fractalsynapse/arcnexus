@@ -40,7 +40,6 @@ activityFlow:
   verification:
     after: review
     regression: required
-    optionalDuring: [documentation, testing, implementation, review]
     commands:
       - command: npm run format:check -- {owner}
         git: inventory
@@ -49,6 +48,8 @@ activityFlow:
       - npm run check
       - npm run build
       - npm test -- {owner}
+      - command: arcnexus architecture check-ownership
+        git: inventory
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -130,9 +131,7 @@ activities:
         - source_changes
         - turn_usage
         - verification
-    verification:
-      - command: arcnexus architecture check-ownership
-        git: inventory
+    verification: []
     standards: &architect-standards [investigation]
   refining:
     role: architect
@@ -169,9 +168,7 @@ activities:
         - source_changes
         - turn_usage
         - verification
-    verification:
-      - command: arcnexus architecture check-ownership
-        git: inventory
+    verification: []
     standards: *architect-standards
   research:
     purpose: Resolve an architectural uncertainty with source-backed findings, applicability and open questions.

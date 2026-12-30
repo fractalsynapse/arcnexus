@@ -97,7 +97,6 @@ export const componentActivityFlow = z.strictObject({
       after: id,
       commands: checks.nonempty(),
       regression,
-      optionalDuring: z.array(id).optional(),
     })
     .optional(),
   sequence: z.array(id),
@@ -362,8 +361,6 @@ function validateSequenceChecks(
       issue('Behavioral development requires Testing before Implementation');
   }
   const members = new Set(sequences.flat());
-  for (const name of gate.optionalDuring ?? [])
-    if (!members.has(name)) issue('Invalid optional check activity ' + name);
   for (const name of members)
     if (activities[name]?.verification.length)
       issue('Move mandatory checks from ' + name + ' to sequence verification');

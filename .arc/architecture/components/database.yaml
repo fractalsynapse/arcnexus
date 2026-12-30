@@ -28,7 +28,6 @@ activityFlow:
   verification:
     after: review
     regression: required
-    optionalDuring: [documentation, testing, implementation, review]
     commands:
       - command: npm run format:check -- {owner}
         git: inventory
