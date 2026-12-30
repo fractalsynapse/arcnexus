@@ -69,6 +69,9 @@ original snapshot at `92fe9377e`.
   next isolated trial at hosted capability prerequisite `Missing scoped service
   for npm run format:check`; that delivery is reverted and the trial failure is
   preserved.
+- **Combined accepted scope:** the accepted trial contract/registry amendments
+  and the architect-approved Coordination binding are combined for architect
+  review before rerunning a trial; the isolated binding alone was insufficient.
 
 ## Summary
 

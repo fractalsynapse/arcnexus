@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Deliver the live-trial accepted contract clarifications for independent hosted
+  receipt admission and interaction with standalone/project-exclusive work, and
+  bind Coordination's tagged PostgreSQL check to the admitted Compose `tests`
+  service (#864).
+
 - Keep production milestones small and independently acceptable, plan the
   smallest production slice with only its required contract prerequisites, and
   leave unrelated production behavior for a later revision (#864).
