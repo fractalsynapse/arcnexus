@@ -74,6 +74,9 @@ original snapshot at `92fe9377e`.
   blocked immediately at `Missing scoped service for npm run format:check`; that
   combined delivery is reverted. The binding needs a corrected
   architecture/stack decision, not just the accepted contract context.
+- **Corrected binding scope:** allow inventory checks to bind a scoped service,
+  bind Coordination's format and lint checks to the Compose `tests` service,
+  and retest the approved tagged PostgreSQL binding together with it.
 
 ## Summary
 

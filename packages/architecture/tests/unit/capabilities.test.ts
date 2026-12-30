@@ -113,6 +113,36 @@ test('ARC-25 optional checks remain distinct and bind only provisioned services'
   assert.throws(() => resolve('tests', ['npm test -- example']), /Duplicate/);
 });
 
+test('ARC-25 inventory checks can bind a provisioned service without losing inventory', () => {
+  const development = { ...catalog.environments.development, services: ['tests'] };
+  const shell = resolveCapabilities(
+    { ...catalog, environments: { development } },
+    {
+      ...activity,
+      verification: [{ command: activity.verification[0], git: 'inventory', service: 'tests' }],
+    },
+    'example',
+  ).shell;
+  assert.deepEqual(shell.inventoryChecks, ['npm test -- example']);
+  assert.deepEqual(shell.checkServices, { 'npm test -- example': 'tests' });
+  const missing = {
+    ...catalog,
+    environments: { development: { ...catalog.environments.development, services: ['db'] } },
+  };
+  assert.throws(
+    () =>
+      resolveCapabilities(
+        missing,
+        {
+          ...activity,
+          verification: [{ command: activity.verification[0], git: 'inventory', service: 'tests' }],
+        },
+        'example',
+      ),
+    /service/,
+  );
+});
+
 test('ARC-24 script inspection requires a runtime and rejects executable shadowing', () => {
   const inspect = (script: string, commands: string[]) =>
     resolveCapabilities(
