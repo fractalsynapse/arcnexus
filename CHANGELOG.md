@@ -2,10 +2,6 @@
 
 ## [Unreleased]
 
-- Allow inventory verification checks to bind a scoped Compose service, and use
-  that binding for Coordination's format and lint checks alongside the tagged
-  PostgreSQL check (#864).
-
 - Keep production milestones small and independently acceptable, plan the
   smallest production slice with only its required contract prerequisites, and
   leave unrelated production behavior for a later revision (#864).
