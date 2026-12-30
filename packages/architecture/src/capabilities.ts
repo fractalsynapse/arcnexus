@@ -169,7 +169,7 @@ function checkBindings(runtime: Runtime, targets: Map<string, string>) {
         throw new Error('Unavailable verification fixture: ' + entry.fixture);
       postgresqlChecks.push(exact);
     } else if ('git' in entry) inventoryChecks.push(exact);
-    else if ('service' in entry) {
+    if ('service' in entry && entry.service) {
       if (!runtime.services?.includes(entry.service))
         throw new Error('Unavailable check service: ' + entry.service);
       targets.set(exact, entry.service);

@@ -82,6 +82,10 @@ original snapshot at `92fe9377e`.
   cannot provision a route for them. This delivery is reverted; restoring
   testing's inherited optional checks (or binding the tagged PostgreSQL check
   directly with fixture+service) is the corrected direction.
+- **Fixture-service correction:** keep `testing` in `optionalDuring`, allow a
+  private-fixture check to bind the Compose `tests` service, and bind the tagged
+  PostgreSQL check directly to both fixture and service; the trial will verify
+  this root-cause correction.
 
 ## Summary
 

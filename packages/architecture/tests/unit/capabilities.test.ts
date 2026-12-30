@@ -214,6 +214,29 @@ test('EX-40/42 private verification requires an explicit environment and exact c
   assert.throws(() => resolve({ ...check, path: '/tmp' }));
 });
 
+test('EX-40 private fixture checks can also bind a provisioned scoped service', () => {
+  const check = { command: activity.verification[0], fixture: 'postgresql', service: 'tests' };
+  const resolve = (services: string[]) =>
+    resolveCapabilities(
+      {
+        ...catalog,
+        environments: {
+          development: {
+            ...catalog.environments.development,
+            fixtures: ['postgresql'],
+            services,
+          },
+        },
+      },
+      { ...activity, verification: [check] },
+      'example',
+    ).shell;
+  const shell = resolve(['tests']);
+  assert.deepEqual(shell.postgresqlChecks, ['npm test -- example']);
+  assert.deepEqual(shell.checkServices, { 'npm test -- example': 'tests' });
+  assert.throws(() => resolve(['db']), /service/);
+});
+
 test('ARC-30 binds only adjacent local and provider activity commands', () => {
   const input = {
     ...catalog,

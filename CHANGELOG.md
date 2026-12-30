@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Allow a verification check to bind both its private PostgreSQL fixture and a
+  scoped Compose `tests` service, and bind Coordination's tagged PostgreSQL
+  check directly to both while retaining its inherited Testing checks (#864).
+
 - Keep production milestones small and independently acceptable, plan the
   smallest production slice with only its required contract prerequisites, and
   leave unrelated production behavior for a later revision (#864).
