@@ -15,6 +15,12 @@ accepted plan in Coordination. The host renders it under Direction's
   stable acceptance IDs and dependencies. A proposed component names the
   missing responsibility and waits at an architectural gate.
 
+Keep production milestones small and independently acceptable. Put at most one
+original behavior in a production milestone, and split several independent
+behaviors into ordered milestones. Plan the smallest production slice and only
+the contract prerequisites it needs first; leave unrelated production behavior
+for a later plan revision.
+
 Group work by observable behavior. Trace the public action from its initial
 state to every changed effect, including failure and recovery. Identify the
 last component that actually writes each result. Bind each changed capability

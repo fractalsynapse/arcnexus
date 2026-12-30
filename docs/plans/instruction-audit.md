@@ -56,6 +56,14 @@ original snapshot at `92fe9377e`.
   baseline and failed-run evidence remain preserved outside source. The follow-up
   clarification requires Testing to confirm the final captured suite and command
   before recording a prediction.
+- **Follow-up trial after #869:** accepted the four contract reviews but reached
+  the hard deadline at `coordination-admission` (four original coordination
+  behaviors in one 15-file milestone, 0.49997 files/min). Elapsed was
+  3,819,845 ms, reported input 37,902,884 and uncached input 1,048,973; no
+  production behavior was accepted and the gate is not met. The initial plan
+  contained fourteen milestones. The next correction keeps production milestones
+  to one original behavior and plans only the smallest production slice with its
+  required contract prerequisites.
 
 ## Summary
 

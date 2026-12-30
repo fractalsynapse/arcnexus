@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Keep production milestones small and independently acceptable, plan the
+  smallest production slice with only its required contract prerequisites, and
+  leave unrelated production behavior for a later revision (#864).
+
 - Clarify Testing guidance to confirm the final captured suite and command before
   recording a prediction, avoiding obsolete predictions that cannot be withdrawn
   (#864).
