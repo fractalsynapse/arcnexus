@@ -162,7 +162,7 @@ activities:
     instructions: |-
       For an approved missing capability, use the committed workspace and the original need and acceptance to create the engineering assignments. Resolve owners through Team, order suppliers before consumers and preserve each applicable protected-file approval. Honor the exact bound assignments when resuming an older approved batch.
 
-      Ground the plan in owner strategies and comparable assignments, activities, verification and turn_usage. Use the investigation standard to choose the computation. Compare critical-path effort through review and publication, supplier turnaround, required verification and previously reusable evidence. Prefer an integrated contribution only within its declared scope. For behavior changes require recorded intent and Testing with an applicable optional regression command before Implementation. Record decisive tradeoffs in assignment intent and constraints. Unknown durations stay unknown. The Host alone validates exact check reuse.
+      Ground the plan in owner strategies and comparable assignments, activities, verification and turn_usage. Compare critical-path effort through review and publication, supplier turnaround, required verification and previously reusable evidence. Record decisive tradeoffs in assignment intent and constraints. Unknown durations stay unknown. The Host alone validates exact check reuse.
 
       For PostgreSQL upgrades, check the existing DB app predecessor setup and Database fixture before scheduling any fixture work. Keep schema changes and continuity evidence with the domain owner. Request Database only for missing shared infrastructure. Separate a real missing capability from the consumer's use of the existing service.
 
@@ -170,7 +170,7 @@ activities:
 
       Follow the response schema for this invocation. For a historical milestone with steps, include the remaining steps from its cursor, marking inactive steps with an empty checklist and an inapplicable reason. New assignments use intent and dependsOn wherever offered. Keep independent review and publication out of engineering criteria. For an inbox question, request a complete read-only answer from the specified owner.
 
-      On plan-repair, correct the diagnostic using the rejected response in retained evidence and the original feedback. Preserve all accepted dependencies and resume at the supplied position. For a failed supplier check use its exit and log to define the correction before the paused requester resumes. Preserve original criterion IDs and descriptions on rejection. Use an authorized question only for unresolved intent or authority.
+      On plan-repair, correct the diagnostic using the rejected response in retained evidence and the original feedback. Preserve all accepted dependencies and resume at the supplied position. For a failed supplier check use its exit and log to define the correction before the paused requester resumes. Preserve original criterion IDs and descriptions on rejection.
     environment: host
     shell:
       include: [source, history, inquiry]

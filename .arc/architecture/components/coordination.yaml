@@ -46,7 +46,7 @@ activityFlow:
         fixture: postgresql
   sequence: [documentation, testing, implementation, review]
   sequences:
-    integrated:
+    journal-integrated:
       purpose: Only for settled journal work with available services and no ownership or cutover uncertainty and unchanged public behavior. Record intent and characterize the public boundary before editing. Keep separate self-review.
       sequence: [implementation, review]
   requested: [research]

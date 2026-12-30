@@ -1,12 +1,12 @@
 import type { ActivityAuthority } from './authority.js';
 import type { Capture } from './catalog.js';
-import { researchDirectory } from './research.js';
 
 type Catalog = Capture | ActivityAuthority;
 interface Guide {
   capture: Catalog;
   requester: string;
   actor: string;
+  role: string;
   requestedActivity: (owner: string, name: string) => { purpose?: string } | undefined;
 }
 type MappedTool = { id: string; tool?: string };
@@ -17,7 +17,7 @@ export function activityGuidance(guide: Guide, operations: readonly MappedTool[]
   const escalate = operations.find(({ tool }) => tool === 'escalate');
   const supplier = operations.find(({ tool }) => tool === 'supplier');
   return {
-    localWork: 'Correct local defects in this assignment.',
+    localWork: localWork(guide.actor, guide.role),
     ...(research && {
       requestedActivities: availableReports(guide, research.id),
     }),
@@ -25,14 +25,14 @@ export function activityGuidance(guide: Guide, operations: readonly MappedTool[]
       escalation: {
         tool: escalate.id,
         instructions:
-          'For missing decisions or invalidated strategy give reason (gap and evidence), question (decision) and criteria (affected acceptance IDs). Direction routes human decisions.',
+          'For a missing decision or invalidated strategy, use this tool with reason, question and criteria. Follow the routing protocol.',
       },
     }),
     ...(supplier && {
       delegation: {
         tool: supplier.id,
         instructions:
-          'Use for a needed change to a public contract owned by another component. Identify its owner through Team. Give contract, observable change, criterion and evidence in reason. Reuse work by milestone and covering supplier criterion ID. The owner chooses implementation.',
+          'For a needed foreign public contract change, use this tool with the owner, criterion and evidence in reason. Follow the routing protocol and captured Team links.',
       },
     }),
   };
@@ -49,7 +49,7 @@ function availableReports(guide: Guide, tool: string) {
       decision: 'Pending decision and what would change it',
     },
     instructions:
-      'Add target arguments. Consult retained reports first. End this activation after requesting the report. Resume here with full findings, sources, evidence and uncertainty.',
+      'Add target arguments: pass another component as component, and for a non-research target pass its activity too. Consult retained reports first. End this activation after requesting the report; resume here with full findings, sources, evidence and uncertainty.',
     targets,
   };
 }
@@ -62,21 +62,43 @@ function reportTargets(guide: Guide) {
     return ids.flatMap((id) => {
       const activity = requestedActivity(component, id);
       if (!activity) return [];
-      const research = id === 'research';
       return [
         {
           component,
           activity: id,
           purpose: activity.purpose ?? 'Gather external evidence for a pending decision.',
-          ...(research && { archive: researchDirectory(capture, component) }),
-          arguments: {
-            ...(component !== requester && { component }),
-            ...(!research && { activity: id }),
-          },
         },
       ];
     });
   });
+}
+
+/** Describe the local work available to this actor without inviting read-only roles to edit. */
+function localWork(actor: string, role: string) {
+  if (actor === 'director')
+    return 'Plan the assigned goal and route execution through accountable assignments.';
+  if (actor === 'reviewer')
+    return 'Assess the assigned specialty independently; route any needed correction to the accountable owner.';
+  switch (role) {
+    case 'systems-engineer':
+    case 'designer':
+    case 'technical-writer':
+      return 'Correct local defects in this assignment.';
+    case 'self-reviewer':
+      return 'Review the assigned contribution and report findings; self-review is read-only.';
+    case 'researcher':
+      return 'Investigate the assigned question and return evidence; do not edit project files.';
+    case 'reflector':
+      return 'Reflect on the recorded contribution and propose evidence-linked improvements; do not change files.';
+    case 'architect':
+      return 'Assess the architecture and prepare an exact proposal; do not change files.';
+    case 'planner':
+      return 'Refine the assigned goal inventory and objectives; route implementation through later Direction or Architect work.';
+    case 'release-engineer':
+      return 'Prepare the release from verified staging evidence.';
+    default:
+      return 'Complete the local work within the captured grants.';
+  }
 }
 
 function requestedIds(capture: Catalog, component: string, requester: string) {

@@ -30,7 +30,22 @@ original snapshot at `92fe9377e`.
 - **Delivery 3:** P5, P6 and P12 — capability-scoped write, verification and routing
   protocol modules; role de-duplication for the five affected roles; consistent
   TypeScript-standard attachment; earlier worked scripting reference.
-- **Delivery 4:** P7, P8 and P9 — pending.
+- **Delivery 4:** P7, P8 and P9 — actor-appropriate local-work and trimmed shared
+  guidance strings; compact component index with default contribution owners and
+  unique integrated names; parallel compaction of Planner and Director planning
+  guidance and requested-activity targets.
+- **Prompt re-render after Delivery 4:** 201 model prompts total **5,101,625**
+  characters, down from **5,741,594** (−639,969, −11.1%); average 25,381 from
+  28,565. Research averaged 18,292 (from 26,582), review 27,929 (31,832),
+  implementation 31,032 (33,746), testing 36,161 (37,293), documentation 27,099
+  (28,624), planning 32,078 (41,092) and reflection 12,178 (13,156). The
+  Execution historical research inbox fell from 9,164 to 1,768 characters, and
+  the component index averages about 3,050 (from 4,017). Director guidance kept
+  all 37 requested-activity targets. Attachment validation found write modules
+  exactly on `arc-edit` activities, TypeScript on every implementation, testing
+  and review prompt, verification on write/review, routing where request or
+  routing commands exist (Architect updating/refining remain investigation-only
+  by the approved scoping), and core-only for research.
 - **Live scorecard gate:** pending controlled Experiment D runs.
 
 ## Summary

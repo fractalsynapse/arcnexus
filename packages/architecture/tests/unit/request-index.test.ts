@@ -76,7 +76,7 @@ test('AGT-11 advertises exact mapped requests, escalation and delegation early',
   );
   assert.match(
     request.input,
-    /tool: arc-research request[\s\S]*?activity: compare[\s\S]*?arguments:\n\s+activity: compare/,
+    /tool: arc-research request[\s\S]*?pass another component as component[\s\S]*?activity: compare/,
   );
   assert.match(request.input, /escalation:\n\s+tool: arc-escalate/);
   assert.match(request.input, /delegation:\n\s+tool: arc-supplier/);
@@ -129,7 +129,7 @@ function requestCapture(actions = true, reflection = false): Capture {
   return requestAuthority(acting, other, { live: reflection, plain: activity });
 }
 
-test('component index exposes authored summaries and sources without foreign definitions', () => {
+test('component index exposes sources and assignment owners without foreign definitions', () => {
   const result = new Architecture().request(capture, { component: 'acting', activity: 'work' });
   const index = decodedSection(result.request.input, 'Component index');
   assert.equal(index.source, 'Source: .arc/architecture/components/');
@@ -137,7 +137,6 @@ test('component index exposes authored summaries and sources without foreign def
     source: '.arc/architecture/components/<id>.yaml',
     acceptsAssignments: [],
     otherComponents: ['other', 'plain'],
-    summaries: { other: 'A deliberately authored summary.' },
   });
   const decoded = JSON.stringify(index.value);
   assert.ok(!decoded.includes(foreignPurpose));
@@ -343,11 +342,11 @@ test('Director sees one shared report invocation with exact local and foreign ma
   }).request;
   const routing = decodedSection(input, 'Request, escalate, or delegate').value;
   const text = JSON.stringify(routing);
-  assert.equal(text.split('End this activation after requesting').length, 2);
-  assert.equal(text.split('arc-research request').length, 2);
   assert.match(text, /Check upstream\./);
   assert.match(text, /Incorrect foreign report/);
-  assert.ok(text.includes('.arc/research/acting'));
+  assert.match(text, /"component":"acting"/);
+  assert.match(text, /"activity":"research"/);
+  assert.doesNotMatch(text, /\.arc\/research\/acting|"archive"/);
   assert.doesNotMatch(text, /plain/);
 });
 

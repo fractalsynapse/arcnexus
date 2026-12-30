@@ -67,23 +67,9 @@ out of engineering acceptance criteria.
 
 ## Changes and evidence
 
-A steward repairs ordinary operation, check and self-review findings within its
-accepted milestone. Identify the earliest affected activity: Documentation for
-intent, Testing for assertions, or Implementation for code where those activities
-are declared. The host persists the rewind and reruns affected downstream work
-and checks. Preserve completed receipts, answers and unaffected evidence.
-
-Escalate missing information or an invalidated assumption with evidence and
-the decision needed. For a needed change to another component's public contract,
-use the supplier request through Direction. Name the expected observable result.
-The owning steward manages that component's internals.
-
-The Director controls initial assignment order and follows the captured Director
-role's triggers for revisions. Link accepted supplier work or place
-distinct supplier work before the dependent activity starts or resumes. A new
-assignment starts at the first activity. Revision preserves completed outcomes
-and original acceptance. Human
-approvals concern objectives and architecture. Unresolved external prerequisites
-retain named holds. Record position, check outcomes and failed observations
-through the host. Measure each milestone and retain a brief evidence-based
-simplification ledger.
+Revisions preserve completed outcomes, original criterion identities and original
+acceptance. Link accepted supplier work or place needed supplier work before the
+dependent activity. Record position, check outcomes and failed observations through
+the host. Measure each milestone and retain a brief evidence-based simplification
+ledger. Unresolved external prerequisites retain named holds. The Director role and
+the captured routing standards define correction, escalation and supplier procedure.

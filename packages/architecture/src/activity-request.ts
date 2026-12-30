@@ -90,7 +90,7 @@ function instructions(
     guidance: {
       ...context.guidance,
       discovery:
-        'Consult action index on the relevant tool when needed. Use a listed parser action with exec and --help for command details.',
+        'Consult the tool action index when needed; use a listed parser action with exec and --help for exact command details.',
       ...(hints?.length && { commandHints: hints }),
     },
   };
