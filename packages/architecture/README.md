@@ -47,20 +47,23 @@ implementation is validated. Execution uses its existing workspace/checkpoint
 boundaries for [validated adoption](../execution/docs/architecture-adoption.md);
 an in-flight activation and historical observations retain their actual authority.
 
-Follow the [efficiency checklist](../../docs/plans/efficiency-foundation.md) and
-[prompt practices](docs/prompt-practices.md) for the model resolution, operation
-parameter, activity instruction and observability changes. Here “model” means
+Current model resolution, activity instructions and observability are defined by
+the [Architecture contract](contract.md), the
+[catalog](../../.arc/architecture/project.yaml) and
+`.arc/architecture/standards`. The [efficiency checklist](../../docs/plans/efficiency-foundation.md)
+is a historical snapshot, and [prompt practices](docs/prompt-practices.md) is
+historical authoring guidance awaiting its Delivery 4 rewrite. Here “model” means
 resolved architecture; the execution profile separately selects an AI model.
 
 Implementation of this approved capability is bootstrap work in #631. Deterministic
 checks, hosted CI and real phase acceptance are reported separately.
 
-Optional component research admits a model activity with no operations or only
-mapped read/list tools. The same capability predicate governs the request context,
-inbox and MCP request boundary. Command executors, unknown mappings and effectful
-tools cannot enable research. Inspection and activation refuse an invalid research
-activity before constructing its request. This aligns the runtime with the
-already approved read-only tool declarations (#645); it adds no operation authority.
+Optional component research admits a model activity with read-only shell grants
+(no scripts) and Data relations only. The same capability predicate governs the
+request context, inbox and MCP request boundary. Command executors, unknown grants
+and effectful tools cannot enable research. Inspection and activation refuse an
+invalid research activity before constructing its request. This aligns the runtime
+with the already approved read-only declarations (#645); it adds no authority.
 
 Prior-finding assessment references the complete recorded technical outcomes and
 repairs in one readable artifact derived from the append-only journal.
@@ -239,7 +242,7 @@ The acting component's full purpose and the selected activity's complete resolve
 instructions remain in the request with their source attribution and normal task
 placeholders. Explicitly long selected content is valid: this change introduces no
 content budget, rejection threshold, truncation or paging protocol. Full component
-definitions remain available through the normal mapped read operation; the compact
+definitions remain available through the normal permitted read commands; the compact
 index does not replace that access.
 
 [Agent inspection and activation](../agent/contract.md#public-interface) continue
@@ -249,12 +252,12 @@ prompt under [CLI GW-25 and GW-26](../../apps/cli/contract.md#acceptance-scenari
 Director and Reviewer retain their existing scoped access, including the Reviewer's
 complete authorized evidence references. Codex continues to discover AGENTS.md and
 skills normally; the request adds no duplicate guidance. Profiles, permissions,
-operation mappings, approved architecture, ownership and accepted contracts remain
+activity grants, approved architecture, ownership and accepted contracts remain
 unchanged. [Commands](../commands/contract.md) remains transport-neutral, and CLI
 arguments, output modes and exit behavior retain their existing contract.
 
 Before implementation, a generic public regression must supply valid project,
-component, role, profile, operation and source data independently of this repository.
+component, role, profile, grant and source data independently of this repository.
 Decode serialized rendered sections before asserting that the complete long acting
 purpose and selected instructions survive with source attribution and task
 placeholders. Assert that a different component with a long purpose has only its
@@ -282,7 +285,7 @@ The profile remains an activity selection. The managed Launcher applies the
 approved model and effort and checks App Server settings before dispatch.
 A reported reroute invalidates the turn. This verifies protocol settings, not
 an independent attestation of the backend. Each turn rebinds the current
-operations and answer schema. Changing workspace, capture, goal, acceptance
+grants and answer schema. Changing workspace, capture, goal, acceptance
 or thread-wide search mode requires a fresh request. A replacement worker
 recovers from the normal checkpoint without depending on retained threads.
 

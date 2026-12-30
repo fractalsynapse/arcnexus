@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path/posix';
 import { parse } from 'yaml';
 import { team } from '../../team/src/index.js';
 import { Architecture, type ActivityAuthority } from '../../architecture/src/index.js';
-import { acceptanceScenarios } from '../src/index.js';
+import { acceptanceScenarios, retiredGuidanceFindings } from '../src/index.js';
 
 const catalogRoot = '.arc/architecture';
 
@@ -35,9 +35,16 @@ class SpecificationCheck {
     for (const path of this.paths) {
       if (path.endsWith('.md')) this.checkMarkdown(path);
     }
+    this.checkGuidance();
     new Architecture().validateSpecification(process.cwd());
     this.checkContracts(project.contractRegistry, components);
     this.report(output);
+  }
+
+  /** Reject retired operation vocabulary in current instruction and reference files. */
+  private checkGuidance() {
+    const findings = retiredGuidanceFindings(this.paths, (path) => readFileSync(path, 'utf8'));
+    assert.equal(findings.length, 0, findings.join('\n'));
   }
 
   /** Index definitions and reject repeated IDs or mismatched filenames. */

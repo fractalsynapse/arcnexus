@@ -73,7 +73,7 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Describe the actual provider boundary, workspace, operation scope, observation stream
+      Describe the actual provider boundary, workspace, captured grant scope, observation stream
       and restart position. State which effects need reconciliation.
     service: { observe: [tests, postgres] }
     environment: host

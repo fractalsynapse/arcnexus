@@ -6,14 +6,19 @@ The goal survives loss of the Codex conversation. Restore it by following this d
 
 Use the [Architect performance baseline](architect-performance.md) to compare unguided assessments, approved changes and measured effects.
 
+Current catalog state is 32 components, 202 activities (201 model and 1 host-only)
+and 11 roles. Retained experiment records below use the operation terminology of
+their time; Issue 842 (#854) replaced it with scoped Bash, Data and Service grants,
+so the active steps use grants. Three-round live qualification remains **0/3**.
+
 ## Decision gates
 
-Use issue-linked Codex bootstrap repairs until ArcNexus can perform the work. Keep them distinct from agent-authored features. Preserve locked approvals and activity grants. Author behavior in the catalog. Keep the evaluator's answer key outside project history. Supply no operator feedback to unguided assessments. Run only experiments that still meet expectations. Stop a known failure immediately, retain evidence, diagnose and verify repairs before a clean attempt. Never merge experiment candidates into shared staging. Defer Refine, managed deployment and live promotion.
+Use issue-linked Codex bootstrap repairs until ArcNexus can perform the work. Keep them distinct from agent-authored features. Preserve locked approvals and activity grants. Author behavior in the catalog. Keep the evaluator's answer key outside project history. Supply no operator feedback to unguided assessments. Run only experiments that still meet expectations. Stop a known failure immediately, retain evidence, diagnose and verify repairs before a clean attempt. Never merge experiment candidates into shared staging. Refine staging delivery has since landed (#686); production `refine --rounds 3` qualification, managed deployment and live promotion remain deferred.
 
 0. **Reproduce.** Record exact source, guide, model, history, provider, publisher, checks and deployment identities. Verify actual Sol and Astra 6.2 support without fallback. Compare Luna Reflection separately. Preserve both five-round trials from `2152dd95` and `84754466`. The historical database owner and current db-app are distinct. Reconcile ownership by reviewed transfer before migration work.
 1. **Repair.** Replay the rejected comparative citations from rounds 2 and 4, incorrect quotation and directory errors, worker interruption, unauthorized references and cross-revision comparisons. Preserve completed work during local correction. Require original project observations and searchable, duplicate-free proposals.
 2. **Discover.** Use Git and project PostgreSQL as authorities. Derive typed Data SDK and MCP queries for scoped summaries, checks, handoffs, costs, repairs, adoption and effects. Expose captured repository search, sections, changes and ownership without loading whole transcripts. Keep unchanged implementation findings out of routine investigation until relevant inputs change.
-3. **Simplify.** Audit all 29 specifications. Consolidate reusable roles and standards, retain local activity procedures and remove duplicated authority. Support checked transformations across files, exact host-rendered approvals and legacy full-file responses. Director alone sequences assignments. Resolve ARC-22 and ARC-28 and related locks before changing those obligations.
+3. **Simplify.** Audit all 32 specifications. Consolidate reusable roles and standards, retain local activity procedures and remove duplicated authority. Support checked transformations across files, exact host-rendered approvals and legacy full-file responses. Director alone sequences assignments. Resolve ARC-22 and ARC-28 and related locks before changing those obligations.
 4. **Optimize.** Architect discovers independent opportunities from both source and outcomes, diagnoses causes, batches every supported correction and defines follow-up evidence. Reflection proposes architectural changes only. Separate catalog discovery, examined evidence, decisions, landings and effects. Use scoped guide checks, reserving assembled engineering checks for Task Run.
 5. **Blind test.** Use privately scored structural deficiencies in empty-history and retained-history projects. Require independent useful changes beyond existing proposals, verified landing and recognition on follow-up. Measure missed and unsupported findings.
 6. **Reuse context.** Keep compatible steward turns in one ephemeral App Server thread per contribution. Rebind grants each turn. Separate components, independent review and incompatible authority. Prove interruption, cancellation, model changes and recovery from the journal with a fresh thread when necessary.
@@ -72,7 +77,7 @@ the feature or authorize #810.
 ## Focused workflow
 
 1. Open a feature work record through the existing collaboration workflow. Capture the operator outcome, acceptance criteria and known failure cases. Link the approved Plan objective and goals, exact Architect decision, and Run instruction to their receipt IDs and evidence.
-2. Plan writes objectives and goals. Architect writes the architecture files that define standards, component ownership, dependencies, activities and operations. If Architect lacks an operation required for its next revision, it may request that capability through Task Run. Approve exact architectural changes before adoption.
+2. Plan writes objectives and goals. Architect writes the architecture files that define standards, component ownership, dependencies, activities, grants and verification. If Architect lacks a command or capability required for its next revision, it may request it through Task Run. Approve exact architectural changes before adoption.
 3. Director turns the approved input into a strategy of assignments and dependencies. The Host runs each assigned component’s complete declared activity sequence. Stewards route routine failures to the accountable activity and supplier answers to the waiting steward. Direction is engaged for initial strategy, an explicit need for information or a plan change, or independent rejection.
 4. Advance from scoped owner evidence to assembled checks after self-review, independent review and guarded publication. Verify the actual landed commit, required staging checks, exact running runtime images, and the deployment through the isolated operator endpoint. Retain route, timing, tokens, attributable cost where measured, check exits and evidence. A future `focus` command can follow the trials.
 
@@ -137,7 +142,7 @@ establish typical savings or isolate the cause of the cache miss.
 ### Phase 6 · contribution continuity (#842)
 
 Reuse a managed conversation across consecutive compatible steward activities in
-one assignment. Rebind operations on every turn and retain each activity's own
+one assignment. Rebind grants on every turn and retain each activity's own
 instructions, checks, observations and usage. Leave the thread on handoff,
 interruption, incompatible inputs, independent review or Reflection. Recover
 from the existing checkpoint with a complete request. Measure the first
@@ -175,10 +180,10 @@ still require separate evidence.
 
 Use the captured activity's optional `conversation` identifier to select a
 thread within a contribution. Bind every turn to its own approved model,
-reasoning and current operations. Never infer a new profile from usage or
+reasoning and current grants. Never infer a new profile from usage or
 a model request. Park idle groups during other groups and supplier work,
 and allow terminal Reflection to use its own declared group with read-only
-operations. Preserve separate independent assessment, complete recovery
+grants. Preserve separate independent assessment, complete recovery
 requests and receipt cleanup. Compare separate and shared conversations
 with fixed and changing models in an isolated read-only fixture. Require
 correct output, current-grant enforcement, confirmed model transitions and
@@ -228,12 +233,12 @@ Track the [original review](../review.md) against the decision gates above. Keep
 | Review concern | Implementation and remaining proof |
 |---|---|
 | Independent diagnosis | Updating examines current structure, grants and execution history. Refining follows supplied feedback. Cold assessment and follow-up reached isolated approval on 52695b5c and 0c3ccf2e. See the [retained-history comparison](architect-performance.md). Require discoveries beyond the queue even on empty history. Blind previews cannot prove adoption. |
-| Oversized specifications | Keep invariants in purpose, shared procedure in roles and standards, local decisions in activities, typed capabilities in operations and compatibility in contracts. All 30 specifications were reviewed. Use the repository query with `structure: true` to compare field sizes and locate repeated paragraphs across purposes, roles and activities. |
-| Authoring and authority | Architect owns structure and one exact checked guide batch. Director owns assignments. Only a missing operation blocking the next revision can trigger the prerequisite route. Preserve approval, ownership, catalog, lock and handler checks. Separate ordinary guide validation from engineering delivery. |
+| Oversized specifications | Keep invariants in purpose, shared procedure in roles and standards, local decisions in activities, captured grants and commands and compatibility in contracts. All 32 specifications were reviewed. Use the repository query with `structure: true` to compare field sizes and locate repeated paragraphs across purposes, roles and activities. |
+| Authoring and authority | Architect owns structure and one exact checked guide batch. Director owns assignments. Only a missing command or capability blocking the next revision can trigger the prerequisite route. Preserve approval, ownership, catalog, lock and handler checks. Separate ordinary guide validation from engineering delivery. |
 | Retrieval | Use Data SDK surveys, economics, comparison, scorecards, grouped findings and original events alongside Git activity bindings, roles, changes and excerpts. The activity survey links refusals and changed files to contributing activities. Economics separates first assembled acceptance from publication and counts repairs and escalation. Inspect repeated assignments, supplier returns, checks on unchanged inputs, unavailable evidence and neglected components. Derive views from project records. Missing evidence remains unknown. |
 | Reflection and recovery | Terminal Reflection investigates the contributor’s own decisions and workarounds. Require an architectural adjustment, expected outcome, repeatable comparison and original citations. Preserve accepted proposals through corrections. Retain the round 2 and 4 replays, incorrect quote, watched directory, interruption, authority and field repair cases for affected changes. |
 | Decisions and effects | Derive findings from proposals and decisions. Revisit implementation dispositions on relevant input changes. Compare equivalent work across guide revisions. Measure reach and attributable effects separately from file counts, coverage, approval and landing. |
 | Configuration | Verify effective runtime models. Sol and Astra profiles select GPT-6.2. Domains own migrations and the DB app applies them through Database. Preserve historical identities and test the real predecessor, ledger and unfinished receipt. |
 | Experiments A and B | Keep mechanical regressions, exact transformation, historical discovery and comparable evidence gates. Use fresh unguided assessments on frozen inputs. Measure successive inferences, initial and total cache, retrieved context, answer size and substantive decisions. Reject savings from weaker validation or superficial changes. |
 | Experiments C and D | Named conversation trials cover compatible reuse, switching and supplier return. The paired PostgreSQL effort did not prove delivery. Coordination and Database offer the optional `integrated` sequence for settled work, with separate self-review. Phase 7 still needs equivalent separate, shared and consolidated engineering treatments with independent acceptance. Phase 8 requires an accepted producer and supplier exercise, actual Reflection, blind diagnosis, approved adoption and an equivalent repeat showing improvement. |
-| Economics and Experiment E | Phases 9–13 remain open. Compare model profiles including correction and escalation cost per accepted outcome. Require focused strategy qualification, both original isolated deliveries within their respective budgets, human usability evidence and clean cycles. Keep the benchmark separate. Refine and production Release remain subsequent work. |
+| Economics and Experiment E | Phases 9–13 remain open. Compare model profiles including correction and escalation cost per accepted outcome. Require focused strategy qualification, both original isolated deliveries within their respective budgets, human usability evidence and clean cycles. Keep the benchmark separate. Production `refine --rounds 3` qualification and Release remain subsequent work. |

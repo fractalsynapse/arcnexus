@@ -5,7 +5,7 @@ import { stringify } from 'yaml';
 import type { resolveActivity } from './activity.js';
 import { activityGuidance } from './activity-guidance.js';
 import { catalogRoot, definitionPath, type Capture } from './catalog.js';
-import { researchIndex, reportSchema, type ResearchStage } from './research.js';
+import { researchIndex, researchInbox, reportSchema, type ResearchStage } from './research.js';
 export interface TaskContext {
   lifecycle?: readonly ResearchStage[];
   investigation?: {
@@ -178,10 +178,7 @@ function sharedContext({ capture, selected }: RequestContext) {
 function supportingSources({ capture, selected, research }: RequestContext) {
   const { component, actor } = selected;
   const sections: string[] = [];
-  if (research) {
-    const index = researchIndex(capture, component.id);
-    sections.push(section('Research inbox', index.directory, index));
-  }
+  if (research) sections.push(researchSection(capture, component.id));
   if (actor === 'director') {
     const profiles = Object.entries(capture.components).flatMap(([id, member]) =>
       member.dependencies ? [[id, member.dependencies]] : [],
@@ -198,6 +195,16 @@ function supportingSources({ capture, selected, research }: RequestContext) {
     sections.push(`## Plan template\n${document(path, capture.source.read(path))}`);
   }
   return sections;
+}
+
+/** Show retained reports and mark earlier revisions without rewriting their evidence. */
+function researchSection(capture: Capture, component: string) {
+  const index = researchIndex(capture, component);
+  const inbox = researchInbox(index);
+  const note = inbox.historical
+    ? ' — reports marked historical were recorded under an earlier revision; revalidate command and capability references under the current captured authority; complete reports remain at their paths'
+    : '';
+  return section('Research inbox', `${index.directory}${note}`, inbox.index);
 }
 
 /** Show the selected component's instructions and where it gets its authority. */

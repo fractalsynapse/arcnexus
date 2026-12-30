@@ -7,7 +7,7 @@ behavior and its current proposed stage.
 
 ## Recover at the accountable activity
 
-Ordinary operation failures return to the caller. Failed steward checks return
+Ordinary command and check failures return to the caller. Failed steward checks return
 their exact diagnostic, expectation and log to the same milestone. A self-review
 finding chooses the earliest affected applicable activity: documentation for
 intent, testing for assertions, or implementation for code. The host validates
@@ -15,7 +15,7 @@ and persists that rewind with its finding before activating it.
 
 Only affected downstream activities replay. A repeated unchanged finding with
 unchanged inputs holds before another identical correction. No local repair
-changes the owner, acceptance, operations or milestone sequence. Complete answers,
+changes the owner, acceptance, grants or milestone sequence. Complete answers,
 single-file receipts and original failure evidence remain available.
 
 Direction plans initially and revises on an explicit escalation or final
@@ -58,7 +58,7 @@ A valid independent rejection returns criterion-linked findings to Direction.
 If a steward subsequently reaches a host-observed hold while correcting those
 findings, preserve that originating rejection and return the exact retained hold
 context to Direction as an explicit sequencing escalation. Include the unresolved
-criterion, diagnostic, operation identity, expected result, actual check exit and
+criterion, diagnostic, observed check identity, expected result, actual check exit and
 complete log reference when present, or the checked-edit refusal and retained
 receipts. A refusal has no invented check exit. Include the accepted plan,
 completed position, secured checkpoint, complete recorded answers and evidence

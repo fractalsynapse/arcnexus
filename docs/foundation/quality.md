@@ -80,7 +80,7 @@ for a managed runtime candidate belongs to
 [Execution](../../packages/execution/contract.md); a working-copy build does not
 establish that candidate's dependency environment. Read-only owner checks never
 reformat files. Authorized fixes use explicit captured owned paths through the
-checked-edit operation or its supported formatting transform.
+`arc-edit` tool or its supported formatting transform.
 
 Formatting and lint share their public commands with owner checks. Use
 `npm run format:check -- <owner>` or `npm run lint -- <owner>`; omit the owner
@@ -105,7 +105,7 @@ source path, independently of app/package directory names or exported labels.
 For corresponding source and built trees under the same catalog, every owner
 with a valid source suite has a corresponding built registration. A known owner
 without suites returns false for source applicability. An explicit built
-selection with no suites still fails; it is not an inapplicable operation or a
+selection with no suites still fails; it is not an inapplicable check or a
 successful test run. Unknown owners remain refused.
 
 Registration maps a built path to its source identity only to validate ownership
@@ -113,7 +113,7 @@ and level. It retains the original emitted `file` unchanged for selection result
 and execution. For every owner represented in the complete built inventory,
 selecting that owner must equal exactly its subset of that inventory. Existing
 owner, tag, level, literal path and native selectors retain the semantics above;
-the correction requires no caller or operation-parameter changes.
+the correction requires no caller changes or catalog grant changes.
 
 Missing ownership and ownership collisions need distinct diagnostics. Both name
 the affected source path; a collision also names every conflicting component ID.
@@ -161,7 +161,7 @@ the candidate observed.
 Assembled verification and independent review remain separate host obligations.
 The measurable benefit is actionable ownership failures and exact suite coverage
 for every represented owner through the existing shared path. Human callers,
-steward operation bindings and CI keep their existing entries.
+steward verification declarations and CI keep their existing entries.
 
 ## Specification ownership diagnostics
 

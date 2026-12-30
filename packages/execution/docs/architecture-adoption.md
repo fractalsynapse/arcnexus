@@ -24,7 +24,7 @@ permission. Completed observations keep their recorded architecture version.
 
 The admitted `config.capture` remains the original engineering and approval
 baseline. The active `capture` is the architecture used by the next request,
-operation resolver, Team lookup and check-input identity. Candidate diffs and
+grant and check resolver, Team lookup and check-input identity. Candidate diffs and
 publication retain the original engineering base, so adopting architecture cannot
 hide the guide changes or make the task appear unchanged. Accepted milestones and
 criteria are retained in the existing Workflow journal; adoption does not reconstruct
@@ -50,7 +50,7 @@ and renewed approval when that baseline changes.
 
 The accepted intent for `ownership-audit-completion` closes the Architect
 completion gap under Execution's required-verification obligation and EX-27,
-together with Architecture's operation-binding obligations and ARC-25. It needs
+together with Architecture's activity-grant and verification obligations and ARC-25. It needs
 no contract amendment. The approved batch's baseline is
 `6822549788fc58643b7277fe8315a20c406b828a`; its prerequisite
 `ownership-audit-cli` supplies the candidate command through Commands and
@@ -61,22 +61,22 @@ Architecture updating must satisfy every required applicable check declared by
 its captured activity before either a proposal or a justified no-change response
 can finish assessment. If the model omits invocation, the host runs the declared
 verification. A direct MCP invocation and automatic completion use the same
-captured binding, typed defaults and overrides, host identity and resolved argv.
+captured declaration, host identity and resolved argv.
 A model cannot change a required passing check to expected-red. Inapplicability
 must come from the existing declared mechanism; a missing executable, setup
 failure or disabled native scenario cannot supply passing evidence.
 
 Extract reusable completion verification from the ordinary steward path in
 [steward.ts](../src/steward.ts), retaining its pending-check reconciliation and
-required-operation behavior. Reuse [ActivationTools](../src/activation-tools.ts),
+required-check behavior. Reuse [ActivationTools](../src/activation-tools.ts),
 the [shared command resolution and confinement](../src/check.ts), and existing
 evidence applicability handling. Generic Execution must select the captured
-activity's verification bindings without naming this repository's ownership
-command or copying the steward verification loop. The operation declaration
-remains the source of executable and argument configuration; the activity
-references that same binding as a tool and completion requirement.
+activity's verification commands without naming this repository's ownership
+command or copying the steward verification loop. The captured command
+declaration remains the source of executable and argument configuration; the
+activity references that same check as a tool and completion requirement.
 
-A failed audit or unavailable executable returns the actual operation identity,
+A failed audit or unavailable executable returns the actual check identity,
 status or availability diagnostic and complete retained log to the accountable
 Architect caller before assessment can finish. Preserve earlier successful
 receipts, complete answers and failed observations. Question, research and
@@ -87,8 +87,8 @@ rules described above. Local corrections follow
 [Workflow's repair boundary](../../workflow/contract.md).
 
 Reuse an observation only when the existing applicability identity establishes
-unchanged relevant candidate inputs, captured authority, resolved operation
-parameters and environment. Changes to working-tree catalog data or audited Git
+unchanged relevant candidate inputs, captured authority, resolved command
+arguments and environment. Changes to working-tree catalog data or audited Git
 inventory must prevent reuse of a stale ownership result. Keep the original
 observation and obtain fresh applicable evidence through the existing check path;
 do not create a second evidence cache.
@@ -96,7 +96,7 @@ do not create a second evidence cache.
 Before recording adoption, validate executable and runtime availability for the
 actual next activation and confined check environment. A declaration, a handler
 name or installation in an unrelated Host image is insufficient. Identify the
-candidate-built entry point and runtime that provide the approved operation.
+candidate-built entry point and runtime that provide the approved command.
 Availability validation and behavioral evidence serve different obligations.
 Preserve the original engineering base and acceptance, and retain the actual
 authority identities of historical activations through any validated transition.
@@ -118,5 +118,5 @@ Independent acceptance and staging publication belong to the existing
 
 See the [Architecture contract](../../architecture/contract.md),
 [Execution contract](../contract.md),
-[operation configuration](../../architecture/docs/operations.md) and
-[complete acceptance checklist](../../../docs/plans/efficiency-foundation.md).
+[Shell contract](../../shell/contract.md), [Data contract](../../data/contract.md)
+and the historical [complete acceptance checklist](../../../docs/plans/efficiency-foundation.md).

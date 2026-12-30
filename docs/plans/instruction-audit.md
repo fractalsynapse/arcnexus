@@ -20,9 +20,14 @@ The approved plan is tracked in [#864](https://github.com/fractalsynapse/arcnexu
 This section is updated as deliveries land; the audit findings above remain the
 original snapshot at `92fe9377e`.
 
-- **Delivery 1 (this branch):** P0 and P3 — mode-specific reviewer response schemas,
+- **Delivery 1 (merged in #865):** P0 and P3 — mode-specific reviewer response schemas,
   mode-aware Reviewer guidance and references migrated to captured council activities.
-- **Delivery 2–4:** P1, P2, P4, P10, P11 and P5, P6, P12 and P7, P8, P9 — pending.
+- **Delivery 2:** P1, P2, P4, P10 and P11 — role and Planner retired-wording rewrite,
+  model-facing activity terminology, historical research-report annotation, documentation
+  drift corrections, historical banners for retired guides and the specification guard
+  against retired guidance vocabulary. The current `prompt-practices` authoring-guide
+  rewrite remains with Delivery 4.
+- **Delivery 3–4:** P5, P6, P12 and P7, P8, P9 — pending.
 - **Live scorecard gate:** pending controlled Experiment D runs.
 
 ## Summary
