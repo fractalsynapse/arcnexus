@@ -3,6 +3,8 @@ import test from 'node:test';
 import { parse } from 'yaml';
 import { Architecture } from '../../src/index.js';
 
+export const suite = { owner: 'architecture', level: 'integration', tags: ['regression'] } as const;
+
 interface Contribution {
   name: string;
   owners?: string[];
