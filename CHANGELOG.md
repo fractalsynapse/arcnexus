@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Group production behaviors that share one implementation and verification,
+  and report unavailable combined provider evidence at plan time instead of
+  assigning a slice that cannot meet the files/min target (#864).
+
 - Require production milestones to name a captured failing assertion and final
   passing evidence, avoid Host-only or missing-service evidence, and include
   the complete change and tests needed to meet the files/min target (#864).
