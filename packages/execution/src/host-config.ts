@@ -19,6 +19,7 @@ import {
 } from '../../collaboration/src/index.js';
 import type { CodexHarness } from './codex-harness.js';
 import { git } from './git.js';
+import type { ComposeRunner } from './development-compose.js';
 
 export interface HostConfig {
   localExploration?: {
@@ -46,6 +47,7 @@ export interface HostConfig {
   github?: GitHubCredential;
   workCheckpoint?: WorkCheckpointPublisher;
   testStackSocket?: string;
+  composeRunner?: ComposeRunner;
   collaboration?: Pick<
     CollaborationServices,
     'workRepository' | 'workTracker' | 'reviewProvider'

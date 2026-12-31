@@ -161,12 +161,7 @@ export class DevelopmentCompose {
   /** Resolve the dynamic loopback endpoints published by the selected service. */
   async endpoint(service: string) {
     if (!servicePattern.test(service)) throw new Error('Invalid Compose service: ' + service);
-    const config = JSON.parse(
-      (await this.run(['config', '--format', 'json'], 'config')).stdout,
-    ) as {
-      services?: Record<string, { ports?: { target?: number | string }[] }>;
-    };
-    const ports = config.services?.[service]?.ports ?? [];
+    const ports = (await this.configuration()).services?.[service]?.ports ?? [];
     if (!ports.length) throw new Error(`Service ${service} has no published endpoint`);
     return (
       await Promise.all(
@@ -179,6 +174,43 @@ export class DevelopmentCompose {
     )
       .filter(Boolean)
       .join('\n');
+  }
+
+  /** Resolve the declared working directory for one granted service. */
+  async workingDirectory(service: string) {
+    if (!servicePattern.test(service)) throw new Error('Invalid Compose service: ' + service);
+    const directory = (await this.configuration()).services?.[service]?.working_dir;
+    if (!directory) throw new Error(`Service ${service} has no working directory`);
+    return directory;
+  }
+
+  /** Resolve the immutable image identity of one granted service. */
+  async image(service: string) {
+    if (!servicePattern.test(service)) throw new Error('Invalid Compose service: ' + service);
+    const rows = parseRows(
+      (await this.run(['images', '--format', 'json', service], 'images')).stdout,
+    ) as {
+      Service?: string;
+      ID?: string;
+      Id?: string;
+    }[];
+    const row = rows.find((entry) => entry.Service === service || rows.length === 1);
+    const image = row?.ID ?? row?.Id;
+    if (!image) throw new Error(`Service ${service} has no resolved image`);
+    return image;
+  }
+
+  /** Resolve the rendered Compose configuration for endpoint and service metadata. */
+  private async configuration() {
+    return JSON.parse((await this.run(['config', '--format', 'json'], 'config')).stdout) as {
+      services?: Record<
+        string,
+        {
+          ports?: { target?: number | string }[];
+          working_dir?: string;
+        }
+      >;
+    };
   }
 
   /** Run one exact command in the selected granted Compose service. */

@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, realpathSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Milestone, Plan } from '../../direction/src/index.js';
-import { manageServices } from './test-stack.js';
+import { manageDevelopmentServices } from './development-stack.js';
 import {
   contributionStatus,
   git,
@@ -195,12 +195,14 @@ export class ContributionWorkspace {
             (env) => env.services?.length,
           )
         ) {
-          if (!this.task.config.testStackSocket)
+          if (!this.task.capture.project.developmentCompose)
             throw new AgentActivityHold(
-              'Missing development service provider for the captured project',
+              'Missing development service provider: configure developmentCompose for the captured project',
               [],
             );
-          await this.task.measure('services', () => manageServices(this.task, signal, 'up'));
+          await this.task.measure('services', () =>
+            manageDevelopmentServices(this.task, signal, 'up'),
+          );
           this.prepared = true;
         }
         return work();
@@ -214,7 +216,7 @@ export class ContributionWorkspace {
   async release(signal: AbortSignal) {
     if (!this.prepared) return;
     await this.run(() =>
-      this.task.measure('services', () => manageServices(this.task, signal, 'down')),
+      this.task.measure('services', () => manageDevelopmentServices(this.task, signal, 'down')),
     );
     this.prepared = false;
   }
