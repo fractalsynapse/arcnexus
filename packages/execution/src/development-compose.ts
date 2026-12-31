@@ -115,10 +115,15 @@ export class DevelopmentCompose {
 
   /** Run one checked operation against the bound project and specification. */
   private async run(args: readonly string[], operation: string) {
+    return success(await this.invoke(args), operation);
+  }
+
+  /** Run one Compose operation and return its raw exit status for diagnostics. */
+  private async invoke(args: readonly string[]) {
     this.signal?.throwIfAborted();
     const result = await this.runner(this.args(args), { cwd: this.worktree, signal: this.signal });
     this.signal?.throwIfAborted();
-    return success(result, operation);
+    return result;
   }
 
   /** Start the development project, wait for health, and clean it up if startup fails. */
@@ -180,7 +185,7 @@ export class DevelopmentCompose {
   async exec(service: string, executable: string, args: readonly string[] = []) {
     if (!servicePattern.test(service)) throw new Error('Invalid Compose service: ' + service);
     if (!executable.trim()) throw new Error('Missing Compose executable');
-    return this.run(['exec', '-T', service, executable, ...args], 'exec');
+    return this.invoke(['exec', '-T', service, executable, ...args]);
   }
 
   /** Restart one service and wait for its health, re-running its start migrations. */

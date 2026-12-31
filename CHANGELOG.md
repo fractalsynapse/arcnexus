@@ -23,6 +23,10 @@
   endpoints, health waits, restarts/rebuilds and cleanup on failed startup
   (#880).
 
+- Add the scoped development service broker and milestone lifecycle wrapper,
+  allowing only granted Compose inspection, diagnostics and control
+  operations on the bound milestone project (#880).
+
 - Group production behaviors that share one implementation and verification,
   and report unavailable combined provider evidence at plan time instead of
   assigning a slice that cannot meet the files/min target (#864).
