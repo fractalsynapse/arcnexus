@@ -65,6 +65,8 @@ test('the verdict response schema matches both host-validated final verdicts', (
     assert.ok(accepts(verdict));
     assert.doesNotThrow(() => validateVerdict(plan, candidate, verdict));
   }
+  assert.equal(verdictResponseSchema(false).type, 'object');
+  assert.equal(verdictResponseSchema(true).type, 'object');
   assert.equal((verdictResponseSchema(false).oneOf as unknown[]).length, 2);
 });
 

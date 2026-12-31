@@ -53,5 +53,5 @@ export function verdictResponseSchema(pending = false): Record<string, unknown> 
     : z.discriminatedUnion('kind', [accepted, rejected]);
   const schema = z.toJSONSchema(shape, { target: 'draft-7' });
   delete schema.$schema;
-  return schema as Record<string, unknown>;
+  return { type: 'object', ...schema } as Record<string, unknown>;
 }
