@@ -20,6 +20,7 @@ import type { GuideDraft } from './guide-draft.js';
 import { guideDraftBrief, guideDraftOutcome } from './draft-outcome.js';
 import { ObjectiveRecommendations } from './objective-recommendation.js';
 import { generatePlannerResponse, validatePlannerResponse } from './model-response.js';
+import { plannerOutputSchema } from './output-schema.js';
 import { objectiveChangeMessages, type ObjectiveDraft } from './objective-review.js';
 import { plannerActivity as selection, plannerAssignment, plannerSelection } from './assignment.js';
 import { decodeProposal, type Proposal } from './proposal.js';
@@ -220,7 +221,7 @@ export class Planner {
     return generatePlannerResponse(task, signal, async (diagnostic) => {
       const input = {
         ...data,
-        outputSchema: { type: 'object' as const, properties: {}, additionalProperties: true },
+        outputSchema: plannerOutputSchema,
         assignment: { ...data.assignment, diagnostic },
       };
       const reply = await task.activate(this.agent, selected, input, signal);
