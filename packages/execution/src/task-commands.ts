@@ -37,8 +37,7 @@ export async function taskCommands(
   const { worktree } = context;
   if (!worktree) throw new Error('Missing verification workspace');
   const { shell } = grants;
-  const commands = [...shell.verification, ...(shell.optionalChecks ?? [])];
-  if (selection) commands.push(...(shell.diagnostics ?? []));
+  const commands = taskCommandList(shell, selection);
   if (!commands.length) return { stack: commandStack(context, worktree) };
   if (!context.config.runtime) throw new UnavailableCheck('Missing admitted runtime identity');
   const dependencies = localDependencies(context, commands, shell, worktree);
@@ -53,6 +52,16 @@ export async function taskCommands(
     stack: commandStack(context, worktree),
     checks: selection ? { ...checks, prepare } : { ...checks, dependencies: await prepare() },
   };
+}
+
+/** Preserve check rows and multiword shell grants that need scoped command routing. */
+function taskCommandList(shell: Grants['shell'], selection?: ActivitySelection) {
+  return [
+    ...shell.verification,
+    ...(shell.optionalChecks ?? []),
+    ...(selection ? (shell.diagnostics ?? []) : []),
+    ...shell.commands.filter((command) => command.includes(' ')),
+  ];
 }
 
 type EvidenceOptions = {

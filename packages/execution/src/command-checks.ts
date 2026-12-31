@@ -91,6 +91,27 @@ function checkList({ verification, optionalChecks = [] }: Grants['shell']) {
   return [...verification, ...optionalChecks];
 }
 
+/** Keep commands already served by the workflow out of scoped check-service binding. */
+export function serviceGrants(grants: Grants, services: ReadonlyMap<string, unknown>): Grants {
+  return {
+    ...grants,
+    shell: {
+      ...grants.shell,
+      commands: grants.shell.commands.filter((command) => !services.has(command)),
+    },
+  };
+}
+
+/** Include granted multiword commands so they can be routed through a scoped service. */
+export function permittedCommands(shell: Grants['shell']) {
+  return [
+    ...new Set([
+      ...checkList(shell),
+      ...shell.commands.filter((command) => command.includes(' ') && !command.startsWith('git ')),
+    ]),
+  ];
+}
+
 /** Check the actual guest PATH before exposing clients, without starting candidate code. */
 export async function admitChecks(grants: Grants, runtime: CheckRuntime) {
   const { shell, bash: version } = grants;
@@ -137,7 +158,7 @@ export function commandChecks(grants: Grants, runtime: CheckRuntime) {
   const scopes = new Map(Object.entries(grants.shell.checkScopes ?? {}));
   if (scopes.size && !runtime.repository) throw new Error('Missing scope authority');
   const targets = new Map(Object.entries(checkServices ?? {}));
-  const permitted = checkList(grants.shell);
+  const permitted = permittedCommands(grants.shell);
   const inventory = new Set(grants.shell.inventoryChecks);
   if (inventory.size && !runtime.repository) throw new Error('Missing Git inventory provider');
   validateProvider(runtime, grants.shell, permitted);

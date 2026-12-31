@@ -61,6 +61,26 @@ test('failed startup cleans only its own project', async () => {
   assert.ok(calls.every(({ args }) => args.includes('arcnexus-development-test')));
 });
 
+test('resolves service images from Compose v5 container rows', async () => {
+  const { runner } = fake((args) =>
+    args.includes('images')
+      ? {
+          status: 0,
+          stdout: JSON.stringify([
+            {
+              ID: 'sha256:image',
+              ContainerName: 'arcnexus-development-test-tests-1',
+              Repository: 'arcnexus-development-test-tests',
+              Tag: 'latest',
+            },
+          ]),
+          stderr: '',
+        }
+      : { status: 0, stdout: '', stderr: '' },
+  );
+  assert.deepEqual(await runtime(runner).serviceImages(['tests']), { tests: 'sha256:image' });
+});
+
 test('restart and rebuild re-run the service and wait for health', async () => {
   const { calls, runner } = fake();
   const compose = runtime(runner);

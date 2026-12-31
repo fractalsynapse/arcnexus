@@ -47,6 +47,17 @@ function defaultRunner(
   });
 }
 
+/** Recover the service name when Compose reports containers without a Service field. */
+function rowService(
+  row: { Service?: string; ContainerName?: string; Repository?: string },
+  project: string,
+) {
+  if (row.Service) return row.Service;
+  const name = row.ContainerName ?? row.Repository;
+  if (!name?.startsWith(project + '-')) return;
+  return name.slice(project.length + 1).replace(/-\d+$/, '');
+}
+
 function parseRows(output: string): ComposeService[] {
   const trimmed = output.trim();
   if (!trimmed) return [];
@@ -188,11 +199,18 @@ export class DevelopmentCompose {
   async serviceImages(services: readonly string[] = []) {
     const rows = parseRows(
       (await this.run(['images', '--format', 'json', ...services], 'images')).stdout,
-    ) as Array<{ Service?: string; ID?: string; Id?: string }>;
+    ) as Array<{
+      Service?: string;
+      ContainerName?: string;
+      Repository?: string;
+      ID?: string;
+      Id?: string;
+    }>;
     return Object.fromEntries(
       rows.flatMap((row) => {
+        const service = rowService(row, this.project);
         const image = row.ID ?? row.Id;
-        return row.Service && image ? [[row.Service, image]] : [];
+        return service && image ? [[service, image]] : [];
       }),
     );
   }

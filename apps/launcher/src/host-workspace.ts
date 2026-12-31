@@ -36,7 +36,16 @@ export function provisionHostCheckout(
   config: HostAssignment,
   verifyDirectory: (path: string) => void,
 ) {
-  if (!config.source || existsSync(config.checkout)) return;
+  if (!config.source) return;
+  if (existsSync(config.checkout)) {
+    verifyDirectory(config.checkout);
+    if (
+      git(config.checkout, 'config', '--get', 'remote.origin.url') === config.remote &&
+      git(config.checkout, 'rev-parse', 'HEAD') === config.revision
+    )
+      return;
+    rmSync(config.checkout, { recursive: true, force: true });
+  }
   verifyDirectory(config.source);
   if (git(config.source, 'config', '--get', 'remote.origin.url') !== config.remote)
     throw new Error('Host checkout source differs from its captured repository');
