@@ -50,3 +50,19 @@ test('captured component index omits default contribution owners and has unique 
   ])
     assert.ok(byName.get(name)?.owners?.length, name);
 });
+
+test('every captured supervised verification binds the provisioned tests service', () => {
+  const capture = new Architecture().capture(process.cwd());
+  for (const [component, entry] of Object.entries(capture.components)) {
+    for (const activity of Object.keys(entry.activities)) {
+      const shell = capture.inspectVerification(component, activity).grants.shell;
+      for (const command of shell.supervisedChecks ?? []) {
+        assert.equal(
+          shell.checkServices?.[command],
+          'tests',
+          `${component}/${activity}: ${command}`,
+        );
+      }
+    }
+  }
+});
