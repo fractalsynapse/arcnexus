@@ -13,6 +13,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   commandChecks,
   permittedCommands,
+  serviceGrants,
   checkExecutor,
   admitChecks,
   completeInputs,
@@ -442,7 +443,7 @@ async function activityServices(
   if (!permittedCommands(shell).length && !shell.diagnostics?.length) return services;
   if (!checks) throw new Error('Missing Host verification context');
   const context = { ...checks, signal, workspace, stack };
-  const captured = { ...grants, scripts };
+  const captured = { ...serviceGrants(grants, runtime.services ?? new Map()), scripts };
   if (shell.diagnostics) await bindDiagnostics(captured, context, services);
   const authorized = commandChecks(captured, context);
   await admitChecks(captured, context);

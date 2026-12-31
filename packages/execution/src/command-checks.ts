@@ -91,6 +91,17 @@ function checkList({ verification, optionalChecks = [] }: Grants['shell']) {
   return [...verification, ...optionalChecks];
 }
 
+/** Keep commands already served by the workflow out of scoped check-service binding. */
+export function serviceGrants(grants: Grants, services: ReadonlyMap<string, unknown>): Grants {
+  return {
+    ...grants,
+    shell: {
+      ...grants.shell,
+      commands: grants.shell.commands.filter((command) => !services.has(command)),
+    },
+  };
+}
+
 /** Include granted multiword commands so they can be routed through a scoped service. */
 export function permittedCommands(shell: Grants['shell']) {
   return [
