@@ -308,7 +308,7 @@ class AppServerTurn {
         input: [{ type: 'text', text: input, text_elements: [] }],
         ...(this.confirm && { model: options.model }),
         effort: options.modelReasoningEffort,
-        outputSchema: options.outputSchema,
+        ...(options.outputSchema && { outputSchema: options.outputSchema }),
       }),
     );
     this.turn = turn.id;
