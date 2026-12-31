@@ -30,7 +30,7 @@ activityFlow:
       - npm run check
       - npm run build
       - command: npm run test:hosted-delivery -- --path apps/api/tests/acceptance/platform-startup.test.ts
-        fixture: postgresql
+        service: tests
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection

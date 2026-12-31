@@ -14,6 +14,10 @@
   remove per-activity verification exceptions and optional-during checks, and
   route Architecture ownership checks through the sequence gate (#880).
 
+- Route Coordination, Platform and host-app PostgreSQL checks through the
+  shared Compose `tests` service instead of the private PostgreSQL fixture;
+  supervised Compose checks may bind a scoped service (#880).
+
 - Group production behaviors that share one implementation and verification,
   and report unavailable combined provider evidence at plan time instead of
   assigning a slice that cannot meet the files/min target (#864).
