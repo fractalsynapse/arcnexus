@@ -172,8 +172,15 @@ function containerEnvironment(config: HostAssignment, name: string) {
     'ARC_HOST_DATABASE_URL_FILE=' + database,
     '--env',
     'DOCKER_HOST=unix:///var/run/docker.sock',
+    ...supervisionEnvironment(),
     ...publisherEnvironment(config.stagingPublisher),
   ];
+}
+
+/** Carry the trusted deployment's approved supervision bindings without exposing them to tasks. */
+function supervisionEnvironment() {
+  const value = process.env.ARC_HOST_SUPERVISED_CHECKS;
+  return value ? ['--env', 'ARC_HOST_SUPERVISED_CHECKS=' + value] : [];
 }
 
 function publisherEnvironment(publisher: HostAssignment['stagingPublisher']) {
