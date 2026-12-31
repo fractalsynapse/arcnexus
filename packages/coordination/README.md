@@ -24,6 +24,21 @@ continues the retained invocation. It preserves observations from interrupted
 ancestors and descendants. No additional scheduler, writer store or state
 database participates.
 
+## Prioritized hosted admission — CO-2, CO-21
+
+Hosted receipts admit focused plan, architecture and goal work ahead of background
+work while preserving earliest eligible order within a class. A receipt records
+its priority and exact capacity, approval, publication or dependency wait. Dependencies
+must be finished with an accepted result before their successor is offered, and a
+focused prerequisite inherits the focused class through its dependent chain.
+
+An independent hosted task can prepare its own worktree and candidate while a
+background Refine receipt remains unfinished. When provider capacity is saturated,
+the launcher nominates a running background Refine for the focused receipt; the
+Host validates the durable queue and yields only after a reconciled phase or goal
+boundary. Yield requeues the same receipt, execution and continuation. Other
+project-exclusive receipts retain the existing refusal and publication fences.
+
 ## Invocation, round and inventory identity — CO-22
 
 Reuse foreground cycle identities to distinguish attempts at one unfinished

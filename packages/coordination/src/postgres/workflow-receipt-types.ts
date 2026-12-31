@@ -25,6 +25,8 @@ export interface WorkflowReceipt {
   version: string;
   parallel: boolean;
   pendingCheck?: z.output<typeof pendingCheck>;
+  priority: 'focused' | 'background';
+  waitReason: 'capacity' | 'approval' | 'publication' | 'dependency' | null;
   reconcilable?: boolean;
 }
 

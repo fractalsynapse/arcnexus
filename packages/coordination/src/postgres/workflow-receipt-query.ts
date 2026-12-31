@@ -14,6 +14,11 @@ export const pendingStagingRetry = `
 
 export const workflowReceiptColumns = `id,request,revision,runtime,state,execution,gate,outcome,version::text,
   logical_task IS NOT NULL AS parallel,
+  CASE WHEN arcnexus_coordination.focused_work(id,request) THEN 'focused' ELSE 'background' END AS priority,
+  CASE WHEN state='waiting' THEN 'approval'
+       WHEN state='queued' AND NOT arcnexus_coordination.dependencies_ready(dependencies) THEN 'dependency'
+       WHEN state='queued' AND COALESCE((${pendingStagingRetry}), false) THEN 'publication'
+       WHEN state='queued' THEN 'capacity' END AS "waitReason",
   (state='finished' AND gate IS NULL AND NOT documentation_only
     AND COALESCE((${pendingStagingRetry}),false)) AS reconcilable`;
 

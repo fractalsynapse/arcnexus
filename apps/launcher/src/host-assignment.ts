@@ -74,6 +74,9 @@ const host = z.strictObject({
 export const hostNoticeSchema = host.pick({ project: true, revision: true }).extend({
   id: z.uuid(),
   state: z.enum(['queued', 'running']).optional(),
+  priority: z.enum(['focused', 'background']).optional(),
+  ordinal: z.string().regex(/^\d+$/).optional(),
+  yieldable: z.boolean().optional(),
   parallel: z.boolean().optional(),
   stagingRecovery: z.literal(true).optional(),
 });

@@ -39,15 +39,183 @@ test(
       second.submit(caller, randomUUID(), task('Left goal'), 'revision'),
       /busy/,
     );
-    await assert.rejects(
-      second.submit(caller, randomUUID(), { command: 'task_plan' }, 'revision'),
-      /busy/,
-    );
+    await admitBackground(second, caller);
     await rejectUnscopedClaim(database, right);
     assert.equal((await first.read(caller, right)).state, 'queued');
     await verifyParallelJournals(first, second, project, left, right);
   },
 );
+
+test(
+  'focused Plan and Architect receipts are admitted while a controlled Refine receipt waits',
+  { skip: !url },
+  async (t) => {
+    const { directory, database, project, setup, sqlite } = await fixture(t);
+    initialize(sqlite, project);
+    await setup.cutover(directory, project);
+    const requests = new WorkflowRequests(database);
+    const caller = { remote: project, principal: 'operator' };
+    const revision = 'revision';
+    const id = randomUUID();
+    const owner = { remote: project, request: id, worker: 'background-worker', revision };
+    const gate = { id: 'retained-gate', question: 'Keep this controlled fixture unfinished' };
+    await requests.submit(caller, id, { command: 'refine', rounds: '1' }, revision);
+    assert.equal((await requests.claim(owner))?.id, id);
+    await requests.settle(owner, id, { kind: 'blocked' }, gate);
+    for (const command of [
+      { command: 'task_plan', objective: 'Deliver a scoped outcome' },
+      { command: 'architecture_update', feedback: 'Review a scoped change' },
+      { command: 'task_run', goal: 'Implement a scoped change' },
+    ]) {
+      const request = randomUUID();
+      const admitted = await requests.submit(caller, request, command, revision);
+      assert.equal(admitted.state, 'queued');
+      const active = { remote: project, request, worker: 'focused-worker', revision };
+      assert.equal((await requests.claim(active))?.id, request);
+      await requests.settle(active, request, { kind: 'satisfied' });
+    }
+    assert.deepEqual((await requests.read(caller, id)).gate, gate);
+  },
+);
+
+test(
+  'focused dependency inherits priority and Refine releases only at its retained boundary',
+  { skip: !url },
+  async (t) => {
+    const { directory, database, project, setup, sqlite } = await fixture(t);
+    initialize(sqlite, project);
+    await setup.cutover(directory, project);
+    const requests = new WorkflowRequests(database);
+    const caller = { remote: project, principal: 'operator' };
+    const owner = {
+      remote: project,
+      request: randomUUID(),
+      worker: 'background',
+      revision: 'revision',
+    };
+    await requests.submit(
+      caller,
+      owner.request,
+      { command: 'refine', rounds: '1' },
+      owner.revision,
+    );
+    await requests.claim(owner);
+    const writer = openRefineWriter(owner);
+    t.after(() => writer.close());
+    const work = await queuedWork(requests, caller);
+    await verifyYield(requests, caller, owner, writer, work);
+    await verifyPriorityClaims(t, requests, caller, work, owner.request);
+  },
+);
+
+type Worker = Parameters<WorkflowRequests['claim']>[0] & { request: string };
+type Caller = Parameters<WorkflowRequests['submit']>[0];
+
+function openRefineWriter(owner: Worker) {
+  const writer = hostedProjectCoordination({
+    project: owner.remote,
+    request: owner.request,
+    worker: owner.worker,
+    connectionString: url!,
+    exclusivePublication: true,
+  }).admit(owner.remote, 'Continuous refinement', true, 'refine');
+  assert(writer instanceof Journal);
+  writer.record({
+    refinement: { invocation: writer.taskID, phase: 'Architect', round: '1', total: '1' },
+  });
+  return writer;
+}
+
+async function queuedWork(requests: WorkflowRequests, caller: Caller) {
+  const revision = 'revision';
+  const prerequisite = randomUUID();
+  const earliest = randomUUID();
+  const focus = randomUUID();
+  await requests.submit(caller, prerequisite, { command: 'task_plan' }, revision);
+  await requests.submit(
+    caller,
+    earliest,
+    { command: 'task_run', goal: 'Earlier eligible focused work' },
+    revision,
+  );
+  const blocked = await requests.submit(
+    caller,
+    focus,
+    { command: 'task_run', goal: 'Dependent work' },
+    revision,
+    undefined,
+    [prerequisite],
+  );
+  assert.equal(blocked.waitReason, 'dependency');
+  assert.equal((await requests.read(caller, prerequisite)).priority, 'focused');
+  return { prerequisite, earliest, focus };
+}
+
+type QueuedWork = Awaited<ReturnType<typeof queuedWork>>;
+
+async function verifyYield(
+  requests: WorkflowRequests,
+  caller: Caller,
+  owner: Worker,
+  writer: Journal,
+  work: QueuedWork,
+) {
+  const background = owner.request;
+  const offers = await requests.loadAssignments(caller.remote);
+  assert.deepEqual(
+    offers.map(({ id }) => id),
+    [background, work.prerequisite, work.earliest],
+  );
+  assert.equal(await requests.shouldYield(owner, background, work.focus), false);
+  assert.equal(await requests.shouldYield(owner, background, work.prerequisite), true);
+  await assert.rejects(requests.yieldAtBoundary(owner, background), /No reconciled yield/);
+  writer.finish({ kind: 'yielded' });
+  writer.close();
+  await requests.yieldAtBoundary(owner, background);
+  const requeued = await requests.read(caller, background);
+  assert.equal(requeued.state, 'queued');
+  assert.equal(requeued.execution, writer.taskID);
+}
+
+async function verifyPriorityClaims(
+  t: import('node:test').TestContext,
+  requests: WorkflowRequests,
+  caller: Caller,
+  work: QueuedWork,
+  background: string,
+) {
+  const peer = await connect();
+  t.after(() => peer.end());
+  const claimA = {
+    remote: caller.remote,
+    request: work.prerequisite,
+    worker: 'focus-a',
+    revision: 'revision',
+  };
+  const claimB = { ...claimA, worker: 'focus-b' };
+  const claims = await Promise.all([
+    requests.claim(claimA),
+    new WorkflowRequests(peer).claim(claimB),
+  ]);
+  assert.equal(claims.filter(Boolean).length, 1);
+  await requests.settle(claims[0] ? claimA : claimB, work.prerequisite, { kind: 'planned' });
+  assert.equal((await requests.read(caller, work.focus)).waitReason, 'capacity');
+  const ids = (await requests.loadAssignments(caller.remote)).map(({ id }) => id);
+  assert.deepEqual(ids, [work.earliest, work.focus, background]);
+}
+
+async function admitBackground(
+  requests: WorkflowRequests,
+  caller: { remote: string; principal: string },
+) {
+  const assessment = await requests.submit(
+    caller,
+    randomUUID(),
+    { command: 'task_plan' },
+    'revision',
+  );
+  assert.equal(assessment.priority, 'background');
+}
 
 async function rejectUnscopedClaim(database: Awaited<ReturnType<typeof connect>>, id: string) {
   await assert.rejects(

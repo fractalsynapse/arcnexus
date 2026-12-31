@@ -228,10 +228,8 @@ export function hostedProjectCoordination(project: HostedProject) {
       throw new Error('The hosted writer belongs to a different project');
     return identity;
   };
-  const independentHosted = Boolean(project.request) && !project.exclusivePublication;
   const backend: JournalBackend = {
-    independentHosted,
-    ...(independentHosted ? { roundPrefix: receiptRounds + project.request + ':' } : {}),
+    ...(project.request ? { roundPrefix: receiptRounds + project.request + ':' } : {}),
     exclusiveReceipt: project.exclusivePublication ? project.request : undefined,
     key,
     open: (remote) => new PostgresStore(key(remote), project),

@@ -46,6 +46,8 @@ export class RefinementRun {
         reason: `Unfinished refinement requested ${saved.total} rounds`,
         evidence: [],
       };
+    if (saved && saved.phase !== 'complete' && (await this.observer.shouldYield()))
+      return this.yielded();
     if (saved?.phase === 'complete')
       return {
         kind: 'planned',
@@ -63,6 +65,15 @@ export class RefinementRun {
       if (outcome) return outcome;
     }
     return this.completeInvocation(invocation);
+  }
+
+  /** Return after recording a safely resumable phase or goal boundary. */
+  private yielded(): TaskOutcome {
+    return {
+      kind: 'yielded',
+      reason: 'Focused work is waiting for this provider',
+      evidence: hostTask(this.parent).evidence,
+    };
   }
 
   /** Record the completed cursor and return the aggregate invocation result. */
@@ -119,6 +130,7 @@ export class RefinementRun {
       const outcome = await this.runPlanner(invocation, round);
       if (!successfulPhase(outcome)) return outcome;
       this.save(invocation, round, 'Architect', { outcome });
+      if (await this.observer.shouldYield()) return this.yielded();
       phase = 'Architect';
       this.progress(invocation, round, phase);
     }
@@ -126,6 +138,7 @@ export class RefinementRun {
       const outcome = await this.runArchitect(invocation, round);
       if (!successfulPhase(outcome)) return outcome;
       this.save(invocation, round, 'Run', { outcome });
+      if (await this.observer.shouldYield()) return this.yielded();
       phase = 'Run';
       this.progress(invocation, round, phase);
     }
@@ -217,6 +230,7 @@ export class RefinementRun {
         return outcome;
       }
       this.save(invocation, round, 'Run', { goal: index + 1, outcome, inventory: goals });
+      if (await this.observer.shouldYield()) return this.yielded();
     }
   }
 

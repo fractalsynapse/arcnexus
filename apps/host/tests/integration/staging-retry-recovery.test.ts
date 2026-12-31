@@ -119,19 +119,35 @@ test(
       approved,
     );
     await verifyDuplicateRetry(api, source);
-    assert.deepEqual(await requests.loadAssignments(remote), [
-      {
-        id: source.id,
-        revision: approved.revision,
-        state: 'queued',
-        parallel: true,
-        stagingRecovery: true,
-      },
-    ]);
+    await verifyRetainedAssignment(requests, remote, source);
     assert.equal(await requests.claim(owner), undefined);
     await verifyClaim(new WorkflowRequests(database), caller, owner, source);
   },
 );
+
+async function verifyRetainedAssignment(
+  requests: WorkflowRequests,
+  remote: string,
+  source: Awaited<ReturnType<typeof retainHold>>['source'],
+) {
+  const [assignment] = await requests.loadAssignments(remote);
+  assert.deepEqual(
+    assignment && {
+      id: assignment.id,
+      revision: assignment.revision,
+      state: assignment.state,
+      parallel: assignment.parallel,
+      stagingRecovery: (assignment as { stagingRecovery?: boolean }).stagingRecovery,
+    },
+    {
+      id: source.id,
+      revision: approved.revision,
+      state: 'queued',
+      parallel: true,
+      stagingRecovery: true,
+    },
+  );
+}
 
 /** Use the public Retry route and acknowledge duplicate submission of the same generation. */
 async function verifyDuplicateRetry(

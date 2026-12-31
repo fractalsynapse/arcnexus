@@ -108,11 +108,13 @@ function answerOperation(requests: WorkflowRequests, resolve: Resolve) {
 function submitOperation(requests: WorkflowRequests, resolve: Resolve) {
   return dataOperation(workflowSubmission, workflowReceipt, async (scope, input) => {
     const binding = await caller(scope, resolve);
-    const { request, id } = input;
+    const { request, id, dependsOn } = input;
     const contributor = request.command === 'task_run' && request.contributor;
     if (contributor && binding.contributorMaintainer !== binding.principal)
       throw new Error('Contributor admission requires the bound repository maintainer grant');
-    const retained = await requests.replay(binding, id, request);
+    if (contributor && dependsOn?.length)
+      throw new Error('Contributor review uses the retained pull request identity');
+    const retained = await requests.replay(binding, id, request, dependsOn);
     if (contributor && !retained) return submitContributor(requests, binding, id, request);
     if (retained) return workflowReceipt.parse(retained);
     const draft =
@@ -129,7 +131,7 @@ function submitOperation(requests: WorkflowRequests, resolve: Resolve) {
         ? await binding.documentationDirectories?.()
         : undefined;
     return workflowReceipt.parse(
-      await requests.submit(binding, input.id, request, revision, directories),
+      await requests.submit(binding, input.id, request, revision, directories, dependsOn),
     );
   });
 }

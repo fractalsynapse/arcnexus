@@ -1,6 +1,6 @@
 import { hostLifetime } from './host-lifetime.js';
 import { readFileSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { Context } from 'cordis';
 import { Client } from 'pg';
 import { z } from 'zod';
@@ -176,7 +176,25 @@ async function runHostLoop(
   const { commands, publisher } = await hostContext(database, assignment, requests, harness);
   const contributorPublication = Boolean(publisher && assignment.parallel);
   console.log(hostedReady);
-  await serveHostedRequests(requests, commands, { ...assignment, contributorPublication }, signal);
+  await serveHostedRequests(
+    requests,
+    commands,
+    {
+      ...assignment,
+      contributorPublication,
+      yieldTarget: () => {
+        try {
+          const target = z
+            .uuid()
+            .safeParse(readFileSync(join(assignment.storage, 'yield-for'), 'utf8'));
+          return target.success ? target.data : undefined;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        }
+      },
+    },
+    signal,
+  );
 }
 
 await main();

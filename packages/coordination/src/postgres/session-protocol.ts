@@ -3,7 +3,7 @@ import { StringDecoder } from 'node:string_decoder';
 import type { JournalRow } from '../journal-store.js';
 
 // Keep project inventories distinct from every independent hosted receipt.
-export const receiptRounds = 'hosted-receipt:';
+export const receiptRounds = 'hosted:';
 
 export type SessionRequest =
   | {

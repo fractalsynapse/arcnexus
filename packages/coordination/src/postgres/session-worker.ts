@@ -31,12 +31,12 @@ async function open({ connectionString, project, worker, request }: Opening) {
     "SELECT set_config('arcnexus.project',$1,false), set_config('arcnexus.worker',$2,false), set_config('arcnexus.execution_request',$3,false)",
     [project, worker, request ?? ''],
   );
-  const independent = request && (await checkReceipt(database, project, worker, request));
+  if (request) await checkReceipt(database, project, worker, request);
   for (const [table, columns] of Object.entries(fields)) {
     await database.query(`
       CREATE TEMP VIEW ${table} AS SELECT ${columns} FROM arcnexus_coordination.${table}
       WHERE project=current_setting('arcnexus.project')
-      ${independent ? executionFilter(table) : table === 'rounds' ? `AND NOT starts_with(namespace, '${receiptRounds}')` : ''} WITH CHECK OPTION
+      ${request ? executionFilter(table) : ''} WITH CHECK OPTION
     `);
   }
 }
@@ -51,7 +51,6 @@ async function checkReceipt(database: Client, project: string, worker: string, r
     [project, worker, request],
   );
   if (!claim) throw new Error('The Host has no claim for this execution');
-  return claim.independent;
 }
 
 function executionFilter(table: string) {
