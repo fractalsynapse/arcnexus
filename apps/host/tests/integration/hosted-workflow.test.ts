@@ -275,6 +275,46 @@ test(
   },
 );
 
+test(
+  'MCP accepts the documented approve shortcut for an architecture review',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const { api, mcp } = await gateway(t, requests, remote, revision);
+    const call = commandClient(api);
+    const owner = { remote, revision, worker: 'isolated-host' };
+    const id = randomUUID();
+    const execution = randomUUID();
+    const review = { kind: 'architecture', id: 'batch', baseline: 'b'.repeat(40) } as const;
+    const gate = { id: 'held-gate', question: 'Review architecture proposal', review };
+    const request = { command: 'architecture_update' };
+    assert.equal((await call('', 'POST', { id, request })).status, 202);
+    assert.equal((await requests.claim(owner))?.id, id);
+    await requests.bind(owner, id, execution);
+    await requests.settle(owner, id, { kind: 'blocked' }, gate);
+    const accepted = await answerArchitectureShortcut(mcp, id, gate.id);
+    assert.equal(accepted.state, 'queued');
+    assert.equal(accepted.execution, execution);
+    assert.equal((await requests.claim(owner))?.reply, 'approve');
+    await requests.settle(owner, id, { kind: 'no-change' });
+    assert.equal((await answerArchitectureShortcut(mcp, id, gate.id)).state, 'finished');
+  },
+);
+
+async function answerArchitectureShortcut(
+  mcp: Awaited<ReturnType<typeof gateway>>['mcp'],
+  id: string,
+  gate: string,
+) {
+  const response = await mcp.callTool({
+    name: 'answer_workflow',
+    arguments: { id, gate, answer: 'approve' },
+  });
+  assert.equal(response.isError, undefined, JSON.stringify(response));
+  return workflowReceipt.parse(response.structuredContent);
+}
+
 function architectureFeedback(id: string, baseline: string) {
   return JSON.stringify({ action: 'revise', id, baseline, feedback: 'Cover all operations.' });
 }

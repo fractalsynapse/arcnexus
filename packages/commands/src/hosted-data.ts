@@ -1,6 +1,6 @@
 import type { Context } from 'cordis';
 import { readObjectiveDecision } from '../../planner/src/objective-review.js';
-import { parseArchitectureDecision } from '../../architecture/src/review.js';
+import { readArchitectureDecision } from '../../architecture/src/review.js';
 import { z } from 'zod';
 import { dataOperation, type Data, type DataScope } from '../../data/src/index.js';
 import type { RecoveryDeployment, WorkflowRequests } from '../../coordination/src/index.js';
@@ -97,7 +97,7 @@ function answerOperation(requests: WorkflowRequests, resolve: Resolve) {
     const receipt = await requests.read(binding, input.id);
     const review = receipt.gate?.id === input.gate ? receipt.gate.review : undefined;
     // The open gate carries the Host's exact proposal baseline and approval identity.
-    if (review && 'kind' in review) parseArchitectureDecision(input.answer, review);
+    if (review && 'kind' in review) readArchitectureDecision(input.answer, review);
     else if (review) readObjectiveDecision(input.answer, review);
     return workflowReceipt.parse(
       await requests.answer(binding, input.id, input.gate, input.answer),
