@@ -1,6 +1,10 @@
 export { ManagedWorkers } from './managed-workers.js';
 import type { Context } from 'cordis';
-export { hostAssignmentSchema, type HostAssignment } from './host-assignment.js';
+export {
+  hostAssignmentSchema,
+  parseConfiguredHosts,
+  type HostAssignment,
+} from './host-assignment.js';
 export { startHost } from './host-runtime.js';
 import { enroll, status, connect, doctor } from './connection.js';
 

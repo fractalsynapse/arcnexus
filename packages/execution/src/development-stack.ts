@@ -12,8 +12,7 @@ type ProjectCapture = { project: { developmentCompose?: string } };
 
 export interface DevelopmentStack {
   worktree?: string;
-  config: Pick<HostConfig, 'composeRunner'> &
-    Partial<Pick<HostConfig, 'storage' | 'testStackSocket'>>;
+  config: Pick<HostConfig, 'composeRunner'>;
   capture?: ProjectCapture;
   artifact?: (name: string) => string;
   note?: HostTask['note'];
@@ -88,9 +87,12 @@ export async function manageDevelopmentServices(
 export async function probeDevelopmentCompose(task: DevelopmentStack, signal: AbortSignal) {
   if (!task.worktree) throw new Error('Missing milestone worktree for development Compose');
   const scoped = services(task, signal);
-  const rows = await scoped.compose.status();
+  const [rows, images] = await Promise.all([
+    scoped.compose.status(),
+    scoped.compose.serviceImages(),
+  ]);
   const source = snapshotDigest(task.worktree);
-  return { status: 0, output: JSON.stringify(rows), source, images: {} };
+  return { status: 0, output: JSON.stringify(rows), source, images };
 }
 
 /** Run one granted check inside the current development Compose project. */
@@ -107,7 +109,7 @@ export async function runDevelopmentServiceCheck(
   const source = snapshotDigest(task.worktree!);
   const start = performance.now();
   const result = await scoped.compose.exec(service, executable, args);
-  const [serviceCwd, image] = await serviceIdentity(scoped.compose, service);
+  const [serviceCwd, images] = await serviceIdentity(scoped.compose, service);
   const output = retainOutput(result, log);
   return {
     id,
@@ -120,13 +122,18 @@ export async function runDevelopmentServiceCheck(
     output,
     diagnostic: result.stderr || undefined,
     source,
-    images: { [service]: image },
+    images,
     serviceCwd,
   };
 }
 
 async function serviceIdentity(compose: DevelopmentServices['compose'], service: string) {
-  return Promise.all([compose.workingDirectory(service), compose.image(service)]);
+  const [serviceCwd, images] = await Promise.all([
+    compose.workingDirectory(service),
+    compose.serviceImages(),
+  ]);
+  if (!images[service]) throw new Error(`Service ${service} has no resolved image`);
+  return [serviceCwd, images] as const;
 }
 
 function retainOutput(result: ComposeResult, log: string) {

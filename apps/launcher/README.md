@@ -109,11 +109,11 @@ one isolated project per milestone from its candidate worktree. The project
 image is built from that worktree; migrations and health readiness run through
 the Compose service start/restart path.
 
-Assignments no longer accept `testStack`, `postgresqlImage`, or assembly
-configuration. Those fields are rejected by the strict assignment schema; the
-test-stack VM, private PostgreSQL socket, predecessor mount and assembly worker
-are removed. A check declared with `service: <name>` runs through the scoped
-development Compose project instead.
+Assignments no longer accept legacy isolation configuration. Those fields are
+rejected by the strict assignment schema and the configuration parser reports an
+explicit migration error naming the removed field; no fallback provider runs.
+A check declared with `service: <name>` runs through the scoped development
+Compose project instead.
 
 ## Supervised Linux connection
 

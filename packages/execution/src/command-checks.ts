@@ -49,7 +49,7 @@ export function completeInputs(inputs: Inputs) {
 interface CheckRuntime {
   local?: ReturnType<import('./build-outputs.js').BuildOutputs['bind']>;
   attempt?: (command: string, log: string) => string;
-  supervision?: ReadonlyMap<string, import('./test-stack-protocol.js').Supervision>;
+  supervision?: ReadonlyMap<string, import('./supervision.js').Supervision>;
   availableExecutables?: Set<string>;
   availability?: (result: Awaited<ReturnType<typeof validateCheckExecutable>>) => void;
   repository?: RepositoryInventory;
@@ -70,7 +70,6 @@ export interface CommandObservation extends ReturnType<typeof qualityEvidence> {
   cwd: string;
   inputs: Inputs;
   expected?: import('./check.js').ExpectedAssertion;
-  providerFailure?: 'test-stack';
   stack?: { service: string; source: string; images: Record<string, string> };
   status: number | null;
   durationMs: number;

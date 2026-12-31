@@ -5,7 +5,6 @@ import type { HostTask } from '../../src/index.js';
 export function probeFixture(task: HostTask, t: TestContext, owner: string, missing = false) {
   const image = 'sha256:' + '1'.repeat(64);
   task.config.runtime = { image, base: image };
-  task.config.testStackSocket = '/private/runner';
   const binding = {
     owner,
     activity: 'testing',

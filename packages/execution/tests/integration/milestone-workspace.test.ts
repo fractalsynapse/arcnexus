@@ -2,7 +2,6 @@ import { Agent } from '../../../agent/src/index.js';
 import { Architecture } from '../../../architecture/src/index.js';
 import { Workflow, type TaskEvent } from '../../../workflow/src/index.js';
 import { git } from '../../src/git.js';
-import { provisioning } from '../../src/provisioning.js';
 import { missingPrediction } from '../../src/sequence-replay.js';
 import { SupplierTask, milestone } from '../../../workflow/tests/fixtures/supplier-task.js';
 import assert from 'node:assert/strict';
@@ -127,7 +126,6 @@ for (const required of [true, false])
     'Workflow holds only for missing declared development services, required=' + required,
     async (t) => {
       const { task } = new RecoveredProject(t, required ? { services: ['ledger'] } : {});
-      if (!required) task.config.testStackSocket = join(task.worktree!, 'unused.socket');
       const flow = new SupplierTask('already-complete');
       const work = openContribution(task, { id: 'statement', owner: 'work' });
       flow.delivery.contribution = () => ({
@@ -311,7 +309,6 @@ async function requiredCheck(
 
 function verifyFrozen(fixture: ReturnType<typeof answerArchive>) {
   const { task, node } = fixture;
-  assert.match(JSON.stringify(provisioning(task, node, 'implementation')), /Evidence only/);
   assert(!missingPrediction(task, node, 'implementation'));
   assert(
     missingPrediction(

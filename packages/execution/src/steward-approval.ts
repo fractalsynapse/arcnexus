@@ -1,4 +1,3 @@
-import { runnerAvailability } from './runner-availability.js';
 import { Clarifications } from './clarifications.js';
 export { verificationPrerequisite } from './verification-prerequisite.js';
 import { textDigest } from '../../foundation/src/index.js';
@@ -194,7 +193,6 @@ function stewardDraftContext(
     acceptance,
     assignment: {
       approvedAssignment: assignment,
-      runnerAvailability: runnerAvailability(task, assignment),
       feedback,
       requestedDraft: requested && { path: requested.path, content: requested.content },
       instructions: catalogPaths

@@ -37,11 +37,11 @@ captured activity grants and services: a currently passing
 characterization is not a failing assertion. Do not assign a production
 behavior whose evidence depends on Host-supplied runtime observations, an
 isolated publisher, a hosted-delivery command outside the activity's grants, a
-Host-confirmed paused Testing checkpoint, or a check combining a private
-PostgreSQL socket with the read-only predecessor while the captured provider
-exposes them separately. Report that missing provider or external input at
-plan time and select a production slice whose captured check can run under the
-available providers.
+Host-confirmed paused Testing checkpoint, or a check that depends on removed
+isolation configuration, a private database fixture or an out-of-band
+read-only database mount instead of the captured development Compose services. Report
+that missing provider or external input at plan time and select a production
+slice whose captured check can run under the available providers.
 
 A plan for a goal with production objectives must include at least one
 production milestone. Contract-only or review-only plans do not complete a

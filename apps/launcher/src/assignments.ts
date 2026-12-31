@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { serverEvent } from '../../../packages/foundation/src/server-events.js';
 import { readServerEvents } from '../../../packages/foundation/src/index.js';
-import { z } from 'zod';
 import {
-  configuredHostSchema,
+  parseConfiguredHosts,
   hostNoticeSchema,
   type ConfiguredHost,
   type HostNotice,
@@ -216,7 +215,7 @@ async function captureHost(
 
 function readAssignments(file?: string) {
   const configured = file
-    ? z.array(configuredHostSchema).parse(JSON.parse(readFileSync(file, 'utf8')) as unknown)
+    ? parseConfiguredHosts(JSON.parse(readFileSync(file, 'utf8')) as unknown)
     : [];
   const assigned = new Map(
     configured.map((config) => [

@@ -1,6 +1,5 @@
 import {
   InvalidDisposition,
-  committedObservation,
   confirmEvidence,
   evidenceOnly,
   type RecordEntry,
@@ -16,54 +15,12 @@ import { executesStep, type Milestone } from '../../direction/src/index.js';
 import { investigation } from './diagnostic-check.js';
 import type { ObligationFact } from './obligation.js';
 import { Clarifications, type Clarification } from './clarifications.js';
-import { probeTestStack } from './test-stack.js';
-import { predecessorBinding, type StackObservation } from './test-stack-protocol.js';
 
-type Binding = NonNullable<StackObservation['predecessor']>;
 type Event = RecordEntry & {
-  developmentServices?: StackObservation;
   contributionConfirmed?: string;
   contributionBranch?: string;
   dependencyApplied?: string;
-  capabilityResolution?: Resolution;
 };
-
-function authorizedChecks(task: HostTask, owner: string, activity: string, predecessor?: Binding) {
-  if (!predecessor || predecessor.revision !== task.config.capture.source.revision) return [];
-  const { shell } = task.capture.inspectVerification(owner, activity).grants;
-  return [...shell.verification, ...(shell.optionalChecks ?? [])]
-    .filter((command) => shell.checkServices?.[command] === predecessor.service)
-    .map((command) => ({ command, predecessor }));
-}
-
-/** Show only the caller's own provisioned checks, separate from requests for another owner. */
-export function provisioning(task: HostTask, node: Milestone, activity: string) {
-  const events = task.observations<Event>();
-  const ready = events.findLast(
-    (e) => e.contributionNode === node.id && e.developmentServices,
-  )?.developmentServices;
-  const checks =
-    ready?.status === 0 ? authorizedChecks(task, node.owner, activity, ready.predecessor) : [];
-  const resolution = events.findLast(
-    (e) => e.capabilityResolution?.activation.milestone === node.id,
-  )?.capabilityResolution;
-  if (
-    resolution?.activation.step === activity &&
-    !checks.some((check) => isDeepStrictEqual(check, resolution.check))
-  )
-    throw Error('The provisioned input changed before activation');
-  const observation = operatorEvidence(events, node, activity);
-  if (observation?.evidenceOnly) return { checks, observation, scope: readOnlyScope };
-  if (!checks.length) return observation && { observation };
-
-  return {
-    checks,
-    observation,
-    resolution: resolution?.activation.step === activity ? resolution.evidence : undefined,
-    scope:
-      'Read-only predecessor mounted only in the named check service. Shell visibility is not required. Use that exact command. Provisioning supplies no verdict. Demonstrate every regression and passing check. Delegate only new owned work.',
-  };
-}
 
 const checkpoint = z.strictObject({
   receipt: z.string(),
@@ -79,7 +36,7 @@ const trialCheckpoint = checkpoint.extend({ trialStartedAt: z.int().positive() }
 const decision = z.discriminatedUnion('action', [
   checkpoint.extend({
     action: z.literal('resolveCapability'),
-    check: z.strictObject({ command: z.string(), predecessor: z.lazy(() => predecessorBinding) }),
+    check: z.strictObject({ command: z.string() }),
   }),
   trialCheckpoint.extend({
     action: z.literal('resumeEscalation'),
@@ -220,33 +177,6 @@ function verifiedDecision(
   )
     throw new InvalidDisposition('Stale provisioning disposition');
   return { ...proof, activation, evidence };
-}
-
-/** A capability acknowledgement never completes work, reorders the plan or passes a check. */
-export async function resolveProvisioning(
-  task: HostTask,
-  activation: ActivityCheckpoint,
-  signal: AbortSignal,
-) {
-  const proof = await operatorDisposition(task, signal);
-  if (proof?.action !== 'resolveCapability' || !isDeepStrictEqual(activation, proof.activation))
-    return false;
-  const { owner, step } = activation;
-  const probe = await probeTestStack(task.config.testStackSocket, signal);
-  if (
-    task.capture.source.revision !== proof.authority ||
-    !authorizedChecks(task, owner, step, probe.predecessor).some((check) =>
-      isDeepStrictEqual(check, proof.check),
-    )
-  )
-    throw Error('Unverified provisioning disposition');
-  const prior = task
-    .observations<Event>()
-    .findLast((e) => e.capabilityResolution?.ordinal === proof.ordinal);
-  if (!prior) task.note({ capabilityResolution: proof, contributionNode: activation.milestone });
-  else if (!isDeepStrictEqual(prior.capabilityResolution, proof))
-    throw Error('Provisioning disposition changed');
-  return true;
 }
 
 /** A stopped probe can return to its caller, never certify an assertion or erase a formal failure. */
@@ -392,13 +322,4 @@ function prepareAnswer(task: HostTask, node: Milestone, decision: Escalation) {
     }
     if (!prior) task.note({ operatorObservation, contributionNode: milestone });
   };
-}
-
-const readOnlyScope =
-  'Evidence only. The approved checkpoint is read-only. Evaluate the retained evidence against each criterion. No prediction is required for unchanged behavior. Complete every activity and all formal checks. Escalate any gap.';
-
-function operatorEvidence(events: readonly Event[], node: Milestone, activity: string) {
-  const answer = committedObservation(events, node.id);
-  if (answer?.owner === node.owner && (answer.step === activity || answer.evidenceOnly))
-    return answer;
 }

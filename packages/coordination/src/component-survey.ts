@@ -89,7 +89,6 @@ type Observation = CandidateEdits & {
     durationMs?: number;
     diagnostic?: string;
     prerequisite?: string;
-    providerFailure?: string;
   };
   scope?: { owner?: string; activity?: string; expected?: 'pass' | 'fail' };
   reusedFrom?: string;
@@ -292,7 +291,7 @@ class ComponentMeasurements {
       group.reused++;
       return;
     }
-    if (check.status === null || check.diagnostic || check.prerequisite || check.providerFailure) {
+    if (check.status === null || check.diagnostic || check.prerequisite) {
       group.unavailable++;
       return;
     }

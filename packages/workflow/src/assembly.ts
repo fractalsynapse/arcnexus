@@ -73,7 +73,7 @@ async function recordAssessment(
 
 /** Keep a provider failure recoverable on the ordinary hosted retry path. */
 function interruptedVerdict(verdict: Extract<Verdict, { kind: 'blocked' }>) {
-  return stopped(verdict.providerFailure ? 'failed' : 'blocked', verdict.reason, verdict.evidence);
+  return stopped('blocked', verdict.reason, verdict.evidence);
 }
 
 /** Record an unchanged assessment or publish a changed tree through the existing service. */

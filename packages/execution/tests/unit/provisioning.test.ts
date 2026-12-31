@@ -4,12 +4,10 @@ import { git } from '../../src/git.js';
 import { missingPrediction } from '../../src/sequence-replay.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { supplierAssignment } from '../../src/supplier-context.js';
 import { isolatedTrial as proposedTrial } from '../../src/provisioning.js';
 import {
   stageDocument,
   documentWrites,
-  fixture,
   node,
   heldArchive,
   commitArchive,
@@ -28,33 +26,9 @@ async function isolatedTrial(task: HostTask, signal: AbortSignal) {
   return trial;
 }
 
-function inspect(service: string, revision = fixture.revision) {
-  const shell = { verification: [], optionalChecks: ['prove'], checkServices: { prove: service } };
-  const event = {
-    contributionNode: node.id,
-    developmentServices: { status: 0, predecessor: fixture },
-  };
-  const task = {
-    config: { capture: { source: { revision } } },
-    capture: { inspectVerification: () => ({ grants: { shell } }) },
-    observations: () => [event],
-    history: () => [],
-  } as unknown as HostTask;
-  return supplierAssignment(task, [], node, 'design', undefined);
-}
-
-test('EX-16 available check-scoped inputs precede supplier selection and confer no test result', () => {
-  assert.deepEqual(inspect('archive').provisioning?.checks, [
-    { command: 'prove', predecessor: fixture },
-  ]);
-  assert.equal(inspect('foreign').provisioning, undefined);
-  assert.equal(inspect('archive', 'd'.repeat(40)).provisioning, undefined);
-});
-
 test('an answered escalation starts a separate isolated trial and exposes observations only to the requester', async (t) => {
   const { task, proof, gate, events } = heldArchive(t);
   const run = () => isolatedTrial(task, new AbortController().signal);
-  const assignment = (activity: string) => supplierAssignment(task, [], node, activity, undefined);
   const result = await run();
   assert(result && 'rejectAnswer' in result);
   const { rejectAnswer, ...trial } = result;
@@ -65,10 +39,7 @@ test('an answered escalation starts a separate isolated trial and exposes observ
     evidence: gate.evidence,
     answer: { activation: proof.activation, ordinal: proof.ordinal },
   });
-  assert.doesNotMatch(JSON.stringify(assignment('design')), /Two simultaneous writes/);
   events.push(trialRecord(gate.evidence));
-  assert.match(JSON.stringify(assignment('design')), /Two simultaneous writes/);
-  assert.doesNotMatch(JSON.stringify(assignment('review')), /Two simultaneous writes/);
   const count = events.length;
   await run();
   assert.equal(events.length, count);
@@ -114,10 +85,6 @@ test('evidence-only clearance is bound to the original acceptance, recorded proo
   assert(needsPrediction());
   events.push(trialRecord(gate.evidence));
   assert(!needsPrediction());
-  assert.match(
-    JSON.stringify(supplierAssignment(task, [], milestone, 'review', undefined)),
-    /Two simultaneous writes/,
-  );
   for (const patch of [{ criteria: [] }, { base: 'wrong' }, { source: 'unverified' }]) {
     gate.answer = JSON.stringify({ ...proof, evidenceOnly: { ...evidenceOnly, ...patch } });
     await assert.rejects(run());
@@ -166,10 +133,6 @@ test('only an admitted ordinary answer restores correction and prediction after 
   assert(!missingPrediction(task, milestone, 'implementation'));
   events.push(trialRecord(gate.evidence));
   assert(missingPrediction(task, milestone, 'implementation'));
-  assert.doesNotMatch(
-    JSON.stringify(supplierAssignment(task, [], milestone, 'review', undefined)),
-    /Evidence only/,
-  );
 });
 
 test('an opening escalation can resume before any position was saved', async (t) => {
@@ -235,10 +198,6 @@ test('a predecessor clock requires its exact recovered acknowledgement for a lat
   assert(pending());
   events.push({ recoveredAnswer: answer });
   assert(!pending());
-  assert.match(
-    JSON.stringify(supplierAssignment(task, [], milestone, 'review', undefined)),
-    /Evidence only/,
-  );
 });
 
 test('a confirmed dependency advances the eligible checkpoint beyond an earlier edit', async (t) => {

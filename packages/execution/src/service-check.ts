@@ -8,7 +8,6 @@ export interface ManagedCheckResult {
   durationMs: number;
   diagnostic?: string;
   serviceCwd?: string;
-  providerFailure?: 'test-stack';
   log: string;
 }
 
@@ -20,14 +19,13 @@ export function managedExit(result: ManagedCheckResult, service: string) {
     serviceCwd && source && images?.[service]
       ? { cwd: serviceCwd, stack: { service, source, images } }
       : undefined;
-  if (typeof status !== 'number' || !environment || result.providerFailure)
+  if (typeof status !== 'number' || !environment)
     return {
       stdout,
       stderr: '',
       status: null,
       durationMs,
       ...environment,
-      providerFailure: result.providerFailure,
       diagnostic: diagnostic ?? 'Incomplete Compose evidence',
     };
   return { stdout, stderr: '', status, durationMs, diagnostic, ...environment };

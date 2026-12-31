@@ -61,9 +61,8 @@ type HostedAssignment = HostedProject & {
   collaboration?: CollaborationServices;
   workCheckpoint?: WorkCheckpointPublisher;
   assignedReceipt?: string;
-  testStackSocket?: string;
 };
-/** Use a PostgreSQL writer with the same Execution and Workflow plugins. */
+/** Use the same Execution and Workflow plugins with a hosted project coordination writer. */
 export function hostedHostPlugin(storage: string, assignment: HostedAssignment) {
   return mountHost(
     storage,
@@ -78,7 +77,6 @@ export function hostedHostPlugin(storage: string, assignment: HostedAssignment) 
     assignment.harness,
     assignment.collaboration,
     assignment.workCheckpoint,
-    assignment,
   );
 }
 
@@ -91,20 +89,11 @@ function mountHost(
   harness?: 'app-server',
   collaboration = projectCollaborationServices(github),
   workCheckpoint?: WorkCheckpointPublisher,
-  checks?: Pick<HostedAssignment, 'testStackSocket'>,
 ) {
   return async (context: Context) => {
     await context.use(coordination);
     await context.use(collaborationServicesPlugin(collaboration));
-    const execution = executionPluginFor(
-      storage,
-      runtime,
-      github,
-      harness,
-      workCheckpoint,
-      true,
-      checks?.testStackSocket,
-    );
+    const execution = executionPluginFor(storage, runtime, github, harness, workCheckpoint, true);
     await context.use(execution);
     await context.use(plannerPlugin);
     if (publisher) await installGitDelivery(context, publisher.remote, github, publisher.merge);

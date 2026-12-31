@@ -354,27 +354,34 @@ requests rejected only by removed limits resume normally (#658, #659).
 
 ## Compose test operations
 
-A project can route a declared check to a managed Compose service by adding
-`service: <name>` to the check declaration in `activityFlow.verification` or the
-project checks; for example `npm run test:hosted-delivery --` on `tests`. The
-command runs in that service through the provider's test stack; ordinary local
-checks continue in the Host's networkless check overlay. The activity's `service`
-grant (a list for scoped control, or `{ observe: [...] }` for read-only
-observation) exposes the `service` local MCP tool for the named services.
-Captured `arc-stack` commands let an activity start or refresh its stack (`up`),
-inspect running services (`status`), collect logs (`logs`) and reset it (`down`);
-`shell.restartService` binds `arc-stack restart` to one service and waits for
-readiness. Grant the corresponding captured commands and services explicitly on
-each activity. Probe commands are ordinary captured commands with fixed
-executable and arguments.
+A project can route a declared check to a managed development Compose service by
+adding `service: <name>` to the check declaration in `activityFlow.verification`
+or the project checks; for example `npm run test:hosted-delivery --` on `tests`.
+The command runs in that service inside the milestone's development Compose
+project; ordinary local checks continue in the Host's networkless check overlay.
+Each milestone owns one Compose project derived from its durable scope, worktree
+and captured specification, with isolated networks, volumes and dynamically
+assigned loopback endpoints. Starting, restarting, rebuilding or stopping one
+project leaves sibling milestones untouched.
 
-The provider observes the same task and its checked candidate. The provider resolves changed image builds before Compose
-reconciles running services for a service check or restart. Checks record the candidate
-snapshot, approved image identities, actual command exit, and retained
-transcript. Stack results are fresh observations because service state can
-change independently of source. A provider, readiness, or command-launch
-failure produces no behavioral exit. An activity cannot supply its own
-shell program or another receipt's stack ID.
+The activity's `service` grant (a list for scoped control or a read-only
+observation) exposes the `service` local MCP tool for the named services only.
+Inspections, exact listed diagnostics and permitted restart/rebuild operations
+are bound to the active milestone project; unknown services, arbitrary commands,
+project switches, manifest changes and Docker control fail before dispatch.
+`restart` and `rebuild` rerun the service's declared start migrations and wait
+for health before returning. Startup failure removes only that project's
+resources so a retry does not inherit stale state.
+
+The provider observes the same task and its checked candidate. It resolves
+changed image builds before Compose reconciles running services for a service
+check or restart. Checks record the candidate snapshot, approved image
+identities, actual command exit and retained transcript. Compose results are
+fresh observations because service state can change independently of source. A
+provider, readiness or command-launch failure produces no behavioral exit. An
+activity cannot supply its own shell program, another project's identity or a
+removed legacy provider configuration; such configuration is rejected with an
+explicit migration error.
 
 ## Shared conversation inputs
 

@@ -45,7 +45,6 @@ export interface HostConfig {
   runtime?: RuntimeImage;
   github?: GitHubCredential;
   workCheckpoint?: WorkCheckpointPublisher;
-  testStackSocket?: string;
   composeRunner?: ComposeRunner;
   collaboration?: Pick<
     CollaborationServices,

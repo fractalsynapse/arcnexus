@@ -70,8 +70,7 @@ async function activate({ owner, requests, host, selection }: Fixture, signal: A
   const directory = selection.authority.source.root;
   await context.use(app.hostedToolsPlugin(host, { ...owner, directory }));
   const { events, checks, drift } = observations(directory);
-  const storage = join(directory, '.git');
-  const config = { storage, testStackSocket: join(storage, 'absent.sock') };
+  const config = {};
   const phases: string[] = [];
   const task = activityTask(owner.request, 'Check access');
   const bind = (worktree: string) => {

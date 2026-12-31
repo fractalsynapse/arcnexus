@@ -58,7 +58,6 @@ export interface CheckResult {
   selection?: QualityScope;
   prerequisite?: 'dependencies';
   serviceCwd?: string;
-  providerFailure?: 'test-stack';
   source?: string;
   images?: Record<string, string>;
   command: string;
@@ -223,7 +222,6 @@ export function checkResult(event: CommandObservation): CheckResult {
   return {
     id,
     inputs: event.inputs,
-    ...(event.providerFailure && { providerFailure: event.providerFailure }),
     command: command!,
     args,
     cwd,
