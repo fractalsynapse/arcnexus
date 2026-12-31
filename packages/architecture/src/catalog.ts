@@ -20,6 +20,7 @@ export interface Project {
   remote: string;
   contractRegistry: string;
   planTemplate: string;
+  developmentCompose?: string;
   bindings?: string;
   delivery?: {
     baseBranch: string;

@@ -7,6 +7,7 @@ milestoneTiming:
   hardMinutes: 30
 contractRegistry: docs/interface/registry.yaml
 planTemplate: .arc/architecture/plan-template.md
+developmentCompose: .arc/architecture/compose.yaml
 application: cli-app
 bindings: .git/arcnexus/bindings.yaml
 delivery:
