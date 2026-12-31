@@ -62,12 +62,22 @@ const timing = z
     (value) => value.targetMinutes <= value.hardMinutes,
     'The milestone target must be within its deadline',
   );
+const developmentCompose = z
+  .string()
+  .min(1)
+  .refine(
+    (path) =>
+      !path.startsWith('/') &&
+      path.split('/').every((segment) => segment.length > 0 && segment !== '.' && segment !== '..'),
+    'developmentCompose: expected a relative path without dot segments',
+  );
 const projectSchema = z.object({
   capabilities: capabilityCatalog,
   checks: policies,
   requireBehavior: z.boolean().optional(),
   milestoneTiming: timing.optional(),
   contributionFamilies: contributionFamilies.optional(),
+  developmentCompose: developmentCompose.optional(),
 });
 
 function definitions(source: ProjectSource) {
