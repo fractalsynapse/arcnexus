@@ -4,8 +4,8 @@ import { isolatedTrial, resolveProvisioning } from './provisioning.js';
 import { BuildOutputs } from './build-outputs.js';
 import { recoverIntegration } from './contribution-commit.js';
 export { prepareContribution } from './contribution-commit.js';
+import { TaskCheckout } from './task-checkout.js';
 import {
-  TaskCheckout,
   workspaceFolder,
   workspaceEvents,
   workspaceRecord,
@@ -53,7 +53,8 @@ import { HostArtifacts } from './host-artifacts.js';
 import { approvedGuide, recoverArchitectureWrites } from './architecture-edits.js';
 import { boundContributor, prepareContributor } from './contributor-import.js';
 export { stackReport } from './test-stack-protocol.js';
-export { stackCommands, snapshotDigest } from './test-stack.js';
+export { stackCommands } from './test-stack.js';
+export { snapshotDigest } from './snapshot.js';
 export {
   withResponseCorrections,
   withStewardContribution,

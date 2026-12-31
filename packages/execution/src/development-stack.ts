@@ -6,7 +6,7 @@ import type { ComposeResult } from './development-compose.js';
 import { ComposeServiceBroker, DevelopmentServices } from './development-services.js';
 import type { HostConfig } from './host-config.js';
 import type { HostTask } from './index.js';
-import { snapshotDigest } from './test-stack.js';
+import { snapshotDigest } from './snapshot.js';
 
 type ProjectCapture = { project: { developmentCompose?: string } };
 
@@ -15,6 +15,7 @@ export interface DevelopmentStack {
   config: Pick<HostConfig, 'composeRunner'> &
     Partial<Pick<HostConfig, 'storage' | 'testStackSocket'>>;
   capture?: ProjectCapture;
+  artifact?: (name: string) => string;
   note?: HostTask['note'];
 }
 

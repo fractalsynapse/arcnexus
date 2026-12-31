@@ -7,7 +7,6 @@ import type { TaskInput } from '../../workflow/src/index.js';
 import { pathSegments, requiresArchitectureApproval } from './edits.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
-import { compatibleStaging } from './staging-preparation.js';
 
 type Selection = NonNullable<TaskInput['contributor']>;
 
@@ -87,7 +86,9 @@ async function observeImport(task: HostTask, selection: Selection, signal: Abort
   const capture =
     base === task.capture.source.revision
       ? task.capture
-      : await compatibleStaging(task, new Architecture(), base, signal);
+      : await (
+          await import('./staging-preparation.js')
+        ).compatibleStaging(task, new Architecture(), base, signal);
   const { source, project } = capture;
   if (pull.branch === project.delivery?.protectedBranch || pull.sourceRepository !== source.remote)
     throw new Error('Contributor source is outside the permitted repository or branch');

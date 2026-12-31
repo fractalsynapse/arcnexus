@@ -13,7 +13,7 @@ import {
 } from '../../architecture/src/index.js';
 import { team } from '../../team/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
-import { adoptedActivityPlan } from '../../workflow/src/index.js';
+import { adoptedActivityPlan } from '../../workflow/src/adopted-activity-plan.js';
 import {
   appliedArchitecture,
   approvedArchitecture,

@@ -1,7 +1,7 @@
 import { stackServiceName } from '../../foundation/src/runtime-image.js';
 import { z } from 'zod';
 
-import { requiredCheckAssignment } from '../../coordination/src/index.js';
+import { requiredCheckAssignment } from '../../coordination/src/required-check.js';
 
 const supervision = z.strictObject({
   owner: z.string().min(1),

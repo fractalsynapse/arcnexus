@@ -1,7 +1,6 @@
 import { ResultEvidence } from './result-evidence.js';
 import { QueryFailure } from '../../data/src/index.js';
 import { InterruptedProcess } from './process.js';
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -15,6 +14,8 @@ import {
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
 import { projectToolBindings } from '../../architecture/src/index.js';
 import { managedToolPath } from './app-server-endpoint.js';
+import { active } from './shell-signal.js';
+export { shellSignal } from './shell-signal.js';
 
 type Binding = (typeof projectToolBindings)[number];
 type Arguments = Record<string, unknown>;
@@ -31,14 +32,6 @@ export interface McpObservation {
 const validator = new AjvJsonSchemaValidator();
 function validateArguments(tool: Binding) {
   return validator.getValidator<Arguments>(tool.inputSchema);
-}
-
-const active = new AsyncLocalStorage<{ host: LocalMcp; call: string; signal: AbortSignal }>();
-
-/** Combine the caller's lifetime with the activation only for disposable shell work. */
-export function shellSignal(activation: AbortSignal) {
-  const request = active.getStore();
-  return request ? AbortSignal.any([activation, request.signal]) : activation;
 }
 
 /** Expose only the tool bindings captured for one native activation. */

@@ -1,11 +1,9 @@
 import { expandProposal } from './compact-proposal.js';
 import { architectInvocation } from './architect-binding.js';
 import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
-import {
-  withResponseCorrections,
-  requireActivityVerification,
-  type HostTask,
-} from '../../execution/src/index.js';
+import { withResponseCorrections } from '../../execution/src/correction-turns.js';
+import { requireActivityVerification } from '../../execution/src/steward-check.js';
+import type { HostTask } from '../../execution/src/index.js';
 import type { TaskContext } from './request.js';
 import { revisionCitation } from './revision-citation.js';
 import {

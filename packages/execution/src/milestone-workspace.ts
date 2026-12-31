@@ -8,7 +8,6 @@ import { existsSync, mkdirSync, realpathSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Milestone, Plan } from '../../direction/src/index.js';
-import { manageDevelopmentServices } from './development-stack.js';
 import {
   contributionStatus,
   git,
@@ -20,6 +19,8 @@ import {
   verifyContributionBytes,
 } from './git.js';
 import type { HostTask } from './index.js';
+import { currentContribution } from './task-checkout.js';
+export { currentContribution, TaskCheckout } from './task-checkout.js';
 
 type Node = Pick<Milestone, 'id' | 'owner'>;
 interface Binding extends Node {
@@ -53,12 +54,6 @@ export function assignedNode(plan: Plan | undefined, completed?: number, explici
 }
 
 const leases = new Set<string>();
-
-/** Scope every async continuation to the correct task as well as its milestone. */
-export function currentContribution(task: TaskCheckout) {
-  const workspace = active.getStore();
-  return workspace?.task === task ? workspace : undefined;
-}
 
 /** A local checkpoint must never become a confirmed publication for the whole task. */
 export function workspaceRecord(task: HostTask, event: object) {
@@ -188,23 +183,7 @@ export class ContributionWorkspace {
     try {
       return await active.run(this, async () => {
         this.checkInterruptedEdits();
-        if (
-          signal &&
-          !this.prepared &&
-          Object.values(this.task.capture.project.capabilities.environments).some(
-            (env) => env.services?.length,
-          )
-        ) {
-          if (!this.task.capture.project.developmentCompose)
-            throw new AgentActivityHold(
-              'Missing development service provider: configure developmentCompose for the captured project',
-              [],
-            );
-          await this.task.measure('services', () =>
-            manageDevelopmentServices(this.task, signal, 'up'),
-          );
-          this.prepared = true;
-        }
+        if (signal && !this.prepared) await this.startServices(signal);
         return work();
       });
     } finally {
@@ -212,11 +191,31 @@ export class ContributionWorkspace {
     }
   }
 
+  /** Start the development services once for a milestone with declared service needs. */
+  private async startServices(signal: AbortSignal) {
+    const needs = Object.values(this.task.capture.project.capabilities.environments).some(
+      (env) => env.services?.length,
+    );
+    if (!needs) return;
+    if (!this.task.capture.project.developmentCompose)
+      throw new AgentActivityHold(
+        'Missing development service provider: configure developmentCompose for the captured project',
+        [],
+      );
+    const { manageDevelopmentServices } = await import('./development-stack.js');
+    await this.task.measure('services', () => manageDevelopmentServices(this.task, signal, 'up'));
+    this.prepared = true;
+  }
+
   /** Release the isolated services after integration and Reflection have both completed. */
   async release(signal: AbortSignal) {
     if (!this.prepared) return;
     await this.run(() =>
-      this.task.measure('services', () => manageDevelopmentServices(this.task, signal, 'down')),
+      this.task.measure('services', () =>
+        import('./development-stack.js').then(({ manageDevelopmentServices }) =>
+          manageDevelopmentServices(this.task, signal, 'down'),
+        ),
+      ),
     );
     this.prepared = false;
   }
@@ -460,29 +459,3 @@ export function workspaceFolder(task: HostTask, run: number) {
 }
 
 /** Keep integration and contribution Git bindings separate across concurrent continuations. */
-export abstract class TaskCheckout {
-  private workspace?: string;
-  private integrationBranch?: string;
-
-  /** Resolve this continuation’s assigned checkout. */
-  get worktree() {
-    return currentContribution(this)?.path ?? this.workspace;
-  }
-
-  /** Replace only the central task directory. */
-  set worktree(path: string | undefined) {
-    if (currentContribution(this)) throw Error('Cannot replace a contribution worktree');
-    this.workspace = path;
-  }
-
-  /** Bind Git effects to the active contribution or the task itself. */
-  get branch() {
-    return currentContribution(this)?.branch ?? this.integrationBranch;
-  }
-
-  /** Set the task ref outside milestone execution. */
-  set branch(branch: string | undefined) {
-    if (currentContribution(this)) throw Error('Cannot replace a contribution branch');
-    this.integrationBranch = branch;
-  }
-}

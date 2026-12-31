@@ -31,10 +31,10 @@ import {
   approveStewardBatch,
   verificationPrerequisite,
   hostTask,
-  executionPluginFor,
   reflect,
   steward,
 } from '../../../packages/execution/src/index.js';
+import { executionPluginFor } from '../../../packages/execution/src/execution-plugin.js';
 import { plannerPlugin } from '../../../packages/planner/src/index.js';
 import { verify } from '../../../packages/verification/src/index.js';
 import { workflowPlugin, type WorkflowServices } from '../../../packages/workflow/src/index.js';

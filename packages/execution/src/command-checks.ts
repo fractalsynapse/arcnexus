@@ -10,7 +10,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { workflowNames, type resolveCapabilities } from '../../architecture/src/index.js';
 import { digest as contentDigest } from './edits.js';
 import type { CommandService } from './command-channel.js';
-import { runStackCheck } from './test-stack.js';
 import { managedExit, runServiceCheck } from './service-check.js';
 import { confinedBash } from './bash.js';
 import type { ProjectScript } from './project-scripts.js';
@@ -36,11 +35,16 @@ const keys = [
   'services',
 ] as const;
 type Scope = NonNullable<Grants['shell']['checkScopes']>[string];
-type Inputs = Record<(typeof keys)[number], string> & { inventory?: string; scope?: Scope };
+type Inputs = {
+  postgresql?: import('../../coordination/src/index.js').RequiredCheckAssignment;
+} & Record<(typeof keys)[number], string> & { inventory?: string; scope?: Scope };
 
 /** Partial runtime, scope or source identities never establish evidence equivalence. */
 export function completeInputs(inputs: Inputs) {
-  return keys.every((key) => typeof inputs?.[key] === 'string' && inputs[key].trim());
+  return (
+    (!inputs?.postgresql || requiredCheckAssignment.safeParse(inputs.postgresql).success) &&
+    keys.every((key) => typeof inputs?.[key] === 'string' && inputs[key].trim())
+  );
 }
 interface CheckRuntime {
   local?: ReturnType<import('./build-outputs.js').BuildOutputs['bind']>;
@@ -328,6 +332,7 @@ async function runLocalOrManaged(
   if (!task?.worktree) throw new Error('Missing managed check worktree');
   if (task.capture?.project.developmentCompose) return runServiceCheck(task, request, service, id);
   if (!task.config.storage) throw new Error('Missing legacy test-stack storage');
+  const { runStackCheck } = await import('./test-stack.js');
   const result = await runStackCheck(
     { worktree: task.worktree, config: { ...task.config, storage: task.config.storage } },
     id,
@@ -423,3 +428,4 @@ function requireHostScope(bound: CheckRuntime, command: string) {
         : 'Supervised check requires the exact Host verification scope',
     );
 }
+import { requiredCheckAssignment } from '../../coordination/src/index.js';
