@@ -199,7 +199,14 @@ function availabilityProbe(
     if (seen.has(key)) return;
     seen.add(key);
     await verifyProviders(task, grants.shell, signal);
-    const runtime = await taskCommands(task, context, grants, signal, undefined, position);
+    const runtime = await taskCommands(
+      task,
+      context,
+      grants,
+      signal,
+      position && { component: position.owner, activity: position.activity },
+      position,
+    );
     await admit(grants, {
       ...runtime,
       checks: runtime.checks && { ...runtime.checks, ...probes },
