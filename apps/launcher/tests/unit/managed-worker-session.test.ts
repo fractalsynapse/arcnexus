@@ -7,7 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test, { type TestContext } from 'node:test';
-import { AppServerConnection } from '../../../../packages/execution/src/app-server.js';
+import {
+  AppServerConnection,
+  managedCodexWorker as endpoint,
+} from '../../../../packages/execution/src/app-server.js';
 import { LocalMcp } from '../../../../packages/execution/src/mcp.js';
 import { ManagedWorkers } from '../../src/managed-workers.js';
 import { relayManagedTools } from '../../src/managed-tool-relay.js';
@@ -126,6 +129,30 @@ test('a worker cannot recycle its thread without terminal native evidence', asyn
     fixture.calls.some(({ method }) => method === 'thread/unsubscribe'),
     true,
   );
+});
+
+test('executor registration waits for the Host control connection', async (t) => {
+  const calls: string[] = [];
+  const account = {
+    request: async (method: string) => {
+      calls.push(method);
+      return {};
+    },
+    signal: new AbortController().signal,
+  } as unknown as AppServerConnection;
+  const manager = new ManagedWorkers(account);
+  t.after(() => manager.close());
+  const lease = await manager.allocate('ordering', active.root, active.storage);
+  const attach = (
+    lease as unknown as { attachPublished(address: string): Promise<void> }
+  ).attachPublished('127.0.0.1:41234');
+  await Promise.resolve();
+  assert.equal(calls.includes('environment/add'), false);
+  const socket = createConnection(join(lease.control, endpoint.listener));
+  t.after(() => socket.destroy());
+  await once(socket, 'connect');
+  await attach;
+  assert.equal(calls.includes('environment/add'), true);
 });
 
 test('finished receipts recycle executor registrations with fresh bearers', async (t) => {

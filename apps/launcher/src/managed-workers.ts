@@ -123,6 +123,12 @@ class ManagedWorker {
   private listener?: Server;
   private admit!: () => void;
   private reject!: (error: unknown) => void;
+  private connected!: () => void;
+  private disconnected!: (error: unknown) => void;
+  private readonly connection = new Promise<void>((resolve, reject) => {
+    this.connected = resolve;
+    this.disconnected = reject;
+  });
   private closed?: Promise<void>;
   private readonly ready = new Promise<void>((resolve, reject) => {
     this.admit = resolve;
@@ -137,6 +143,7 @@ class ManagedWorker {
     readonly environment: string,
     private readonly lineage?: ThreadLineage,
   ) {
+    void this.connection.catch(() => {});
     void this.ready.catch(() => {});
   }
 
@@ -163,6 +170,7 @@ class ManagedWorker {
       socket.destroy();
       return;
     }
+    this.connected();
     this.session = new ManagedWorkerSession(
       socket,
       this.account,
@@ -182,6 +190,12 @@ class ManagedWorker {
     const address = (await docker('port', container, endpoint.executorPort + '/tcp')).trim();
     if (!/^127\.0\.0\.1:\d+$/.test(address))
       throw new Error('Managed executor is not published on the launcher loopback');
+    await this.attachPublished(address);
+  }
+
+  /** Register the executor only after the Host has connected its control socket. */
+  private async attachPublished(address: string) {
+    await this.connection;
     await this.account.request('environment/add', {
       environmentId: this.environment,
       execServerUrl: 'ws://' + address,
@@ -198,6 +212,7 @@ class ManagedWorker {
   /** Reject readiness and clean up only resources created for this worker lease. */
   private async dispose() {
     this.reject(new Error('The managed launcher released this worker'));
+    this.disconnected(new Error('The managed launcher released this worker'));
     this.listener?.close();
     try {
       await this.session?.close();
