@@ -67,7 +67,10 @@ test('the verdict response schema matches both host-validated final verdicts', (
   }
   assert.equal(verdictResponseSchema(false).type, 'object');
   assert.equal(verdictResponseSchema(true).type, 'object');
-  assert.equal((verdictResponseSchema(false).oneOf as unknown[]).length, 2);
+  assert.deepEqual((verdictResponseSchema(false).properties as Record<string, any>).kind.enum, [
+    'accepted',
+    'rejected',
+  ]);
 });
 
 test('the verdict response schema requires feedback and the checked finding evidence', () => {
@@ -87,5 +90,9 @@ test('await-checks is allowed only while project checks are pending', () => {
   assert.equal(accepts({ kind: 'await-checks' }), false);
   assert.equal(accepts({ kind: 'await-checks' }, true), true);
   assert.equal(accepts({ kind: 'await-checks', extra: true }, true), false);
-  assert.equal((verdictResponseSchema(true).oneOf as unknown[]).length, 3);
+  assert.deepEqual((verdictResponseSchema(true).properties as Record<string, any>).kind.enum, [
+    'accepted',
+    'rejected',
+    'await-checks',
+  ]);
 });
