@@ -3,7 +3,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates git \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace
-COPY package.json package-lock.json ./
-RUN npm ci --include=dev --ignore-scripts --no-audit --no-fund
-COPY . .
+COPY --chown=node:node package.json package-lock.json ./
+RUN npm ci --include=dev --ignore-scripts --no-audit --no-fund \
+    && chown -R node:node /workspace
+COPY --chown=node:node . .
 USER node

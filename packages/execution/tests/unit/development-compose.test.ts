@@ -120,6 +120,7 @@ test('the development Compose specification migrates on service start and publis
     >;
   };
   assert.match(spec.services.tests?.command?.join(' ') ?? '', /migrate/);
+  assert.match(spec.services.tests?.command?.join(' ') ?? '', /\$\$ARC_TEST_DATABASE_URL/);
   assert.ok(spec.services.tests?.healthcheck?.test?.length);
   assert.deepEqual(spec.services.postgres?.ports, ['127.0.0.1::5432']);
   assert.equal(spec.services.tests?.volumes, undefined);
