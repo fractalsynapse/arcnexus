@@ -208,7 +208,6 @@ async function mountAssignment(
       workCheckpoint: publisher?.work,
       assignedReceipt: request,
       postgresql: bindDatabase(assignment, requests),
-      testStackSocket: process.env.ARC_HOST_TEST_STACK_SOCKET,
     }),
   );
 }

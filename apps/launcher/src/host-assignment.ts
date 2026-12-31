@@ -9,7 +9,6 @@ import {
   isolatedAttemptSchema,
   imageDigest,
 } from '../../../packages/foundation/src/runtime-image.js';
-import { testStackConfig } from './test-stack-compose.js';
 
 const local = z
   .string()
@@ -43,8 +42,6 @@ const host = z.strictObject({
   storage: local,
   appServer: z.literal(true).optional(),
   database: local,
-  testStack: testStackConfig.optional(),
-  postgresqlImage: imageDigest.optional(),
   network: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*_data$/),
   egress: z
     .string()

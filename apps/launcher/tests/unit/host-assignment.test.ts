@@ -85,14 +85,6 @@ test('production assignable Hosts refuse missing receipts and credential homes w
   assert.equal(hostAssignmentSchema.safeParse({ ...assignment, appServer: false }).success, false);
 });
 
-test('EX-40 only an immutable private PostgreSQL image is admissible', () => {
-  const hosted = { ...assignment, postgresqlImage: assignment.image.approvedImage };
-  assert.deepEqual(hostAssignmentSchema.parse(hosted), hosted);
-  assert.throws(() =>
-    hostAssignmentSchema.parse({ ...hosted, postgresqlImage: 'postgres:latest' }),
-  );
-});
-
 test('exploration cannot be enabled by a notice or a shared repository binding', () => {
   assert.equal(
     hostAssignmentSchema.safeParse({ ...assignment, localExploration: true }).success,

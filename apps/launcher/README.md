@@ -100,101 +100,20 @@ This test qualifies the App Server account and executor boundary. The hosted rol
 also needs an isolated PostgreSQL exercise of receipt scheduling, approval resume,
 and launcher restart.
 
-### Compose test stacks
+### Host Docker access for development Compose
 
-Set `testStack` in the provider's trusted project assignment. `compose` is
-the repository-relative test Compose path. `images` maps names from the
-manifest to immutable local Docker image IDs. If the manifest builds an
-image, `builder` supplies the approved local BuildKit image ID. The optional
-`npmRegistries` list grants the provider HTTPS npm registry origins.
-Provision these images with the project's approved build or pull procedure
-and read the IDs with `docker image inspect --format '{{.Id}}' <image>`.
+The launcher mounts the local Docker socket, Docker CLI and Compose plugins into
+the Host container, adds the socket group, and sets `DOCKER_HOST`. The Host then
+owns the development Compose project declared by the project catalog and starts
+one isolated project per milestone from its candidate worktree. The project
+image is built from that worktree; migrations and health readiness run through
+the Compose service start/restart path.
 
-```json
-{
-  "testStack": {
-    "compose": "apps/host/compose.test.yaml",
-    "builder": "<local BuildKit image ID>",
-    "npmRegistries": ["https://registry.npmjs.org"],
-    "images": {
-      "postgres:18.7-bookworm": "<local PostgreSQL image ID>",
-      "arcnexus-test-runner": "<local toolchain image ID>"
-    }
-  }
-}
-```
-
-For a private verification check set the provider's `postgresqlImage` to
-the same immutable ID as the database in the approved Compose specification.
-The `x-verification-database` key names that service. The provider derives
-a networkless verification profile from its image alone. Each assigned check
-gets a clean data directory and a private socket in its milestone project.
-This keeps developer changes and frozen predecessor data out of the proof.
-A missing project or a mismatched pin stops the check before execution.
-
-The manifest declares services, container commands, working directories,
-environment values, dependencies, health checks, and private networks or
-volumes. Long-form bind mounts may refer to read-only candidate paths
-relative to the manifest. A service with an explicit working directory can
-run an activity's declared command. For a service built from the candidate,
-declare the local `build.context`, its `dockerfile`, and any build args,
-target stage, and approved base contexts. For example,
-`arc-tools: docker-image://arcnexus-test-runner` supplies the
-`FROM arc-tools` base as a local OCI image layout. The provider uses the
-approved builder's built-in Dockerfile frontend.
-
-An additional context such as `arc-npm-inputs: npm-lock://package-lock.json`
-selects a lockfile relative to the build context. The provider fetches exact
-tarball URLs from its approved origins and verifies the lockfile integrity
-before exposing the archives. It reuses verified archives within the receipt.
-Redirects and requests outside the approved origins are refused. The
-[runner Dockerfile](../host/Dockerfile.compose-runner) shows how a build can
-mount these archives and populate its npm cache before running `npm ci --offline`.
-An assignment with no registry approval uses an empty context and its
-prewarmed offline toolchain cache.
-
-A changed Dockerfile, context or dependency input rebuilds its service.
-Keep each build context focused on the files that service needs. The
-provider reuses unchanged image inputs and only installs a new Compose
-configuration after its builds succeed. A granted restart restarts one
-named service and waits for the stack to become ready. The provider
-preserves other services and volumes.
-
-For an upgrade check, the trusted assignment may include a
-`testStack.predecessor` with `service`, `revision`, absolute local `archive`,
-`sha256`, `lockfile`, `lockSha256`, and `entry`. Build the archive from that
-exact Git commit with its locked dependencies. Include the executable build,
-its dependencies, and the unchanged lockfile at the declared paths. The
-Launcher checks the archive digest and both copies of the dependency lock
-before mounting the build at `/arc/predecessor` read-only in the selected
-service. The input applies only when the captured revision matches. A check
-can read `ARC_TEST_PREDECESSOR` as JSON for the revision, archive SHA-256,
-lock SHA-256, and absolute entry path. The provider also records this evidence
-in the check transcript.
-
-Use fixture credentials and a dedicated test environment. BuildKit builds
-offline from the snapshot and approved images, with a builder and image
-tags scoped to the receipt. Use vendored dependencies, approved npm archives
-or a prewarmed toolchain image for package inputs. Compose declarations for published
-ports, external volumes, host mounts, privileged settings and imported
-environment files are refused. The provider collects the stack, builder
-and task-local tags when the worker exits and reconciles retained
-resources before replacing that worker.
-
-### Optional loopback access
-
-Use service DNS within a milestone. When a local client must reach a
-development service, specify `loopback` under the trusted test stack
-configuration, alongside `images`. Its `image` is the approved local digest
-of an unprivileged TCP relay with a socat entry point. Its `targets` map
-names the service and container ports, for example `{"app":[8080]}`.
-This setting is independent of the worktree manifest. Docker selects a
-loopback port for each target on a dedicated relay. Only the relay joins
-the extra bridge. Application containers remain on the internal network.
-The Service tool discovers the current mapping with `endpoint app`.
-An unavailable mapping fails discovery. Omit the setting for private-only
-projects. The integration suite accepts the relay digest through
-`ARC_COMPOSE_TCP_IMAGE`.
+Assignments no longer accept `testStack`, `postgresqlImage`, or assembly
+configuration. Those fields are rejected by the strict assignment schema; the
+test-stack VM, private PostgreSQL socket, predecessor mount and assembly worker
+are removed. A check declared with `service: <name>` runs through the scoped
+development Compose project instead.
 
 ## Supervised Linux connection
 

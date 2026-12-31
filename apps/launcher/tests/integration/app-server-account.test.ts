@@ -156,14 +156,7 @@ async function registerEnvironment(
   workspace: string,
   receipt?: { request: string; remote: string },
 ) {
-  const lease = await bridge.allocate(
-    id,
-    checkout,
-    join(storage, id),
-    undefined,
-    undefined,
-    receipt,
-  );
+  const lease = await bridge.allocate(id, checkout, join(storage, id), receipt);
   const container = await startExecutor(image, workspace, lease.digest);
   context.after(() => docker('stop', container));
   await docker('exec', container, 'sh', '-c', 'test ! -e ~/.codex/auth.json');

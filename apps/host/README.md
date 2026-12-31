@@ -59,28 +59,6 @@ schemas before initializing the sandbox or connecting to App Server. A mismatch
 stops startup before the Host claims a receipt. Launch returns after the
 container passes its startup checks.
 
-## Private PostgreSQL verification
-
-The operator may set `postgresqlImage` on a trusted Launcher assignment to the
-immutable local Docker image ID of the approved PostgreSQL server. The image
-must already be available to the unprivileged Launcher. Rebuild the platform
-and Host together when the project lock changes. The Host seeds the offline
-npm cache during its build.
-
-The captured environment must include `fixtures: [postgresql]`. Only an exact
-activity check with `fixture: postgresql` receives a private socket. A service
-check and a private check are separate declarations. The provider creates a
-fresh networkless server for each attempt and removes it on disposal. The
-command receives `ARC_TEST_DATABASE_URL` inside confinement. Never supply the
-managed project database URL to a check.
-
-A pending check shows its owner, activity, command and provider on the
-original receipt. The Host retains its writer lease while the Launcher lends
-its activation slot. Completion waits for capacity to return. No operator
-answer is required. A replacement writer reconciles owned cleanup before
-retrying interrupted work. Investigate missing evidence or cleanup failures
-before repeating an unchanged check.
-
 ## Project Compose test stacks
 
 The Host starts one development project per dispatched milestone before the
@@ -111,31 +89,22 @@ Use `npm run test:hosted-delivery` with a disposable `ARC_TEST_DATABASE_URL` for
 the same suite selection outside the Host. Keep the test database separate from
 managed project state.
 
-The [ArcNexus test definition](compose.test.yaml) supplies a PostgreSQL service
-and a candidate test runner. At startup and restart the runner bundles the
-same DB CLI used by deployment and applies the registered migrations to its
-private database. Readiness requires a verified ledger. The setup connection
-exists only for that invocation. Frozen predecessor data stays separate.
-Prepare the approved runner toolchain with
-`docker build -f apps/host/Dockerfile.test-stack -t arcnexus-test-runner .`.
-Map each manifest image name to its local image ID and approve the local
-BuildKit image in the provider's
-[trusted test stack configuration](../launcher/README.md#compose-test-stacks).
-The [runner Dockerfile](Dockerfile.compose-runner) installs the candidate
-dependencies offline using the toolchain cache and provider-verified npm
-archives. Set `npmRegistries` in trusted provider configuration when the
-receipt needs uncached packages from a registry. A runner with a warm
-toolchain can use the same Compose definition without registry access.
+The project declares one development Compose specification with
+`developmentCompose: .arc/architecture/compose.yaml`. The Host starts that
+project per milestone from the candidate worktree using the Docker socket
+provided by the launcher. The Compose `tests` image is built from the worktree,
+applies the registered migrations when it starts or restarts, and becomes
+healthy only after the migration ledger is ready. PostgreSQL publishes a
+dynamic loopback endpoint.
 
 Declare a check with `service: <name>` in `activityFlow.verification` (or the project
-checks) to run it in a named managed Compose service; for example
+checks) to run it in a named Compose service; for example
 `npm run test:hosted-delivery --` on `tests`. Endpoint settings come from Compose.
 An activity may additionally receive a captured `service` grant for scoped service
-inspection or control, and `shell.restartService` enables the receipt-local
-`arc-stack restart <service>` command, which waits for health checks. A changed
-candidate snapshot triggers Compose reconciliation before the next command.
-Changes to the image build inputs rebuild the runner. Ordinary local checks
-continue to use the Host's networkless Bubblewrap overlay.
+inspection or control. The scoped service broker exposes only fixed inspection,
+diagnostic and control operations on the bound project; it never accepts a
+Docker command or project selector. Ordinary local checks continue to use the
+Host's networkless Bubblewrap overlay.
 
 For a fixture that uses real external providers, create a dedicated Docker
 bridge ending in `_outbound` and set the trusted assignment's `egress` to its
