@@ -10,7 +10,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { workflowNames, type resolveCapabilities } from '../../architecture/src/index.js';
 import { digest as contentDigest } from './edits.js';
 import type { CommandService } from './command-channel.js';
-import { managedExit, runServiceCheck } from './service-check.js';
+import { runServiceCheck } from './service-check.js';
 import { confinedBash } from './bash.js';
 import type { ProjectScript } from './project-scripts.js';
 import { guestWorkspace } from './check-sandbox.js';
@@ -330,30 +330,14 @@ async function runLocalOrManaged(
   if (!service) return runtime.local?.(request, runtime.inputs(id)) ?? runConfinedCheck(request);
   const { stack: task } = runtime;
   if (!task?.worktree) throw new Error('Missing managed check worktree');
-  if (task.capture?.project.developmentCompose) return runServiceCheck(task, request, service, id);
-  if (!task.config.storage) throw new Error('Missing legacy test-stack storage');
-  const { runStackCheck } = await import('./test-stack.js');
-  const result = await runStackCheck(
-    { worktree: task.worktree, config: { ...task.config, storage: task.config.storage } },
-    id,
-    {
-      executable: request.executable,
-      args: request.args,
-      cwd: task.worktree,
-      stack: { action: 'exec', service },
-    },
-    request.log,
-    request.signal,
-  );
-  return managedExit(result, service);
+  return runServiceCheck(task, request, service, id);
 }
 
 function validateProvider(runtime: CheckRuntime, shell: Grants['shell'], permitted: string[]) {
   for (const command of permitted) {
     const binding = runtime.supervision?.get(command);
     const available = Boolean(
-      runtime.stack?.worktree &&
-      (runtime.stack.capture?.project.developmentCompose || runtime.stack.config.testStackSocket),
+      runtime.stack?.worktree && runtime.stack.capture?.project.developmentCompose,
     );
     if (
       Boolean(binding) !== Boolean(shell.supervisedChecks?.includes(command)) ||
@@ -362,11 +346,7 @@ function validateProvider(runtime: CheckRuntime, shell: Grants['shell'], permitt
       throw new UnavailableCheck('Missing or unmatched supervised verification: ' + command);
   }
   const managed = permitted.some((command) => Object.hasOwn(shell.checkServices ?? {}, command));
-  if (
-    managed &&
-    (!runtime.stack?.worktree ||
-      (!runtime.stack.capture?.project.developmentCompose && !runtime.stack.config.testStackSocket))
-  )
+  if (managed && (!runtime.stack?.worktree || !runtime.stack.capture?.project.developmentCompose))
     throw new Error('Missing development Compose specification for managed checks');
   if (existsSync(join(runtime.workspace, '.git')))
     throw new Error('Checks require an exported snapshot');

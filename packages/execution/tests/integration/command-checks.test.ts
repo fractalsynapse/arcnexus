@@ -252,7 +252,7 @@ test('a direct supervised regression refusal identifies the prediction client', 
       inputs: () => identities,
       log: () => assert.fail(),
       retain: () => assert.fail(),
-      stack: { config: { storage: workspace, testStackSocket: 'fixture' }, worktree: workspace },
+      stack: supervisedStack(workspace),
       supervision: new Map([
         [command, { owner: 'example', activity: 'testing', mode: 'regression' }],
       ]),
@@ -260,6 +260,14 @@ test('a direct supervised regression refusal identifies the prediction client', 
   );
   await assert.rejects(services.get(command)!([]), /arc-expect --stdin/);
 });
+
+function supervisedStack(workspace: string) {
+  return {
+    config: {},
+    worktree: workspace,
+    capture: { project: { developmentCompose: '.arc/architecture/compose.yaml' } },
+  };
+}
 
 test(
   'VI-18 an unrelated Compose grant does not invalidate a local observation',
