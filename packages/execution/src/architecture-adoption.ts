@@ -238,6 +238,7 @@ function probeShell(shell: ReturnType<Capture['inspectChecks']>['shell']) {
   return {
     ...shell,
     commands: [
+      ...shell.commands.filter((command) => !command.includes(' ')),
       ...shell.verification,
       ...(shell.optionalChecks ?? []),
       ...(shell.diagnostics ?? []),
