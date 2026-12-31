@@ -218,7 +218,11 @@ export class Planner {
     const ids = [...guideIndex(task.capture, 'goals', previous).keys()];
     const selected = plannerSelection(task.capture);
     return generatePlannerResponse(task, signal, async (diagnostic) => {
-      const input = { ...data, assignment: { ...data.assignment, diagnostic } };
+      const input = {
+        ...data,
+        outputSchema: { type: 'object' as const },
+        assignment: { ...data.assignment, diagnostic },
+      };
       const reply = await task.activate(this.agent, selected, input, signal);
       const result = validatePlannerResponse(() =>
         decodeProposal(
