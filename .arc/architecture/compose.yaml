@@ -34,7 +34,7 @@ services:
       - |
         rm -f /tmp/arc-tests-ready
         node_modules/.bin/esbuild apps/db/src/cli.ts --bundle --packages=external --platform=node --format=esm --outfile=node_modules/.cache/arc-migrate.mjs
-        ARC_DATABASE_URL="$ARC_TEST_DATABASE_URL" node node_modules/.cache/arc-migrate.mjs migrate
+        ARC_DATABASE_URL="$$ARC_TEST_DATABASE_URL" node node_modules/.cache/arc-migrate.mjs migrate
         touch /tmp/arc-tests-ready
         exec sleep infinity
     healthcheck:
