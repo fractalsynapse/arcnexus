@@ -27,6 +27,10 @@
   allowing only granted Compose inspection, diagnostics and control
   operations on the bound milestone project (#880).
 
+- Build the development `tests` image from the milestone worktree instead of a
+  bind mount and grant the Host access to the local Docker socket/CLI for the
+  scoped development Compose runtime (#880).
+
 - Group production behaviors that share one implementation and verification,
   and report unavailable combined provider evidence at plan time instead of
   assigning a slice that cannot meet the files/min target (#864).
