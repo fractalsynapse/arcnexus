@@ -81,6 +81,7 @@ export interface TaskObserver {
   completeRound?(outcome: RoundOutcome): Promise<void>;
   event?(event: JournalEvent): void;
   measurements?(measurements: ReturnType<RunMeasurements['snapshot']>): void;
+  shouldYield?(): Promise<boolean>;
   answer?(question: string, signal: AbortSignal, gate?: TaskQuestion): Promise<string | undefined>;
 }
 
@@ -89,7 +90,7 @@ export type TaskOutcome =
   | { kind: 'planned'; commit: string; summary: string; evidence: readonly string[] }
   | { kind: 'satisfied'; commit: string; summary: string; evidence: readonly string[] }
   | {
-      kind: 'invalid' | 'blocked' | 'failed' | 'cancelled';
+      kind: 'invalid' | 'blocked' | 'failed' | 'cancelled' | 'yielded';
       resume?: 'staging';
       reason: string;
       evidence: readonly string[];

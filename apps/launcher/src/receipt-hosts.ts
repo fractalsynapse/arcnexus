@@ -1,3 +1,4 @@
+import { compareWorkflowOffers } from '../../../packages/coordination/src/workflow-priority.js';
 import type { waitForContainer } from './docker-host-image.js';
 import type { availableManagedHost, occupiedProviderHosts, startHost } from './host-runtime.js';
 import type { ConfiguredHost, HostNotice } from './host-assignment.js';
@@ -17,6 +18,7 @@ export interface ReceiptRuntime {
   occupied: () => ReturnType<typeof occupiedProviderHosts>;
   start: (input: unknown) => ReturnType<typeof startHost>;
   wait: typeof waitForContainer;
+  requestYield?(capture: Offer['capture'], background: HostNotice, focus: HostNotice): void;
   dispatch?<T>(effect: () => Promise<T>): Promise<T>;
 }
 
@@ -37,7 +39,7 @@ export class ReceiptHosts {
     private readonly concurrency = () => hostConcurrency(),
   ) {}
 
-  /** Preserve arrival order until a safe local slot is available. */
+  /** Retain the platform ordering while waiting for a compatible slot. */
   offer(capture: Offer['capture'], target: HostNotice) {
     this.pending.set(target.id, { capture, target });
     return this.schedule();
@@ -105,7 +107,9 @@ export class ReceiptHosts {
         }
       }
     }
-    for (const offer of this.pending.values()) {
+    for (const offer of [...this.pending.values()].sort((left, right) =>
+      compareWorkflowOffers(left.target, right.target),
+    )) {
       if (this.lifetime.signal.aborted) return;
       try {
         await this.launch(offer);
@@ -133,7 +137,10 @@ export class ReceiptHosts {
     if (this.lifetime.signal.aborted) return;
     for (const host of occupied) if (host.running) this.followExit(host.id);
     if (slot.existing && this.suspended.has(slot.existing)) return;
-    if (!providerHasSlot(this.active(occupied), slot, this.concurrency())) return;
+    if (!providerHasSlot(this.active(occupied), slot, this.concurrency())) {
+      if (slot.available) this.requestBoundaryYield(target, occupied);
+      return;
+    }
     const launched = await this.runtime.start({
       ...capture,
       request: target.id,
@@ -147,6 +154,26 @@ export class ReceiptHosts {
       this.pending.delete(target.id);
     this.followExit(launched.id, offer);
     if (!launched.alreadyRunning) reportLaunch(target, launched);
+  }
+
+  /** Nominate only a running same-project Refine receipt on this saturated provider. */
+  private requestBoundaryYield(
+    target: HostNotice,
+    occupied: Awaited<ReturnType<ReceiptRuntime['occupied']>>,
+  ) {
+    if (target.state !== 'queued' || target.priority !== 'focused') return;
+    for (const active of occupied) {
+      const running = this.observed.get(active.id);
+      if (
+        !active.running ||
+        running?.target.project !== target.project ||
+        running.target.priority !== 'background' ||
+        !running.target.yieldable
+      )
+        continue;
+      this.runtime.requestYield?.(running.capture, running.target, target);
+      break;
+    }
   }
 
   /** Recover a departed worker's own receipt even if no other assignment is waiting. */

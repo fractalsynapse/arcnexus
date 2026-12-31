@@ -13,14 +13,26 @@ import {
 } from './workflow-receipt-query.js';
 import { queueRetry, readRetryCheckpoint, type RetryCheckpoint } from './workflow-retry.js';
 import { readRunLanes, workflowRequestStore as store } from './workflow-run-lanes.js';
+import {
+  acceptsIndependentTask,
+  workflowShouldYield,
+  yieldWorkflowAtBoundary,
+} from './workflow-yield.js';
 import type { ClaimedReceipt, WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
 
 export type { WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
 
 const admission = `WITH entered AS (
-      INSERT INTO ${store} (project,principal,id,request,revision,state,documentation_directories)
-      SELECT $1,$2,$3,$4::jsonb,$5,'queued',$6::jsonb
+      INSERT INTO ${store} (project,principal,id,request,revision,state,documentation_directories,dependencies)
+      SELECT $1,$2,$3,$4::jsonb,$5,'queued',$6::jsonb,$7::uuid[]
       WHERE EXISTS (SELECT 1 FROM arcnexus_coordination.hosted_projects WHERE project=$1)
+        AND NOT EXISTS (
+          SELECT 1 FROM unnest($7::uuid[]) AS required(id)
+          WHERE required.id=$3 OR NOT EXISTS (
+            SELECT 1 FROM ${store} dependency
+            WHERE dependency.id=required.id AND dependency.project=$1 AND dependency.principal=$2
+          )
+        )
       ON CONFLICT DO NOTHING RETURNING ${columns}
       ), refused AS (
         INSERT INTO arcnexus_coordination.admission_refusals(receipt,observation)
@@ -34,7 +46,6 @@ const admission = `WITH entered AS (
           AND NOT EXISTS (SELECT FROM entered)
           AND NOT EXISTS (SELECT FROM ${store} existing WHERE existing.id=$3)
       ) SELECT * FROM entered`;
-
 // A pending contribution keeps the original writer fence and needs no operator reply.
 const visibleColumns = `${columns}, CASE WHEN state='running' THEN (
   SELECT CASE WHEN NOT (event ?| ARRAY['result','release']) THEN jsonb_build_object(
@@ -110,24 +121,37 @@ export class WorkflowRequests extends RequiredCheckContributions {
     request: unknown,
     revision: string,
     documentationDirectories?: string[],
+    dependencies: string[] = [],
   ) {
     const content = JSON.stringify(request);
     const values = [caller.remote, caller.principal, id, content, revision];
     const entered = await this.database.query<WorkflowReceipt>(admission, [
       ...values,
       JSON.stringify(documentationDirectories ?? null),
+      [...new Set(dependencies)].sort(),
     ]);
     if (entered.rows[0]) return entered.rows[0];
-    const existing = await this.replay(caller, id, request);
+    const existing = await this.replay(caller, id, request, dependencies);
     if (!existing) throw new Error('Workflow request is unavailable or the project is busy');
     return existing;
   }
 
   /** Replay exact admission by ID, or by an authorized contributor selection. */
-  async replay(caller: Caller, id: string | undefined, request: unknown) {
+  async replay(
+    caller: Caller,
+    id: string | undefined,
+    request: unknown,
+    dependencies: string[] = [],
+  ) {
     const { rows } = await this.visibleReceipts(
-      `WHERE project=$1 AND principal=$2 AND ($3::uuid IS NULL OR id=$3) AND request=$4::jsonb AND NOT documentation_only ORDER BY ordinal DESC FETCH FIRST ROW ONLY`,
-      [caller.remote, caller.principal, id ?? null, JSON.stringify(request)],
+      `WHERE project=$1 AND principal=$2 AND ($3::uuid IS NULL OR id=$3) AND request=$4::jsonb AND dependencies=$5::uuid[] AND NOT documentation_only ORDER BY ordinal DESC FETCH FIRST ROW ONLY`,
+      [
+        caller.remote,
+        caller.principal,
+        id ?? null,
+        JSON.stringify(request),
+        [...new Set(dependencies)].sort(),
+      ],
     );
     return rows[0];
   }
@@ -149,17 +173,7 @@ export class WorkflowRequests extends RequiredCheckContributions {
 
   /** Check whether an independent goal may be submitted alongside the current command. */
   async acceptsIndependentTask(caller: Caller) {
-    const { rows } = await this.database.query<{ allowed: boolean }>(
-      `SELECT NOT EXISTS (SELECT 1 FROM ${store}
-        WHERE project=$1 AND state<>'finished' AND logical_task IS NULL)
-        AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.runs
-          WHERE project=$1 AND active=1 AND NOT documentation_only AND request_id IS NULL)
-        AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.pending_staging effect
-          JOIN ${store} holder ON holder.id=effect.request_id
-          WHERE effect.project=$1 AND holder.logical_task IS NULL) AS allowed`,
-      [caller.remote],
-    );
-    return rows[0]?.allowed ?? false;
+    return acceptsIndependentTask(this.database, caller.remote);
   }
 
   /** Find the durable position that the bound Host can restore. */
@@ -240,13 +254,19 @@ export class WorkflowRequests extends RequiredCheckContributions {
       id: string;
       revision: string;
       parallel: boolean;
+      priority: WorkflowReceipt['priority'];
+      ordinal: string;
+      yieldable: boolean;
       state: 'queued' | 'running';
       recovery: boolean;
     }>(
-      `SELECT id,${assignedRevision} AS revision,state,logical_task IS NOT NULL AS parallel,
+      `SELECT id,${assignedRevision} AS revision,state,logical_task IS NOT NULL AS parallel,ordinal::text,
+        CASE WHEN arcnexus_coordination.focused_work(id,request) THEN 'focused' ELSE 'background' END AS priority,
+        request->>'command'='refine' AS yieldable,
          ${recoveryBinding} IS NOT NULL AS recovery FROM ${store}
        WHERE project=$1 AND NOT documentation_only AND state IN ('queued','running')
-       ORDER BY ordinal`,
+         AND (state='running' OR arcnexus_coordination.dependencies_ready(dependencies))
+       ORDER BY (state='running') DESC, arcnexus_coordination.focused_work(id,request) DESC, ${store}.ordinal`,
       [remote],
     );
     return rows.map(({ recovery, ...assignment }) =>
@@ -285,8 +305,9 @@ export class WorkflowRequests extends RequiredCheckContributions {
          SELECT id FROM ${store}
          WHERE project=$1 AND ${assignedRevision}=$3 AND state='queued' AND NOT cancellation
            AND NOT documentation_only AND (${assignedRuntime} IS NULL OR ${assignedRuntime}=$4::jsonb)
+           AND arcnexus_coordination.dependencies_ready(dependencies)
            AND (id=$5::uuid OR ($5 IS NULL AND logical_task IS NULL))
-         ORDER BY ordinal LIMIT 1 FOR UPDATE SKIP LOCKED
+         ORDER BY arcnexus_coordination.focused_work(id,request) DESC, ordinal LIMIT 1 FOR UPDATE SKIP LOCKED
        ) AND NOT EXISTS (
          SELECT 1 FROM ${store} WHERE project=$1 AND worker=$2 AND state='running'
        )
@@ -308,6 +329,16 @@ export class WorkflowRequests extends RequiredCheckContributions {
       [owner.remote, owner.revision, runtime, owner.request ?? null],
     );
     if (rows[0]) throw imageUnavailable(rows[0].runtime);
+  }
+
+  /** Check the trusted provider's nominated receipt against current durable eligibility. */
+  async shouldYield(owner: Worker, id: string, focused: string) {
+    return workflowShouldYield(this.database, owner, id, focused);
+  }
+
+  /** Release a finished attempt only after its root has durably acknowledged yield. */
+  async yieldAtBoundary(owner: Worker, id: string) {
+    return yieldWorkflowAtBoundary(this.database, owner, id, cancelledOutcome);
   }
 
   /** Request cancellation while retaining the canonical active run's ownership. */
@@ -361,8 +392,8 @@ export class WorkflowRequests extends RequiredCheckContributions {
     const command = request.request as { command: string; goal?: string };
     if (command.command === 'task_run' && command.goal === undefined) {
       const { rows } = await this.database.query(
-        `SELECT id FROM arcnexus_coordination.rounds WHERE project=$1 AND namespace='task' AND finished=0`,
-        [owner.remote],
+        `SELECT id FROM arcnexus_coordination.rounds WHERE project=$1 AND namespace='hosted:' || $2 || ':task' AND finished=0`,
+        [owner.remote, request.id],
       );
       if (rows.length) return;
       throw new Error('The stopped round requires trusted reconciliation of its aggregate result');
@@ -378,7 +409,7 @@ export class WorkflowRequests extends RequiredCheckContributions {
       [owner.remote, request.execution, owner.worker, request.continuation?.afterRun ?? null],
     );
     const outcome = rows[0]?.outcome;
-    if (!outcome || ['blocked', 'cancelled'].includes(outcome.kind)) return;
+    if (!outcome || ['blocked', 'cancelled', 'yielded'].includes(outcome.kind)) return;
     return outcome;
   }
 

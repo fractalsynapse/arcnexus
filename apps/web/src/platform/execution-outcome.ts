@@ -30,6 +30,7 @@ export function deliveredRevision(value?: RecordedOutcome) {
 const outcomes = {
   blocked: { label: 'Blocked', state: 'pending' },
   cancelled: { label: 'Cancelled', state: 'pending' },
+  yielded: { label: 'Yielded for focused work', state: 'pending' },
   failed: { label: 'Execution failed', state: 'failed' },
   invalid: { label: 'Unable to run', state: 'failed' },
   merged: { label: 'Verified on staging', state: 'passed' },
@@ -59,10 +60,23 @@ export function ExecutionOutcome({
       references: h(OutcomeLinks, { value, remote }),
       evidence: evidenceItems(source.evidence, verificationProgress, kind),
     },
+    h(ReceiptStatus),
     kind && outcome?.reason && h(MarkdownView, { content: outcome.reason, message: true }),
     h(AgentOutcomes, { responses: value.agentResponses }),
     children,
   );
+}
+
+function ReceiptStatus() {
+  const { receipt } = useExecution();
+  return receipt?.priority
+    ? h(
+        'p',
+        null,
+        receipt.priority === 'focused' ? 'Focused work' : 'Background work',
+        receipt.waitReason && ' · Waiting for ' + receipt.waitReason,
+      )
+    : null;
 }
 
 function outcomeStatus(

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Schedule focused hosted Plan, Architect and Run receipts ahead of background work, retain exact dependency and approval waits, and let a Refine receipt yield its worker at a reconciled boundary (#809).
+
 - Complete the W3b development Compose migration: delete the legacy test-stack/protocol, predecessor/provisioning and runner-availability paths; reject removed configuration with explicit migration errors; route service checks, consumer checkpoints and Service MCP through the development Compose project; add concurrent-isolation, migration/health, failure-cleanup, scoped-MCP and legacy-removal suites; update the execution/service contracts, READMEs and registry (#880).
 
 - Require production plans to include production milestones, keep verification

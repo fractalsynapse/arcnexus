@@ -64,7 +64,7 @@ test(
       failed: 2,
       expectedFailures: 1,
       reused: 1,
-      unavailable: 2,
+      unavailable: 1,
       elapsedMs: 15,
     });
     assert.deepEqual(row.evidence.failedCheck, citation(2));

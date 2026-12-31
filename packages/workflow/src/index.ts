@@ -313,6 +313,7 @@ function recordInterruption(
     failed: 'infrastructure',
     blocked: 'prerequisite',
     cancelled: 'interrupted',
+    yielded: 'interrupted',
     invalid: 'admission',
   } as const;
   session.record({

@@ -1,5 +1,6 @@
 import type { MigrationContribution } from '../../database/src/index.js';
 import { requiredCheckMigration } from './schema/required-check.js';
+import { prioritizedWorkflowsMigration } from './postgres/prioritized-workflows-schema.js';
 import {
   coordinationMigration,
   journalNotificationMigration,
@@ -72,6 +73,7 @@ export const coordinationMigrations: MigrationContribution = {
     workflowContinuationMigration,
     workflowAnswersMigration,
     hostedParallelMigration,
+    prioritizedWorkflowsMigration,
     stagingPublisherMigration,
     exclusiveStagingMigration,
     contributorReceiptMigration,

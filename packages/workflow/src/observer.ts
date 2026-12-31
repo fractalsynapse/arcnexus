@@ -66,6 +66,11 @@ export class RunObserver implements TaskObserver {
     await this.caller.completeRound?.(outcome);
   }
 
+  /** Ask the trusted transport whether focused work needs the current worker. */
+  shouldYield() {
+    return this.caller.shouldYield?.() ?? Promise.resolve(false);
+  }
+
   /** Keep human interaction with the original foreground caller. */
   answer(question: string, signal: AbortSignal, gate?: TaskQuestion) {
     return this.caller.answer?.(question, signal, gate) ?? Promise.resolve(undefined);

@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { serverEvent } from '../../../packages/foundation/src/server-events.js';
 import { readServerEvents } from '../../../packages/foundation/src/index.js';
 import {
@@ -178,6 +179,12 @@ function providerRuntime(provider: string, workers: AssignmentAccount) {
       const clean = await waitForContainer(id, signal);
       await workers.exited(id);
       return clean;
+    },
+    requestYield(capture: BoundHost, background: HostNotice, focus: HostNotice) {
+      const directory = join(capture.storage, background.id);
+      const temporary = join(directory, '.yield-' + focus.id);
+      writeFileSync(temporary, focus.id, { mode: 0o600 });
+      renameSync(temporary, join(directory, 'yield-for'));
     },
     dispatch: providerDispatch(providerLockFile(provider)),
   };

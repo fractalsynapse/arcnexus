@@ -70,3 +70,56 @@ function untilClosed(signal: AbortSignal) {
     else signal.addEventListener('abort', () => resolve(true), { once: true });
   });
 }
+
+function yieldFixture(t: TestContext) {
+  const capture = hostAssignmentSchema.parse(assignment);
+  let occupied: Array<{ id: string; name: string; running: boolean }> = [];
+  const yields: unknown[][] = [];
+  const hosts = new ReceiptHosts(
+    {
+      occupied: async () => occupied,
+      available: async () => ({ available: true, existing: undefined }),
+      start: async (input) => {
+        const target = hostAssignmentSchema.parse(input);
+        occupied = [{ id: target.request, name: 'fixture', running: true }];
+        return { id: target.request, name: 'fixture', alreadyRunning: false };
+      },
+      wait: () => new Promise<boolean>(() => undefined),
+      requestYield: (...args) => yields.push(args),
+    },
+    () => 1,
+  );
+  t.after(() => hosts.close());
+  return { capture, hosts, yields };
+}
+
+function queuedReceipt(
+  capture: ReturnType<typeof hostAssignmentSchema.parse>,
+  id: string,
+  extra: Record<string, unknown>,
+) {
+  return {
+    id,
+    state: 'queued' as const,
+    project: capture.project,
+    revision: capture.revision,
+    ...extra,
+  };
+}
+
+test('focused queued work asks a running background Refine to yield at its boundary', async (t) => {
+  const { capture, hosts, yields } = yieldFixture(t);
+  const background = '891c6289-dbe8-4b85-87c0-0193fa2dc0d2';
+  const focused = '891c6289-dbe8-4b85-87c0-0193fa2dc0d3';
+  await hosts.offer(
+    capture,
+    queuedReceipt(capture, background, { priority: 'background', yieldable: true, ordinal: '1' }),
+  );
+  await hosts.offer(
+    capture,
+    queuedReceipt(capture, focused, { priority: 'focused', ordinal: '2' }),
+  );
+  assert.equal(yields.length, 1);
+  assert.equal((yields[0]?.[1] as { id: string }).id, background);
+  assert.equal((yields[0]?.[2] as { id: string }).id, focused);
+});

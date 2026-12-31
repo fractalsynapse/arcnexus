@@ -1,3 +1,4 @@
+import { compareWorkflowOffers } from '../../coordination/src/workflow-priority.js';
 import type { Context } from 'cordis';
 import type { WorkflowRequests } from '../../coordination/src/index.js';
 
@@ -17,12 +18,15 @@ export function hostAssignments(
     const notices = await requests.watch([...remotes], signal);
     try {
       while (!signal.aborted) {
+        const assignments = [];
         for (const { id, remote } of await catalog.list(binding.operator)) {
           if (!remotes.has(remote)) continue;
-          for (const assignment of await requests.loadAssignments(remote)) {
-            if (signal.aborted) return;
-            yield { project: id, ...assignment };
-          }
+          for (const assignment of await requests.loadAssignments(remote))
+            assignments.push({ project: id, ...assignment });
+        }
+        for (const assignment of assignments.sort(compareWorkflowOffers)) {
+          if (signal.aborted) return;
+          yield assignment;
         }
         if ((await notices.next()).done) break;
       }

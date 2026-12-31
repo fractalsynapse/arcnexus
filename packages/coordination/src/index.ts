@@ -57,6 +57,7 @@ export {
   claimGitStagingDispatch,
 } from './postgres/staging-publisher.js';
 export { allowsGitWorkCheckpoint } from './postgres/work-checkpoint.js';
+export { prioritizedWorkflowsMigration } from './postgres/prioritized-workflows-schema.js';
 export {
   adoptTaskRuntime,
   adoptPlanRuntime,

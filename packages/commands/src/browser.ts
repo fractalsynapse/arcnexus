@@ -31,11 +31,16 @@ export const workflowReceipt = z.strictObject({
   version: receiptVersion.optional(),
   parallel: z.boolean().optional(),
   pendingCheck,
+  priority: z.enum(['focused', 'background']).optional(),
+  waitReason: z.enum(['capacity', 'approval', 'publication', 'dependency']).nullable().optional(),
   reconcilable: z.boolean().optional(),
   retryable: z.boolean().optional(),
 });
 
-export const workflowSubmission = workflowSelection.extend({ request: workflowRequest });
+export const workflowSubmission = workflowSelection.extend({
+  request: workflowRequest,
+  dependsOn: z.array(z.uuid()).optional(),
+});
 export const architectureResumeSelection = z.strictObject({ execution: z.string().min(1) });
 export const architectureResumeRoute = '/architect/{execution}/resume';
 export const architectureResumePath = (execution: string) =>

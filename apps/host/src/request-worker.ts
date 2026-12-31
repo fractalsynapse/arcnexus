@@ -22,6 +22,7 @@ interface Assignment {
   runtime?: RuntimeImage;
   request?: string;
   contributorPublication?: boolean;
+  yieldTarget?: () => string | undefined;
 }
 
 /** Run one durably admitted command using the normal Host services and journal. */
@@ -62,6 +63,7 @@ async function settleResult(
   outcome: Awaited<ReturnType<typeof dispatchWorkflow>>,
 ) {
   await observer.bind;
+  if (outcome.kind === 'yielded') return requests.yieldAtBoundary(owner, id);
   if (outcome.kind === 'cancelled' && observer.bind && !observer.terminal) {
     if (owner.request) throw new Error('The interrupted receipt requires Host reconciliation');
     return;
@@ -127,6 +129,12 @@ class RequestObserver implements TaskObserver {
       this.bind = this.requests.bind(this.owner, this.id, frame.taskID);
       void this.bind.catch(() => {});
     }
+  }
+
+  /** Validate a Launcher handoff against the durable queue. */
+  async shouldYield() {
+    const target = this.owner.yieldTarget?.();
+    return target ? this.requests.shouldYield(this.owner, this.id, target) : false;
   }
 
   /** Retain the accepted aggregate before closing the inventory round. */
