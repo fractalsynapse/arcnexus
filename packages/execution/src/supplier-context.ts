@@ -1,6 +1,4 @@
-import { provisioning } from './provisioning.js';
 import { taskPlan } from './task-records.js';
-import { runnerAvailability } from './runner-availability.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { ActivityCheckpoint, TaskEvent } from '../../workflow/src/index.js';
 import {
@@ -70,8 +68,6 @@ export function supplierAssignment(
         : [],
     ),
     dependencyReview: dependencyReview(plan, milestone.id),
-    provisioning: provisioning(task, milestone, activity),
-    runnerAvailability: runnerAvailability(task, milestone, plan, requests),
     supplierLinks: plan?.milestones
       .filter(({ owner }) => owner !== milestone.owner)
       .map(supplierLink),

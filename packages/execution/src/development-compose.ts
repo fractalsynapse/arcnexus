@@ -184,18 +184,24 @@ export class DevelopmentCompose {
     return directory;
   }
 
+  /** Resolve the immutable image identities for the bound Compose services. */
+  async serviceImages(services: readonly string[] = []) {
+    const rows = parseRows(
+      (await this.run(['images', '--format', 'json', ...services], 'images')).stdout,
+    ) as Array<{ Service?: string; ID?: string; Id?: string }>;
+    return Object.fromEntries(
+      rows.flatMap((row) => {
+        const image = row.ID ?? row.Id;
+        return row.Service && image ? [[row.Service, image]] : [];
+      }),
+    );
+  }
+
   /** Resolve the immutable image identity of one granted service. */
   async image(service: string) {
     if (!servicePattern.test(service)) throw new Error('Invalid Compose service: ' + service);
-    const rows = parseRows(
-      (await this.run(['images', '--format', 'json', service], 'images')).stdout,
-    ) as {
-      Service?: string;
-      ID?: string;
-      Id?: string;
-    }[];
-    const row = rows.find((entry) => entry.Service === service || rows.length === 1);
-    const image = row?.ID ?? row?.Id;
+    const images = await this.serviceImages([service]);
+    const image = images[service];
     if (!image) throw new Error(`Service ${service} has no resolved image`);
     return image;
   }

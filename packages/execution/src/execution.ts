@@ -27,6 +27,7 @@ import {
 } from './goals.js';
 import type { CodexHarness } from './codex-harness.js';
 import { preflight, type HostConfig } from './host-config.js';
+import { rejectLegacyExecutionConfiguration } from './legacy-config.js';
 import { ownerEvidenceDigest } from './review-observations.js';
 import { registeredContextEvidence } from './context-evidence.js';
 import { HostTask, hostTask } from './index.js';
@@ -75,7 +76,6 @@ export class Execution {
     private readonly harness?: CodexHarness,
     private readonly workCheckpoint?: WorkCheckpointPublisher,
     private readonly collaboration?: HostConfig['collaboration'],
-    private readonly testStackSocket?: string,
     private readonly projectTools?: HostConfig['projectTools'],
   ) {}
 
@@ -145,7 +145,9 @@ export class Execution {
 
   /** Capture current staging for assessments while retaining ordinary task admission checks. */
   private configuration(input: TaskInput, parent?: TaskSession) {
+    rejectLegacyExecutionConfiguration(input, 'task');
     const capture = this.architecture.capture(input.directory);
+    rejectLegacyExecutionConfiguration(capture.project, 'project');
     const fresh = requiresFreshCapture(input, parent);
     const refresh = fresh && (parent || !this.coordination.exclusiveReceipt);
     const selected =
@@ -169,7 +171,6 @@ export class Execution {
       projectTools: this.projectTools,
       workCheckpoint: this.workCheckpoint,
       collaboration: this.collaboration,
-      testStackSocket: this.testStackSocket,
     };
   }
 

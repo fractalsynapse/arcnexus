@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { definitionPath, type Capture } from '../../architecture/src/index.js';
 import type { Milestone } from '../../direction/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
-import { deployedSupervision } from './test-stack-protocol.js';
+import { deployedSupervision } from './supervision.js';
 
 type Bindings = ReturnType<typeof deployedSupervision>;
 type Declaration = string | { command: string; service?: string; git?: string; supervised?: true };

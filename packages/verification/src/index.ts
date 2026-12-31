@@ -41,7 +41,6 @@ export type Verdict =
       kind: 'blocked';
       reason: string;
       evidence: readonly string[];
-      providerFailure?: 'test-stack';
     };
 
 export interface CandidateCheckFailure {

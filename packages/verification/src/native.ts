@@ -91,7 +91,6 @@ function requiredCheckFailure(
       kind: 'blocked',
       reason: `Required check ${missing.id} is unavailable: ${detail}`,
       evidence,
-      ...(missing.providerFailure && { providerFailure: missing.providerFailure }),
     };
   }
   return {

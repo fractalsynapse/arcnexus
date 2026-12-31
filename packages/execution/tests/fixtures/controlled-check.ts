@@ -6,7 +6,7 @@ import { textDigest } from '../../../foundation/src/index.js';
 import { latestCommand } from '../../../verification/src/index.js';
 
 type CheckResult = Awaited<ReturnType<HostTask['check']>>;
-type CheckState = Pick<CheckResult, 'status' | 'diagnostic' | 'providerFailure'>;
+type CheckState = Pick<CheckResult, 'status' | 'diagnostic'>;
 /** Resolve current command data and retain the controlled process observation with its complete log. */
 export function controlledCheck(
   task: HostTask,

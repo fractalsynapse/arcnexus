@@ -1,6 +1,6 @@
 import { verificationAttempt } from './verification-attempt.js';
 import { isDeepStrictEqual } from 'node:util';
-import { deployedSupervision, type Supervision } from './test-stack-protocol.js';
+import { deployedSupervision, type Supervision } from './supervision.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';

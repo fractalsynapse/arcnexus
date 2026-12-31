@@ -1,5 +1,4 @@
 import { prospectiveChecks } from './verification-prerequisite.js';
-import type { RunnerBinding } from './runner-availability.js';
 import { validateContributorOwnership } from './contributor-import.js';
 import { ActivationTools } from './activation-tools.js';
 import { validateProposalCatalog } from '../../architecture/src/proposal-catalog.js';
@@ -163,10 +162,9 @@ function pending(task: HostTask, id: string, head: string, error: unknown, requi
 
 /** Check executable availability in the actual confined environment; full behavioral acceptance remains mandatory. */
 export async function validateAvailability(task: HostTask, capture: Capture, signal: AbortSignal) {
-  const bindings: RunnerBinding[] = [];
   if (!task.worktree) throw Error('Missing admission workspace');
   const source = await withCommandProbes(capture, task.worktree, signal, async (admit) => {
-    const probe = availabilityProbe(task, capture, signal, bindings, admit);
+    const probe = availabilityProbe(task, capture, signal, admit);
     await probeActivities(task, capture, signal, probe);
     for (const stage of ['acceptance', 'guide', 'amendment', 'staging', 'production'] as const)
       if (capture.project.checks[stage]) await probe(capture.inspectChecks(stage));
@@ -179,7 +177,6 @@ export async function validateAvailability(task: HostTask, capture: Capture, sig
       execution: task.taskID,
       receipt: task.journal.stagingReceipt,
       image: task.config.runtime?.image,
-      bindings,
     },
   });
 }
@@ -188,7 +185,6 @@ function availabilityProbe(
   task: HostTask,
   capture: Capture,
   signal: AbortSignal,
-  bindings: RunnerBinding[],
   admit: CommandProbe,
 ) {
   const seen = new Set<string>();
@@ -210,8 +206,6 @@ function availabilityProbe(
       worktree: context.worktree!,
       services,
     });
-    for (const [command, binding] of runtime.checks?.supervision ?? [])
-      bindings.push({ ...binding, command });
   };
 }
 

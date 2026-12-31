@@ -6,7 +6,8 @@ import {
 import { z } from 'zod';
 import { readFileSync } from 'node:fs';
 import { Parser } from 'tap-parser';
-import { stackReport, type CommandObservation } from '../../execution/src/index.js';
+import { stackReport } from '../../execution/src/stack-report.js';
+import type { CommandObservation } from '../../execution/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import { isDeepStrictEqual } from 'node:util';
 import { latestCommand, sameCommandInputs } from './identity.js';
@@ -254,13 +255,7 @@ function sameStack(
 
 function assertions(event: CommandObservation) {
   try {
-    if (
-      !event.status ||
-      event.status < 0 ||
-      event.providerFailure ||
-      !latestCommand(event, [event])
-    )
-      return;
+    if (!event.status || event.status < 0 || !latestCommand(event, [event])) return;
     const text = readFileSync(event.log, 'utf8');
     if (textDigest(text) !== event.digest) return;
     const report = event.stack ? stackReport(text, event.status) : text;

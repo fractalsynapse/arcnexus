@@ -115,3 +115,26 @@ export const stagedHostSchema = host.omit({ revision: true }).extend({
 
 export const configuredHostSchema = z.union([host, stagedHostSchema]);
 export type ConfiguredHost = z.output<typeof configuredHostSchema>;
+
+const legacyHostFields = [
+  'testStack',
+  'testStackSocket',
+  'postgresqlImage',
+  'assembly',
+  'assemblyWorker',
+  'fixture',
+  'predecessor',
+  'privateSocket',
+] as const;
+
+/** Reject removed isolation configuration with an explicit migration error. */
+export function parseConfiguredHosts(value: unknown) {
+  for (const entry of Array.isArray(value) ? value : [value])
+    if (entry && typeof entry === 'object')
+      for (const field of legacyHostFields)
+        if (Object.hasOwn(entry, field))
+          throw new Error(
+            `Legacy host.${field} is no longer supported; remove it and configure development Compose in the project.`,
+          );
+  return z.array(configuredHostSchema).parse(value);
+}

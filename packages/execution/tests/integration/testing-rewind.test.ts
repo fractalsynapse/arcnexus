@@ -1,4 +1,3 @@
-import { probeFixture } from '../fixtures/runner-probe.js';
 import { unconfirmedPrediction } from '../../src/check.js';
 import {
   requestActivity,
@@ -299,27 +298,6 @@ for (const supervised of [true, false])
     observe(1, prediction.assertion);
     assert.equal(task.pendingCheck(scope), undefined);
     assert.equal(readFileSync(failed, 'utf8'), 'controlled report');
-  });
-
-for (const changed of ['none', 'revision', 'image', 'execution', 'receipt', 'deployment'] as const)
-  test(`Steward receives only current Host runner evidence (changed ${changed})`, async (t) => {
-    const fixture = new TestingRewindFixture(t);
-    const { task } = fixture;
-    const { observed, binding } = probeFixture(task, t, 'owner', changed === 'deployment');
-    task.note({
-      commandAvailability:
-        changed === 'none' || changed === 'deployment'
-          ? observed
-          : { ...observed, [changed]: 'stale' },
-    });
-    const result = (await fixture.context()).runnerAvailability;
-    if (changed !== 'none') assert.equal(result, undefined);
-    else
-      assert.deepEqual(result, {
-        ...observed,
-        bindings: [binding],
-        purpose: 'Provisioning only. Check results remain required.',
-      });
   });
 
 test('an independent assignment cannot inherit or clear an earlier failure on the same route', (t) => {

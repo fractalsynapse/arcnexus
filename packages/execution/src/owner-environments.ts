@@ -120,7 +120,7 @@ async function observe(
 }
 
 function recordEnvironment(task: HostTask, demand: Demand, event: CommandObservation) {
-  if (event.diagnostic || event.providerFailure || (!event.notApplicable && event.status !== 0))
+  if (event.diagnostic || (!event.notApplicable && event.status !== 0))
     throw Error(event.diagnostic ?? 'exit ' + event.status + ' at ' + event.log);
   task.note({
     environmentVerified: {

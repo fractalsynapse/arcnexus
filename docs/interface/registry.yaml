@@ -808,7 +808,7 @@ contracts:
     file: packages/execution/contract.md
     owner: execution
     stage: locked
-    digest: b8234299f6980e3b2b28cfbe3f253524a3c3431b1709738905fa6687089fa987
+    digest: 25ec74578c17bcc4ff5dae8e24c37bd57e0e8bb08e4d3837e65811e7541d443a
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
@@ -828,6 +828,10 @@ contracts:
       Issue #788, original amendment 19bdfcab. Requires exact human approval and
       delegation to Codex for application on 788-staging-retry-recovery.
     history:
+      - stage: locked
+        digest: 25ec74578c17bcc4ff5dae8e24c37bd57e0e8bb08e4d3837e65811e7541d443a
+        file: packages/execution/contract.md
+        note: "Issue 880 W3b: replace private fixture/assembly scenarios with development Compose isolation, migration/health, Service MCP scoping and explicit legacy-configuration rejection."
       - stage: locked
         digest: a5b772dc7126921b0f6c35f69e44ac0a63c80eba1c8d881fc83742603903b503
         file: packages/execution/contract.md
@@ -2033,5 +2037,10 @@ contracts:
     owner: service
     stage: proposed
     dependsOn: []
-    digest: 2366dfcc20d4307fbe1cefdf062cffa0026138ce1fd3918cd580c38530fa70c9
-    scenarios: 3
+    digest: 8a15518ae6a5dcf6c51a19327a332350cedb9f0c3958c1d097d426a942a7d27f
+    scenarios: 4
+    history:
+      - stage: proposed
+        digest: 8a15518ae6a5dcf6c51a19327a332350cedb9f0c3958c1d097d426a942a7d27f
+        file: packages/service/contract.md
+        note: "Issue 880 W3b: bind Service operations to development Compose and reject removed legacy isolation configuration."

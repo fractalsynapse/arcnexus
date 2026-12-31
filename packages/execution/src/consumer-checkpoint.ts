@@ -2,10 +2,9 @@ import { linkedProducer, type RequestEvent } from './paused-requester.js';
 import { currentContribution } from './milestone-workspace.js';
 import { producerRegression } from './producer-red.js';
 import { isDeepStrictEqual } from 'node:util';
-import { probeTestStack } from './test-stack.js';
+import { probeDevelopmentCompose } from './development-stack.js';
 import { z } from 'zod';
 import { digest } from './edits.js';
-import { lstatSync } from 'node:fs';
 import { logDigest } from './command-checks.js';
 import { checkpointGrants } from './project-tools.js';
 import type { Milestone, PlanActivity } from '../../direction/src/index.js';
@@ -127,18 +126,15 @@ function detachedKey(
   milestone: string,
   { retained: _head, ...input }: CheckpointCheckRequest,
 ) {
-  const { testStackSocket: socket, runtime } = task.config;
-  if (!socket || !runtime) throw new Error('Missing admitted checkpoint provider');
-  const { dev, ino, ctimeNs } = lstatSync(socket, { bigint: true });
+  const { runtime } = task.config;
+  if (!runtime) throw new Error('Missing admitted checkpoint provider');
   return JSON.stringify([
     milestone,
     input,
     task.capture.source.revision,
     runtime,
-    socket,
-    String(dev),
-    String(ino),
-    String(ctimeNs),
+    task.capture.project.developmentCompose,
+    task.taskID,
   ]);
 }
 
@@ -155,13 +151,11 @@ async function services(
   signal: AbortSignal,
   checks?: Awaited<ReturnType<typeof verifyCheckpointChecks>>['checks'],
 ) {
-  const { output, images, source } = await probeTestStack(task.config.testStackSocket, signal);
+  const { output, images, source } = await probeDevelopmentCompose(task, signal);
   if (!source || !images || !Object.keys(images).length) return;
   try {
-    const rows: unknown[] = output
-      .trim()
-      .split('\n')
-      .flatMap((line) => JSON.parse(line));
+    const trimmed = output.trim();
+    const rows: unknown[] = trimmed.startsWith('[') ? JSON.parse(trimmed) : [JSON.parse(trimmed)];
     const state = service.array().nonempty().parse(rows);
     if (
       checks?.some(

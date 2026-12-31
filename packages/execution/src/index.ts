@@ -1,6 +1,6 @@
 import { clearance } from './evidence-only.js';
 export { escalationReplay } from './replay-status.js';
-import { isolatedTrial, resolveProvisioning } from './provisioning.js';
+import { isolatedTrial } from './provisioning.js';
 import { BuildOutputs } from './build-outputs.js';
 import { recoverIntegration } from './contribution-commit.js';
 export { prepareContribution } from './contribution-commit.js';
@@ -52,8 +52,7 @@ import { readToolFile } from './tool-files.js';
 import { HostArtifacts } from './host-artifacts.js';
 import { approvedGuide, recoverArchitectureWrites } from './architecture-edits.js';
 import { boundContributor, prepareContributor } from './contributor-import.js';
-export { stackReport } from './test-stack-protocol.js';
-export { stackCommands } from './test-stack.js';
+export { stackReport } from './stack-report.js';
 export { snapshotDigest } from './snapshot.js';
 export {
   withResponseCorrections,
@@ -86,7 +85,6 @@ export class HostTask extends TaskCheckout implements TaskSession {
   }
 
   readonly isolatedTrial = isolatedTrial.bind(null, this);
-  readonly resolveCapability = resolveProvisioning.bind(null, this);
   ask?: TaskSession['ask'];
   capture: Capture;
   readonly evidence: string[] = [];

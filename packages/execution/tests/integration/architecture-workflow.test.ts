@@ -237,7 +237,6 @@ class ArchitectureDeliveryScenario {
   private observeDrafts(t: TestContext) {
     const { task, workspace } = this.fixture;
     this.probe = probeFixture(task, t, 'service');
-    const { observed, binding } = this.probe;
     t.mock.method(
       task,
       'activate',
@@ -249,15 +248,6 @@ class ArchitectureDeliveryScenario {
             task: { ...input, goal: task.goal, worktree: workspace, evidence: [] },
           },
           async () => {
-            const evidence = (input.assignment as { runnerAvailability?: unknown })
-              .runnerAvailability;
-            if (selection.component === 'service')
-              assert.deepEqual(evidence, {
-                ...observed,
-                bindings: [binding],
-                purpose: 'Provisioning only. Check results remain required.',
-              });
-            else assert.equal(evidence, undefined);
             return this.stewardDraft(selection, (input.milestone as { id: string }).id);
           },
           signal,
