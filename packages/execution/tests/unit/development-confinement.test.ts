@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import test from 'node:test';
+import { parse } from 'yaml';
+
+export const suite = { owner: 'execution', level: 'unit', tags: ['regression'] } as const;
+
+test('the development tests image and Compose service provide confined Bubblewrap prerequisites', () => {
+  const dockerfile = readFileSync(resolve('apps/host/Dockerfile.development'), 'utf8');
+  assert.match(dockerfile, /AS bubblewrap/);
+  assert.match(dockerfile, /COPY --from=bubblewrap .*\/usr\/bin\/bwrap/);
+  assert.match(dockerfile, /uidmap/);
+  const compose = parse(readFileSync(resolve('.arc/architecture/compose.yaml'), 'utf8')) as {
+    services: {
+      tests: {
+        build: { dockerfile: string };
+        cap_drop?: string[];
+        security_opt?: string[];
+      };
+    };
+  };
+  const tests = compose.services.tests;
+  assert.equal(tests.build.dockerfile, 'apps/host/Dockerfile.development');
+  assert.deepEqual(tests.cap_drop, ['ALL']);
+  assert.deepEqual(tests.security_opt, [
+    'no-new-privileges=true',
+    'apparmor=arcnexus-host',
+    'systempaths=unconfined',
+    'seccomp=unconfined',
+  ]);
+});
+
+test('a confined check executes through Bubblewrap', () => {
+  const result = spawnSync(
+    '/usr/bin/bwrap',
+    ['--unshare-all', '--unshare-user', '--ro-bind', '/', '/', '/bin/true'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(result.status, 0, result.stderr);
+});
