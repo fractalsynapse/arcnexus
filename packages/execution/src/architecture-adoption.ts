@@ -214,16 +214,17 @@ async function runAvailabilityProbe(
   services?: ReturnType<ActivationTools['commands']>,
   position?: { owner: string; activity: string },
 ) {
+  const probe = probeGrants(grants);
   const runtime = await taskCommands(
     task,
     context,
-    grants,
+    probe,
     signal,
     position && { component: position.owner, activity: position.activity },
     position,
   );
   await admit(
-    { ...grants, shell: probeShell(grants.shell) },
+    { ...probe, shell: probeShell(probe.shell) },
     {
       ...runtime,
       checks: runtime.checks && { ...runtime.checks, ...probes },
@@ -231,6 +232,23 @@ async function runAvailabilityProbe(
       services,
     },
   );
+}
+
+/** Supervised rows are bound by the deployment, not admitted as availability probes. */
+function probeGrants(grants: ReturnType<Capture['inspectChecks']>) {
+  const shell = grants.shell;
+  const supervised = new Set(shell.supervisedChecks ?? []);
+  return {
+    ...grants,
+    shell: {
+      ...shell,
+      verification: shell.verification.filter((command) => !supervised.has(command)),
+      ...(shell.optionalChecks && {
+        optionalChecks: shell.optionalChecks.filter((command) => !supervised.has(command)),
+      }),
+      supervisedChecks: undefined,
+    },
+  };
 }
 
 /** Keep the probe to the exact rows that describe availability. */
