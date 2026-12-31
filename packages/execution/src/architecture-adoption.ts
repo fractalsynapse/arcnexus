@@ -253,15 +253,17 @@ function probeGrants(grants: ReturnType<Capture['inspectChecks']>) {
 
 /** Keep the probe to the exact rows that describe availability. */
 function probeShell(shell: ReturnType<Capture['inspectChecks']>['shell']) {
-  return {
-    ...shell,
-    commands: [
-      ...shell.commands.filter((command) => !command.includes(' ')),
-      ...shell.verification,
-      ...(shell.optionalChecks ?? []),
-      ...(shell.diagnostics ?? []),
-    ],
-  };
+  const rows = [
+    ...shell.verification,
+    ...(shell.optionalChecks ?? []),
+    ...(shell.diagnostics ?? []),
+  ];
+  const commands = shell.commands.filter(
+    (command) =>
+      !command.includes(' ') ||
+      rows.some((row) => row === command || row.startsWith(command + ' ')),
+  );
+  return { ...shell, commands };
 }
 
 /** Provider admission is independent of local executable discovery. */

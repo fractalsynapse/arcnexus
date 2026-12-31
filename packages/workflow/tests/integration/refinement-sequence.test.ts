@@ -67,6 +67,26 @@ test('a completed invocation permits a fresh invocation with new assessments', a
   ]);
 });
 
+test('a refinement yields at the Plan boundary when a focused receipt is admitted', async (t) => {
+  const f = fixture(t);
+  const calls: string[] = [];
+  const workflow = new Workflow(providers(f, calls));
+  const refine = Reflect.get(workflow, 'refine') as Refinement;
+  const outcome = await refine.call(
+    workflow,
+    f.root,
+    '1',
+    { progress() {}, shouldYield: async () => true },
+    new AbortController().signal,
+  );
+  assert.equal(Reflect.get(outcome as object, 'kind'), 'yielded');
+  assert.deepEqual(
+    calls,
+    ['Plan'],
+    'the completed Plan is retained and later phases wait for priority',
+  );
+});
+
 test('an interrupted invocation refuses a changed round total before reassessment', async (t) => {
   const f = fixture(t);
   const calls: string[] = [];
