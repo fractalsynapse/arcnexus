@@ -406,8 +406,7 @@ async function bootManagedHost(
     id = await withHostPolicy(async (policy) =>
       (await docker('run', '-d', ...policy, ...args, image)).trim(),
     );
-    await lease.attach(id);
-    await waitForHost(id);
+    await Promise.all([lease.attach(id), waitForHost(id)]);
     workers.track(name, id, lease);
     return { id, name, alreadyRunning: false };
   } catch (error) {

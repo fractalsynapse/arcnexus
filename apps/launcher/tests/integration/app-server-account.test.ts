@@ -160,10 +160,10 @@ async function registerEnvironment(
   const container = await startExecutor(image, workspace, lease.digest);
   context.after(() => docker('stop', container));
   await docker('exec', container, 'sh', '-c', 'test ! -e ~/.codex/auth.json');
-  await lease.attach(container);
   const socket = createConnection(join(lease.control, endpoint.listener));
   context.after(() => socket.destroy());
   const relay = new AppServerConnection(socket, socket);
+  await lease.attach(container);
   await relay.request('worker/ready', {});
   return { lease, relay };
 }
