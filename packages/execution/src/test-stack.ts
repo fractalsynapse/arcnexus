@@ -6,13 +6,7 @@ import { shellSignal } from './shell-signal.js';
 import { stackServiceName } from '../../foundation/src/runtime-image.js';
 import type { resolveCapabilities } from '../../architecture/src/index.js';
 import type { CommandService } from './command-channel.js';
-import {
-  appendFileSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { providerRequest } from './provider-request.js';
 import { join, relative } from 'node:path';
 import { stackProgress, stackObservation, type StackRequest } from './test-stack-protocol.js';
