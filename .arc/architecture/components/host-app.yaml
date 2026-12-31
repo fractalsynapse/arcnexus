@@ -36,7 +36,7 @@ activityFlow:
         service: tests
       - command: npm test -- {owner} --tag supervised --require-complete true
         supervised: true
-        fixture: postgresql
+        service: tests
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection

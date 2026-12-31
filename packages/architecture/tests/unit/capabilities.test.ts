@@ -237,6 +237,26 @@ test('EX-40 private fixture checks can also bind a provisioned scoped service', 
   assert.throws(() => resolve(['db']), /service/);
 });
 
+test('EX-40 supervised checks can bind a provisioned scoped service', () => {
+  const check = {
+    command: activity.verification[0],
+    supervised: true,
+    service: 'tests',
+  };
+  const shell = resolveCapabilities(
+    {
+      ...catalog,
+      environments: {
+        development: { ...catalog.environments.development, services: ['tests'] },
+      },
+    },
+    { ...activity, verification: [check] },
+    'example',
+  ).shell;
+  assert.deepEqual(shell.supervisedChecks, ['npm test -- example']);
+  assert.deepEqual(shell.checkServices, { 'npm test -- example': 'tests' });
+});
+
 test('ARC-30 binds only adjacent local and provider activity commands', () => {
   const input = {
     ...catalog,
