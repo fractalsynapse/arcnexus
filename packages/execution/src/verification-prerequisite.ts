@@ -7,8 +7,7 @@ import { textDigest } from '../../foundation/src/index.js';
 import { deployedSupervision } from './test-stack-protocol.js';
 
 type Bindings = ReturnType<typeof deployedSupervision>;
-type Declaration =
-  string | { command: string; fixture?: string; service?: string; git?: string; supervised?: true };
+type Declaration = string | { command: string; service?: string; git?: string; supervised?: true };
 interface ComponentSource {
   activityFlow?: { verification?: { after: string; commands: Declaration[] } };
   activities: Record<
@@ -89,9 +88,7 @@ function supervise(
   for (const [i, entry] of entries.entries()) {
     const item = typeof entry === 'string' ? { command: entry } : entry;
     if (item.git || item.service || item.supervised) continue;
-    const match = bindings.find(
-      (b) => b.mode === mode && b.command === commands[i] && b.fixture === item.fixture,
-    );
+    const match = bindings.find((b) => b.mode === mode && b.command === commands[i]);
     if (!match) continue;
     entries[i] = { ...item, supervised: true };
     changes.push(match.activity + ' ' + mode + ' ' + item.command);
@@ -131,12 +128,7 @@ type CheckShell = ReturnType<Capture['inspectVerification']>['grants']['shell'];
 
 function retainedShell(shell: CheckShell, old: CheckShell, added: string[]) {
   const projected = { ...shell };
-  for (const field of [
-    'verification',
-    'optionalChecks',
-    'supervisedChecks',
-    'postgresqlChecks',
-  ] as const) {
+  for (const field of ['verification', 'optionalChecks', 'supervisedChecks'] as const) {
     const remaining = shell[field]?.filter((command) => !added.includes(command));
     if (remaining?.length || old[field]) Object.assign(projected, { [field]: remaining });
     else Reflect.deleteProperty(projected, field);
@@ -172,7 +164,7 @@ export function integrationInputs(capture: Capture, bindings: Bindings = deploye
       consumer = resolve(file);
     return owner && consumer && owner !== consumer ? [{ owner, consumer, file, target }] : [];
   });
-  const unbound = bindings.filter(({ owner, activity, mode, command, fixture }) => {
+  const unbound = bindings.filter(({ owner, activity, mode, command }) => {
     if (mode === 'project' || !capture.components[owner]?.activities[activity]) return false;
     const { shell } = capture.inspectVerification(owner, activity).grants;
     const commands = mode === 'required' ? shell.verification : shell.optionalChecks;
@@ -180,8 +172,7 @@ export function integrationInputs(capture: Capture, bindings: Bindings = deploye
       commands?.includes(command) &&
       !shell.supervisedChecks?.includes(command) &&
       !shell.checkServices?.[command] &&
-      !shell.inventoryChecks?.includes(command) &&
-      Boolean(shell.postgresqlChecks?.includes(command)) === Boolean(fixture)
+      !shell.inventoryChecks?.includes(command)
     );
   });
   return { revision: capture.source.revision, consumers, unbound };

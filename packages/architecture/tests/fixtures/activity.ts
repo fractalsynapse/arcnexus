@@ -12,8 +12,7 @@ interface Options {
   scripts?: Record<string, string>;
   commands: string[];
   resources?: string[];
-  fixtures?: 'postgresql'[];
-  verification?: (string | { command: string; fixture: 'postgresql' })[];
+  verification?: string[];
   bash?: string;
   services?: string[];
   diagnostics?: Record<string, string[]>;
@@ -72,10 +71,10 @@ export function prepare(
 }
 
 function testEnvironment(
-  { bash = '5.2.15(1)-release', commands, services, diagnostics, fixtures }: Options,
+  { bash = '5.2.15(1)-release', commands, services, diagnostics }: Options,
   scripts: string[],
 ) {
-  return { bash, commands, scripts, services, diagnostics, fixtures };
+  return { bash, commands, scripts, services, diagnostics };
 }
 function writeComponents(
   project: OwnershipProject,

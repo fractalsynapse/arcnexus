@@ -1,5 +1,5 @@
 import { AgentActivityHold } from '../../agent/src/index.js';
-import { StagingRepairRequired } from '../../workflow/src/index.js';
+import { StagingRepairRequired } from '../../workflow/src/services.js';
 import type { Milestone } from '../../direction/src/index.js';
 import { team } from '../../team/src/index.js';
 import type { HostTask } from './index.js';

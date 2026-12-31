@@ -1,27 +1,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { writeSnapshot } from './snapshot.js';
 import { serviceScope } from './contribution-context.js';
 import type { Broker } from '../../service/src/index.js';
-import { shellSignal } from './mcp.js';
+import { shellSignal } from './shell-signal.js';
 import { stackServiceName } from '../../foundation/src/runtime-image.js';
 import type { resolveCapabilities } from '../../architecture/src/index.js';
 import type { CommandService } from './command-channel.js';
-import { createHash } from 'node:crypto';
-import {
-  appendFileSync,
-  chmodSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { providerRequest } from './provider-request.js';
-import { basename, dirname, join, relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { stackProgress, stackObservation, type StackRequest } from './test-stack-protocol.js';
-import { git } from './git.js';
 import { UnavailableCheck, type CheckResult } from './check.js';
 import type { HostTask } from './index.js';
 
@@ -155,38 +143,6 @@ function sourcedOperation(
     args: command.args,
     cwd: relative(worktree, command.cwd),
   };
-}
-
-/** Export only Git-visible candidate bytes. The provider receives no .git or ignored environment. */
-export function writeSnapshot(worktree: string, directory: string, shared = false) {
-  const digest = snapshotDigest(worktree, directory);
-  if (shared) chmodSync(directory, 0o755);
-  return { directory: basename(directory), digest };
-}
-
-export function snapshotDigest(worktree: string, directory?: string) {
-  const digest = createHash('sha256');
-  const selected = git(worktree, 'ls-files', '-z', '--cached', '--others', '--exclude-standard');
-  for (const path of [...new Set(selected.split('\0').filter(Boolean))].sort()) {
-    const source = join(worktree, path);
-    if (!existsSync(source) && !lstatMissingLink(source)) continue;
-    const stat = lstatSync(source);
-    if (!stat.isFile() || stat.nlink !== 1 || realpathSync(source) !== source)
-      throw new Error('Unsafe Compose snapshot input: ' + path);
-    const bytes = readFileSync(source);
-    const mode = stat.mode & 0o111 ? 0o755 : 0o644;
-    digest.update(JSON.stringify([path, mode, bytes.length])).update(bytes);
-    if (!directory) continue;
-    const destination = join(directory, path);
-    mkdirSync(dirname(destination), { recursive: true });
-    writeFileSync(destination, bytes, { mode, flag: 'wx' });
-  }
-  return digest.digest('hex');
-}
-
-/** Disallow a dangling alias while allowing tracked paths removed by a checked edit. */
-function lstatMissingLink(path: string) {
-  return Boolean(lstatSync(path, { throwIfNoEntry: false }));
 }
 
 async function sendStack(

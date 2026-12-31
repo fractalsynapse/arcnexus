@@ -118,13 +118,9 @@ function completionPlan(shell: ReturnType<typeof verificationShell>) {
   return shell && automatic?.length
     ? {
         automatic,
-        serviceOrFixture: automatic.filter(
-          (command) =>
-            Object.hasOwn(shell.checkServices ?? {}, command) ||
-            shell.postgresqlChecks?.includes(command),
-        ),
+        service: automatic.filter((command) => Object.hasOwn(shell.checkServices ?? {}, command)),
         guidance:
-          'Host evaluates automatic checks on completion even with checks omitted from the array. Service or fixture checks may run again. Batch edits and use interactive checks for decisions, required regression evidence or diagnosis. Avoid repeating the final suite just for handoff. Never claim an unobserved pass.',
+          'Host evaluates automatic checks on completion even with checks omitted from the array. Service checks may run again. Batch edits and use interactive checks for decisions, required regression evidence or diagnosis. Avoid repeating the final suite just for handoff. Never claim an unobserved pass.',
       }
     : undefined;
 }

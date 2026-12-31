@@ -243,6 +243,7 @@ test('a direct supervised regression refusal identifies the prediction client', 
         verification: [],
         optionalChecks: [command],
         supervisedChecks: [command],
+        checkServices: { [command]: 'tests' },
       },
     },
     {

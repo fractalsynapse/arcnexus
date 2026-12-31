@@ -1,7 +1,7 @@
 import type { MilestoneTimers } from './milestone-timing.js';
 import { Dispatch } from './dispatch.js';
 import { prefix, validateGraphHistory } from './milestone-graph.js';
-import { withResponseCorrections } from '../../execution/src/index.js';
+import { withResponseCorrections } from '../../execution/src/correction-turns.js';
 import {
   type DirectionResult,
   type Feedback,

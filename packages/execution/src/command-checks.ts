@@ -1,4 +1,3 @@
-import { requiredCheckAssignment } from '../../coordination/src/index.js';
 import {
   inventoryInputs,
   withInventory,
@@ -11,9 +10,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { workflowNames, type resolveCapabilities } from '../../architecture/src/index.js';
 import { digest as contentDigest } from './edits.js';
 import type { CommandService } from './command-channel.js';
-import { assemblyExit, runStackCheck } from './test-stack.js';
-import { managedExit, providerAvailable, runServiceCheck } from './service-check.js';
-import type { Supervision } from './test-stack-protocol.js';
+import { managedExit, runServiceCheck } from './service-check.js';
 import { confinedBash } from './bash.js';
 import type { ProjectScript } from './project-scripts.js';
 import { guestWorkspace } from './check-sandbox.js';
@@ -24,6 +21,7 @@ import {
   runConfinedCheck,
   validateCheckExecutable,
 } from './check.js';
+import type { DevelopmentStack } from './development-stack.js';
 
 export { logDigest, retainedCommand } from './quality-observation.js';
 
@@ -51,16 +49,14 @@ export function completeInputs(inputs: Inputs) {
 interface CheckRuntime {
   local?: ReturnType<import('./build-outputs.js').BuildOutputs['bind']>;
   attempt?: (command: string, log: string) => string;
-  assembly?: string;
   supervision?: ReadonlyMap<string, import('./test-stack-protocol.js').Supervision>;
-  privateDatabase?: Map<string, import('./postgresql.js').PrivateCheck>;
   availableExecutables?: Set<string>;
   availability?: (result: Awaited<ReturnType<typeof validateCheckExecutable>>) => void;
   repository?: RepositoryInventory;
   workspace: string;
   dependencies?: string;
   prepare?: () => Promise<string | undefined>;
-  stack?: Parameters<typeof runStackCheck>[0];
+  stack?: DevelopmentStack;
   signal: AbortSignal;
   inputs: (command: string) => Inputs;
   expected?: (command: string) => CommandObservation['expected'];
@@ -227,8 +223,6 @@ function resolvedInputs(runtime: ObservationRuntime, command: string, inventory?
     inputs.scripts = contentDigest(JSON.stringify([inputs.scripts, runtime.script]));
   if (inventory) inputs.inventory = inventory;
   else delete inputs.inventory;
-  const check = runtime.privateDatabase?.get(command);
-  if (check) inputs.postgresql = check.identity(inputs);
   return inputs;
 }
 
@@ -301,50 +295,29 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
   const reason = absentSuites(runtime);
   const fact = { command, cwd, ...policy, log };
   if (reason) return recordAbsence(runtime, fact, start, reason);
-  const result = await runCheck(input, runtime, service, policy.inputs.postgresql).catch(
-    (error) => {
-      const durationMs = performance.now() - start;
-      const diagnostic = signal.aborted ? 'Verification interrupted' : String(error);
-      const digest = existsSync(log) ? logDigest(log) : '';
-      runtime.retain({ ...fact, digest, status: null, durationMs, diagnostic });
-      throw error;
-    },
-  );
+  const result = await runCheck(input, runtime, service).catch((error) => {
+    const durationMs = performance.now() - start;
+    const diagnostic = signal.aborted ? 'Verification interrupted' : String(error);
+    const digest = existsSync(log) ? logDigest(log) : '';
+    runtime.retain({ ...fact, digest, status: null, durationMs, diagnostic });
+    throw error;
+  });
   const { stdout, stderr, ...exit } = result;
   const evidence = scopeEvidence(runtime, exit.status, stdout);
   const reasonFound = exit.diagnostic ?? evidence.diagnostic;
   const diagnostic = checkDiagnostic(runtime, policy, command, reasonFound);
   const event = { ...fact, digest: logDigest(log), ...exit, ...evidence, diagnostic };
-  if (policy.inputs.postgresql) await runtime.privateDatabase!.get(command)!.complete(event);
   runtime.retain(event);
-  const managed = service || policy.inputs.postgresql || isolatedCheck(runtime, command);
-  if (managed && result.status === null) throw new UnavailableServiceCheck(diagnostic);
+  if (service && result.status === null) throw new UnavailableServiceCheck(diagnostic);
   if (diagnostic || result.status === null) throw new Error(diagnostic ?? 'Missing command exit');
   return { stdout, stderr, status: result.status };
 }
 
-function isolatedCheck(runtime: CheckRuntime, command: string) {
-  return runtime.assembly === command || runtime.supervision?.has(command);
-}
-
-/** Use the same receipt provider as the lifecycle commands. Never retry a service check locally. */
 async function runCheck(
   request: Parameters<typeof runConfinedCheck>[0],
   runtime: CheckRuntime,
   service?: string,
-  assignment?: Inputs['postgresql'],
 ) {
-  if (assignment) {
-    const check = runtime.privateDatabase?.get(assignment.check.command);
-    if (!check || request.script || service)
-      throw new UnavailableCheck('Unavailable private PostgreSQL check');
-    const managed = runtime.supervision?.has(assignment.check.command);
-    return check.execute(
-      request,
-      assignment,
-      managed ? () => runLocalOrManaged(request, runtime, undefined, assignment) : undefined,
-    );
-  }
   return runLocalOrManaged(request, runtime, service);
 }
 
@@ -352,76 +325,47 @@ async function runLocalOrManaged(
   request: Parameters<typeof runConfinedCheck>[0],
   runtime: CheckRuntime,
   service?: string,
-  assignment?: Inputs['postgresql'],
 ) {
-  const { stack: task } = runtime;
   const id = [request.executable, ...request.args].join(' ');
-  const supervision = runtime.supervision?.get(id);
-  const isolated = isolatedCheck(runtime, id);
-  if (isolated && !service && (request.script || request.inventory || !request.dependencies))
-    throw new UnavailableCheck('Incompatible isolated verification command');
-  if (!service && !isolated)
-    return runtime.local?.(request, runtime.inputs(id)) ?? runConfinedCheck(request);
+  if (!service) return runtime.local?.(request, runtime.inputs(id)) ?? runConfinedCheck(request);
+  const { stack: task } = runtime;
   if (!task?.worktree) throw new Error('Missing managed check worktree');
-  if (service && task.capture?.project.developmentCompose)
-    return runServiceCheck(task, request, service, id);
-  return runLegacyCheck(task, runtime, request, service, id, supervision, assignment);
-}
-
-async function runLegacyCheck(
-  task: NonNullable<CheckRuntime['stack']>,
-  runtime: CheckRuntime,
-  request: Parameters<typeof runConfinedCheck>[0],
-  service: string | undefined,
-  id: string,
-  supervision: Supervision | undefined,
-  assignment: Inputs['postgresql'],
-) {
-  const { executable, args, log, signal } = request;
-  const stack = service
-    ? { action: 'exec' as const, service }
-    : {
-        action: 'verify' as const,
-        attempt: runtime.attempt?.(id, log),
-        dependencies: runtime.inputs(id).dependencies,
-        supervision,
-        assignment,
-      };
+  if (task.capture?.project.developmentCompose) return runServiceCheck(task, request, service, id);
+  if (!task.config.storage) throw new Error('Missing legacy test-stack storage');
+  const { runStackCheck } = await import('./test-stack.js');
   const result = await runStackCheck(
-    task,
+    { worktree: task.worktree, config: { ...task.config, storage: task.config.storage } },
     id,
-    { executable, args, cwd: task.worktree!, stack },
-    log,
-    signal,
+    {
+      executable: request.executable,
+      args: request.args,
+      cwd: task.worktree,
+      stack: { action: 'exec', service },
+    },
+    request.log,
+    request.signal,
   );
-  return service ? managedExit(result, service) : assemblyExit(result);
+  return managedExit(result, service);
 }
 
 function validateProvider(runtime: CheckRuntime, shell: Grants['shell'], permitted: string[]) {
   for (const command of permitted) {
-    if (
-      Boolean(shell.postgresqlChecks?.includes(command)) !==
-      Boolean(runtime.privateDatabase?.has(command))
-    )
-      throw new UnavailableCheck('Missing or unmatched PostgreSQL provider: ' + command);
-  }
-  for (const command of permitted) {
     const binding = runtime.supervision?.get(command);
-    const available = providerAvailable(runtime, shell.checkServices?.[command]);
+    const available = Boolean(
+      runtime.stack?.worktree &&
+      (runtime.stack.capture?.project.developmentCompose || runtime.stack.config.testStackSocket),
+    );
     if (
       Boolean(binding) !== Boolean(shell.supervisedChecks?.includes(command)) ||
-      (binding &&
-        (!available || Boolean(binding.fixture) !== Boolean(runtime.privateDatabase?.has(command))))
+      (binding && (!available || !shell.checkServices?.[command]))
     )
       throw new UnavailableCheck('Missing or unmatched supervised verification: ' + command);
   }
   const managed = permitted.some((command) => Object.hasOwn(shell.checkServices ?? {}, command));
   if (
     managed &&
-    !providerAvailable(
-      runtime,
-      permitted.find((c) => shell.checkServices?.[c]),
-    )
+    (!runtime.stack?.worktree ||
+      (!runtime.stack.capture?.project.developmentCompose && !runtime.stack.config.testStackSocket))
   )
     throw new Error('Missing development Compose specification for managed checks');
   if (existsSync(join(runtime.workspace, '.git')))
@@ -484,3 +428,4 @@ function requireHostScope(bound: CheckRuntime, command: string) {
         : 'Supervised check requires the exact Host verification scope',
     );
 }
+import { requiredCheckAssignment } from '../../coordination/src/index.js';

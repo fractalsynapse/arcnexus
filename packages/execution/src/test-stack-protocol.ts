@@ -1,13 +1,12 @@
 import { stackServiceName } from '../../foundation/src/runtime-image.js';
 import { z } from 'zod';
 
-import { requiredCheckAssignment } from '../../coordination/src/index.js';
+import { requiredCheckAssignment } from '../../coordination/src/required-check.js';
 
 const supervision = z.strictObject({
   owner: z.string().min(1),
   activity: z.string().min(1),
   mode: z.enum(['required', 'regression', 'project']),
-  fixture: z.literal('postgresql').optional(),
 });
 export type Supervision = z.infer<typeof supervision>;
 export const supervisedChecks = z.array(

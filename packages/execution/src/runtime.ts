@@ -1,6 +1,5 @@
 export * from './repository.js';
 export { recheckIntegration } from './integration-checks.js';
-export { executionPlugin, executionPluginFor } from './execution-plugin.js';
 export { steward } from './steward.js';
 export type { HoldContext, StewardOutcome } from './hold-context.js';
 export { approvedArchitecture } from './architecture-edits.js';
@@ -15,7 +14,6 @@ export { candidateChecks, candidateAuthority } from './guide-checks.js';
 export * from './task-records.js';
 export { confinedBash } from './bash.js';
 export * from './command-checks.js';
-export { privateInput, type PostgreSQLBinding } from './postgresql.js';
 export * from './project-tools.js';
 export { foregroundTools, projectParsers } from './foreground-tools.js';
 export { approvedActivityAuthority } from './architecture-adoption.js';

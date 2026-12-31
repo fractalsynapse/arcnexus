@@ -1,4 +1,4 @@
-import { withStewardContribution } from '../../execution/src/index.js';
+import { withStewardContribution } from '../../execution/src/correction-turns.js';
 import { isDeepStrictEqual } from 'node:util';
 import { graphRevision } from './milestone-graph.js';
 import { recordPosition } from './activity-repair.js';

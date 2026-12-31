@@ -19,7 +19,6 @@ export function executionPluginFor(
   workCheckpoint?: WorkCheckpointPublisher,
   bindCollaboration = false,
   testStackSocket?: string,
-  postgresql?: import('./postgresql.js').PostgreSQLBinding,
 ) {
   return {
     inject: executionDependencies(binding, bindCollaboration),
@@ -35,7 +34,6 @@ export function executionPluginFor(
         bindCollaboration ? collaborationBinding(context) : undefined,
         testStackSocket,
         binding ? context.hostedTools.activate : undefined,
-        postgresql,
       );
       context.provide('execution', execution);
     },

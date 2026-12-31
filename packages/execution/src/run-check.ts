@@ -109,7 +109,7 @@ export async function runCheck(
   return Array.isArray(result) ? recordCheck(task, signal, id, result[0], history, scope) : result;
 }
 
-/** Replay a predicted failure only from the original private run and exact assertion. */
+/** Replay a predicted failure only from the retained history and exact assertion. */
 async function reuseObservation(
   task: HostTask,
   history: CommandObservation[],
@@ -117,10 +117,9 @@ async function reuseObservation(
 ): Promise<NonNullable<Parameters<typeof runSelectedCheck>[3]>> {
   const { latestCommand } = await import('../../verification/src/index.js');
   return (required) => {
-    if (scope?.expected !== 'fail') return latestCommand(required, history);
-    const prior = required.inputs.postgresql;
-    if (prior && task.journal.retainsRun(prior.run) && scope.regression)
+    if (scope?.expected === 'fail' && scope.regression)
       return latestCommand({ ...required, expected: scope.regression }, history);
+    return latestCommand(required, history);
   };
 }
 
@@ -196,11 +195,6 @@ async function assess(
   scope?: CheckScope,
   repair?: ReturnType<typeof predictionRepair>,
 ) {
-  if (event.inputs.postgresql) {
-    const { confirmedContribution } = await import('../../verification/src/index.js');
-    if (!confirmedContribution(event))
-      check.diagnostic ??= 'Missing independent PostgreSQL evidence';
-  }
   if (
     scope?.expected === 'fail' &&
     typeof check.status === 'number' &&

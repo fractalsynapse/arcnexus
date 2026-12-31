@@ -47,7 +47,6 @@ test('schedule existing exact supervised checks before the consumer without gran
     { owner: 'plain' },
     { activity: 'prove' },
     { mode: 'regression' as const },
-    { fixture: 'postgresql' as const },
     { command: 'npm test -- acting --extra' },
   ])
     assert.equal(prepare(capture, consumer, [provider], [{ ...binding, ...changed }]), undefined);

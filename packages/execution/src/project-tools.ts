@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { guestWorkspace } from './check-sandbox.js';
 import { assertRepository, writeDocuments } from './git.js';
-import { writeSnapshot, stackCommands, snapshotDigest } from './test-stack.js';
+import { writeSnapshot, snapshotDigest } from './snapshot.js';
 import { developmentServiceBroker } from './development-stack.js';
+import type { DevelopmentStack } from './development-stack.js';
 import { isDeepStrictEqual } from 'node:util';
 import {
   commandChecks,
@@ -36,7 +37,7 @@ export { projectTools } from './project-endpoints.js';
 type Grants = ReturnType<typeof resolveCapabilities>;
 interface NativeRuntime {
   services?: ReadonlyMap<string, CommandService>;
-  stack?: Parameters<typeof stackCommands>[2];
+  stack?: DevelopmentStack;
   checks?: Omit<Parameters<typeof commandChecks>[1], 'signal' | 'workspace' | 'stack'>;
   workspace: string;
   signal: AbortSignal;
@@ -335,13 +336,16 @@ function checklistInputs(
 function snapshotStack({ stack, worktree }: ExportRuntime, expectedSource: string) {
   if (!stack) return;
   if (stack.worktree !== worktree) throw new Error('Compose worktree differs from Shell workspace');
+  const artifact = stack.artifact?.bind(stack);
+  const note = stack.note?.bind(stack);
+  if (!artifact || !note) throw new Error('Missing milestone service bindings');
   return {
     worktree: stack.worktree,
     config: stack.config,
     capture: stack.capture,
     expectedSource,
-    artifact: stack.artifact.bind(stack),
-    note: stack.note.bind(stack),
+    artifact,
+    note,
   };
 }
 
@@ -433,8 +437,6 @@ async function activityServices(
   for (const name of services.keys())
     if (name.split(/\s+/)[0] === 'arc-stack')
       throw new Error('Conflicting Compose service: ' + name);
-  for (const [name, service] of stackCommands(grants.shell, signal, stack))
-    services.set(name, service);
   const { shell } = grants;
   if (!shell.verification.length && !shell.optionalChecks?.length && !shell.diagnostics?.length)
     return services;

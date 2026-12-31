@@ -33,7 +33,7 @@ its steps.
 
 For every production criterion, name the captured check that supplies its
 failing assertion and its final passing evidence. That check must run under the
-captured activity grants, services and fixtures: a currently passing
+captured activity grants and services: a currently passing
 characterization is not a failing assertion. Do not assign a production
 behavior whose evidence depends on Host-supplied runtime observations, an
 isolated publisher, a hosted-delivery command outside the activity's grants, a

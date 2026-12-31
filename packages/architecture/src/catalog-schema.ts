@@ -12,7 +12,6 @@ export const serviceCheck = z.strictObject({
   service: stackServiceName,
   parallelWith: name.optional(),
 });
-const fixture = z.literal('postgresql');
 export const checks = z.array(
   z.union([
     name,
@@ -20,10 +19,8 @@ export const checks = z.array(
     z.strictObject({
       command: name,
       supervised: z.literal(true),
-      fixture: fixture.optional(),
       service: stackServiceName.optional(),
     }),
-    z.strictObject({ command: name, fixture, service: stackServiceName.optional() }),
     z.strictObject({ command: name, git: z.literal('inventory') }),
   ]),
 );
@@ -32,7 +29,6 @@ export const environment = z.strictObject({
   bash: z.string().trim().nonempty(),
   commands: names,
   scripts: names,
-  fixtures: z.array(fixture).optional(),
   services: z.array(stackServiceName).optional(),
   diagnostics: diagnostics.optional(),
 });

@@ -56,22 +56,3 @@ export async function runServiceCheck(
   );
   return managedExit(result, service);
 }
-
-/** Resolve whether the managed check provider is a development Compose or legacy test stack. */
-export function providerAvailable(
-  runtime: {
-    stack?: {
-      worktree?: string;
-      config: { testStackSocket?: string };
-      capture?: { project: { developmentCompose?: string } };
-    };
-  },
-  routed: string | undefined,
-) {
-  if (!runtime.stack?.worktree) return false;
-  return routed
-    ? Boolean(
-        runtime.stack.capture?.project.developmentCompose || runtime.stack.config.testStackSocket,
-      )
-    : Boolean(runtime.stack.config.testStackSocket);
-}

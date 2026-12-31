@@ -70,7 +70,6 @@ export interface CheckResult {
 
 type ConfinedCheck = {
   output?: { path: string; directory: string; readOnly: boolean };
-  socket?: string;
   script?: ProjectScript;
   inventory?: string;
   worktree: string;
@@ -88,30 +87,6 @@ type ConfinedResult = Pick<CheckResult, 'durationMs' | 'diagnostic'> & {
   stdout: string;
   stderr: string;
 };
-
-export function databaseMount(socket: string) {
-  return [
-    '--tmpfs',
-    '/run/arc',
-    '--ro-bind',
-    socket,
-    '/run/arc/.s.PGSQL.5432',
-    '--remount-ro',
-    '/run/arc',
-    '--setenv',
-    'PGHOST',
-    '/run/arc',
-    '--setenv',
-    'PGUSER',
-    'postgres',
-    '--setenv',
-    'PGDATABASE',
-    'postgres',
-    '--setenv',
-    'ARC_TEST_DATABASE_URL',
-    'postgresql://postgres@localhost/postgres?host=%2Frun%2Farc',
-  ];
-}
 
 async function checkInvocation(input: ConfinedCheck) {
   const { worktree, common, dependencies, executable, args, cwd, script, signal } = input;
@@ -131,7 +106,6 @@ async function checkInvocation(input: ConfinedCheck) {
       destination,
     );
   }
-  if (input.socket) mounts.push(...databaseMount(input.socket));
   if (input.inventory) mounts.push('--ro-bind', input.inventory, join(cwd, '.git'));
   return { invocation: [...mounts, '--chdir', cwd, '--', executable, ...args], inputs: [] };
 }

@@ -83,7 +83,6 @@ function matchAssertions(event: CommandObservation, expected: Prediction): Predi
         detail,
         command: event.command,
         evidence: event.log,
-        fixture: event.inputs.postgresql?.fixture,
       });
   }
   return { prediction: expected, cases };
