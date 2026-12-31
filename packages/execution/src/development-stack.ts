@@ -7,11 +7,13 @@ import { ComposeServiceBroker, DevelopmentServices } from './development-service
 import type { HostConfig } from './host-config.js';
 import type { HostTask } from './index.js';
 import { snapshotDigest } from './snapshot.js';
+import { textDigest } from '../../foundation/src/index.js';
 
 type ProjectCapture = { project: { developmentCompose?: string } };
 
 export interface DevelopmentStack {
   worktree?: string;
+  branch?: string;
   config: Pick<HostConfig, 'composeRunner'>;
   capture?: ProjectCapture;
   artifact?: (name: string) => string;
@@ -39,8 +41,8 @@ function projectSpec(task: Pick<DevelopmentStack, 'capture'>, project = task.cap
   return spec;
 }
 
-function requiredScope() {
-  const scope = serviceScope();
+function requiredScope(task: Pick<DevelopmentStack, 'branch'>) {
+  const scope = serviceScope() ?? (task.branch ? textDigest(task.branch) : undefined);
   if (!scope) throw new Error('Missing milestone service scope');
   return scope;
 }
@@ -49,7 +51,7 @@ function services(task: DevelopmentStack, signal: AbortSignal, project = task.ca
   if (!task.worktree) throw new Error('Missing milestone worktree for development Compose');
   return new DevelopmentServices({
     worktree: task.worktree,
-    scope: requiredScope(),
+    scope: requiredScope(task),
     spec: projectSpec(task, project),
     runner: task.config.composeRunner,
     signal,
@@ -63,7 +65,8 @@ export function developmentServiceBroker(
   lifetime: AbortSignal,
   project?: ProjectCapture,
 ): Broker | undefined {
-  if (!serviceScope() || !task || !task.worktree || !Object.keys(grants).length) return;
+  if (!serviceScope() && !task?.branch) return;
+  if (!task || !task.worktree || !Object.keys(grants).length) return;
   const { compose } = services(task, lifetime, project ?? task.capture);
   return async (request) => new ComposeServiceBroker(compose, grants, lifetime).request(request);
 }
