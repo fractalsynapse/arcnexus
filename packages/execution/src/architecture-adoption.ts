@@ -258,12 +258,11 @@ function probeShell(shell: ReturnType<Capture['inspectChecks']>['shell']) {
     ...(shell.optionalChecks ?? []),
     ...(shell.diagnostics ?? []),
   ];
-  const commands = shell.commands.filter(
-    (command) =>
-      !command.includes(' ') ||
-      rows.some((row) => row === command || row.startsWith(command + ' ')),
-  );
-  return { ...shell, commands };
+  const commands = [
+    ...shell.commands.filter((command) => !command.includes(' ')),
+    ...rows.map((row) => row.split(/\s+/)[0]!),
+  ];
+  return { ...shell, commands: [...new Set(commands)] };
 }
 
 /** Provider admission is independent of local executable discovery. */
