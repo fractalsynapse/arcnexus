@@ -111,11 +111,17 @@ test('the development Compose specification migrates on service start and publis
   ) as {
     services: Record<
       string,
-      { command?: string[]; ports?: string[]; healthcheck?: { test?: string[] } }
+      {
+        command?: string[];
+        ports?: string[];
+        volumes?: unknown[];
+        healthcheck?: { test?: string[] };
+      }
     >;
   };
   assert.match(spec.services.tests?.command?.join(' ') ?? '', /migrate/);
   assert.ok(spec.services.tests?.healthcheck?.test?.length);
   assert.deepEqual(spec.services.postgres?.ports, ['127.0.0.1::5432']);
+  assert.equal(spec.services.tests?.volumes, undefined);
   assert.ok(spec.services.tests?.command?.join(' ').includes('/tmp/arc-tests-ready'));
 });

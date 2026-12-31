@@ -3,7 +3,7 @@ import {
   directBareRepository,
 } from '../../../packages/collaboration/src/index.js';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { textDigest } from '../../../packages/foundation/src/index.js';
@@ -118,12 +118,32 @@ function containerArguments(
     '--label',
     'io.arcnexus.provider=' + provider,
     ...containerEnvironment(config, name),
+    ...hostMounts(config, file),
+  ];
+}
+
+function hostMounts(config: HostAssignment, file: string) {
+  return [
     ...mount(config.checkout, checkout),
     ...mount(config.storage, mountedStorage(config)),
     ...mount(config.database, database, true),
     ...mount(file, assignment, true),
     ...(config.github ? mount(config.github.privateKeyFile, githubKey, true) : []),
+    ...dockerAccess(),
     ...bareRepositoryMount(config),
+  ];
+}
+
+function dockerAccess() {
+  const socket = '/var/run/docker.sock';
+  if (!existsSync(socket)) return [];
+  const plugins = '/usr/libexec/docker/cli-plugins';
+  return [
+    '--group-add',
+    String(statSync(socket).gid),
+    ...mount(socket, socket, true),
+    ...mount('/usr/bin/docker', '/usr/bin/docker', true),
+    ...(existsSync(plugins) ? mount(plugins, plugins, true) : []),
   ];
 }
 
@@ -153,6 +173,8 @@ function containerEnvironment(config: HostAssignment, name: string) {
     'ARC_HOST_ASSIGNMENT_FILE=' + assignment,
     '--env',
     'ARC_HOST_DATABASE_URL_FILE=' + database,
+    '--env',
+    'DOCKER_HOST=unix:///var/run/docker.sock',
     ...publisherEnvironment(config.stagingPublisher),
   ];
 }
