@@ -5,13 +5,15 @@ import {
   type RepositoryInventory,
   type CheckInventory,
 } from './check-inventory.js';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { workflowNames, type resolveCapabilities } from '../../architecture/src/index.js';
 import { digest as contentDigest } from './edits.js';
 import type { CommandService } from './command-channel.js';
 import { assemblyExit, runStackCheck } from './test-stack.js';
+import { managedExit, providerAvailable, runServiceCheck } from './service-check.js';
+import type { Supervision } from './test-stack-protocol.js';
 import { confinedBash } from './bash.js';
 import type { ProjectScript } from './project-scripts.js';
 import { guestWorkspace } from './check-sandbox.js';
@@ -356,11 +358,25 @@ async function runLocalOrManaged(
   const id = [request.executable, ...request.args].join(' ');
   const supervision = runtime.supervision?.get(id);
   const isolated = isolatedCheck(runtime, id);
-  if (isolated && (service || request.script || request.inventory || !request.dependencies))
+  if (isolated && !service && (request.script || request.inventory || !request.dependencies))
     throw new UnavailableCheck('Incompatible isolated verification command');
   if (!service && !isolated)
     return runtime.local?.(request, runtime.inputs(id)) ?? runConfinedCheck(request);
   if (!task?.worktree) throw new Error('Missing managed check worktree');
+  if (service && task.capture?.project.developmentCompose)
+    return runServiceCheck(task, request, service, id);
+  return runLegacyCheck(task, runtime, request, service, id, supervision, assignment);
+}
+
+async function runLegacyCheck(
+  task: NonNullable<CheckRuntime['stack']>,
+  runtime: CheckRuntime,
+  request: Parameters<typeof runConfinedCheck>[0],
+  service: string | undefined,
+  id: string,
+  supervision: Supervision | undefined,
+  assignment: Inputs['postgresql'],
+) {
   const { executable, args, log, signal } = request;
   const stack = service
     ? { action: 'exec' as const, service }
@@ -371,37 +387,14 @@ async function runLocalOrManaged(
         supervision,
         assignment,
       };
-  const operation = { executable, args, cwd: task.worktree, stack };
-  const result = await runStackCheck(task, id, operation, log, signal);
+  const result = await runStackCheck(
+    task,
+    id,
+    { executable, args, cwd: task.worktree!, stack },
+    log,
+    signal,
+  );
   return service ? managedExit(result, service) : assemblyExit(result);
-}
-
-/** A confirmed service exit needs the provider's workdir and immutable image evidence. */
-function managedExit(result: Awaited<ReturnType<typeof runStackCheck>>, service: string) {
-  const { source, images, status, durationMs, diagnostic, serviceCwd, log } = result;
-  const stdout = readFileSync(log, 'utf8');
-  const environment =
-    serviceCwd && source && images?.[service]
-      ? { cwd: serviceCwd, stack: { service, source, images } }
-      : undefined;
-  if (typeof status !== 'number' || !environment || result.providerFailure)
-    return {
-      stdout,
-      stderr: '',
-      status: null,
-      durationMs,
-      ...environment,
-      providerFailure: result.providerFailure,
-      diagnostic: diagnostic ?? 'Incomplete Compose evidence',
-    };
-  return {
-    stdout,
-    stderr: '',
-    status,
-    durationMs,
-    diagnostic,
-    ...environment,
-  };
 }
 
 function validateProvider(runtime: CheckRuntime, shell: Grants['shell'], permitted: string[]) {
@@ -414,18 +407,23 @@ function validateProvider(runtime: CheckRuntime, shell: Grants['shell'], permitt
   }
   for (const command of permitted) {
     const binding = runtime.supervision?.get(command);
+    const available = providerAvailable(runtime, shell.checkServices?.[command]);
     if (
       Boolean(binding) !== Boolean(shell.supervisedChecks?.includes(command)) ||
       (binding &&
-        (!runtime.stack?.config.testStackSocket ||
-          !runtime.stack.worktree ||
-          Boolean(binding.fixture) !== Boolean(runtime.privateDatabase?.has(command))))
+        (!available || Boolean(binding.fixture) !== Boolean(runtime.privateDatabase?.has(command))))
     )
       throw new UnavailableCheck('Missing or unmatched supervised verification: ' + command);
   }
   const managed = permitted.some((command) => Object.hasOwn(shell.checkServices ?? {}, command));
-  if (managed && (!runtime.stack?.config.testStackSocket || !runtime.stack.worktree))
-    throw new Error('Missing receipt Compose provider for managed checks');
+  if (
+    managed &&
+    !providerAvailable(
+      runtime,
+      permitted.find((c) => shell.checkServices?.[c]),
+    )
+  )
+    throw new Error('Missing development Compose specification for managed checks');
   if (existsSync(join(runtime.workspace, '.git')))
     throw new Error('Checks require an exported snapshot');
 }

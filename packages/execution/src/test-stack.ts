@@ -28,7 +28,8 @@ import type { HostTask } from './index.js';
 type StackShell = ReturnType<typeof resolveCapabilities>['shell'];
 interface StackCheck {
   worktree?: string;
-  config: Pick<HostTask['config'], 'storage' | 'testStackSocket'>;
+  config: Pick<HostTask['config'], 'storage' | 'testStackSocket' | 'composeRunner'>;
+  capture?: HostTask['capture'];
   expectedSource?: string;
 }
 type ManagedStack = StackCheck & Pick<HostTask, 'artifact' | 'note'>;

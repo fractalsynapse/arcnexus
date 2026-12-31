@@ -31,6 +31,11 @@
   bind mount and grant the Host access to the local Docker socket/CLI for the
   scoped development Compose runtime (#880).
 
+- Route milestone service lifecycle, service MCP operations and service checks
+  through the development Compose runtime when the captured project declares
+  `developmentCompose`; legacy test-stack paths remain only for projects
+  without the new declaration during migration (#880).
+
 - Group production behaviors that share one implementation and verification,
   and report unavailable combined provider evidence at plan time instead of
   assigning a slice that cannot meet the files/min target (#864).

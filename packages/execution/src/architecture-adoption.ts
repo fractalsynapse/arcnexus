@@ -24,6 +24,7 @@ import { withCommandProbes, type CommandProbe } from './project-tools.js';
 import { candidateContext } from './run-check.js';
 import { taskCommands } from './task-commands.js';
 import { probeTestStack } from './test-stack.js';
+import { probeDevelopmentCompose } from './development-stack.js';
 import { git, gitChangedPaths, gitSource } from './git.js';
 import { requiresArchitectureApproval } from './edits.js';
 import type { HostTask } from './index.js';
@@ -221,10 +222,12 @@ async function verifyProviders(
   shell: ReturnType<Capture['inspectChecks']>['shell'],
   signal: AbortSignal,
 ) {
+  if (shell.checkServices && task.capture.project.developmentCompose)
+    await probeDevelopmentCompose(task, signal);
+  else if (shell.checkServices) await probeTestStack(task.config.testStackSocket, signal);
   if (
-    shell.checkServices ||
-    shell.supervisedChecks ||
-    shell.commands.some((name) => name.startsWith('arc-stack '))
+    (shell.supervisedChecks || shell.commands.some((name) => name.startsWith('arc-stack '))) &&
+    !shell.checkServices
   )
     await probeTestStack(task.config.testStackSocket, signal);
   if (shell.postgresqlChecks && !task.config.postgresql?.admission)

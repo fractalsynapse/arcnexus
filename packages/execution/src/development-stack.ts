@@ -1,0 +1,136 @@
+import { writeFileSync } from 'node:fs';
+import type { Broker } from '../../service/src/index.js';
+import type { ServiceGrants } from '../../service/src/browser.js';
+import { serviceScope } from './contribution-context.js';
+import type { ComposeResult } from './development-compose.js';
+import { ComposeServiceBroker, DevelopmentServices } from './development-services.js';
+import type { HostConfig } from './host-config.js';
+import type { HostTask } from './index.js';
+import { snapshotDigest } from './test-stack.js';
+
+type ProjectCapture = { project: { developmentCompose?: string } };
+
+export interface DevelopmentStack {
+  worktree?: string;
+  config: Pick<HostConfig, 'composeRunner'>;
+  capture?: ProjectCapture;
+  note?: HostTask['note'];
+}
+
+export interface DevelopmentCheckResult {
+  id: string;
+  command: string;
+  args: readonly string[];
+  cwd: string;
+  log: string;
+  durationMs: number;
+  status: number | null;
+  output: string;
+  diagnostic?: string;
+  source: string;
+  images: Record<string, string>;
+  serviceCwd: string;
+}
+
+function projectSpec(task: Pick<DevelopmentStack, 'capture'>, project = task.capture) {
+  const spec = project?.project.developmentCompose;
+  if (!spec) throw new Error('Missing developmentCompose specification for this project');
+  return spec;
+}
+
+function requiredScope() {
+  const scope = serviceScope();
+  if (!scope) throw new Error('Missing milestone service scope');
+  return scope;
+}
+
+function services(task: DevelopmentStack, signal: AbortSignal, project = task.capture) {
+  if (!task.worktree) throw new Error('Missing milestone worktree for development Compose');
+  return new DevelopmentServices({
+    worktree: task.worktree,
+    scope: requiredScope(),
+    spec: projectSpec(task, project),
+    runner: task.config.composeRunner,
+    signal,
+  });
+}
+
+/** Bind the service broker to the current milestone workspace and project spec. */
+export function developmentServiceBroker(
+  task: DevelopmentStack | undefined,
+  grants: ServiceGrants,
+  lifetime: AbortSignal,
+  project?: ProjectCapture,
+): Broker | undefined {
+  if (!serviceScope() || !task || !task.worktree || !Object.keys(grants).length) return;
+  const { compose } = services(task, lifetime, project ?? task.capture);
+  return async (request) => new ComposeServiceBroker(compose, grants, lifetime).request(request);
+}
+
+/** Start or stop the milestone's single development Compose project. */
+export async function manageDevelopmentServices(
+  task: DevelopmentStack,
+  signal: AbortSignal,
+  action: 'up' | 'down',
+) {
+  const scoped = services(task, signal);
+  const result = action === 'up' ? await scoped.up() : await scoped.down();
+  const evidence = { scope: scoped.compose.project, action, status: result.status };
+  task.note?.(
+    action === 'up' ? { developmentServices: evidence } : { developmentServicesStopped: evidence },
+  );
+  signal.throwIfAborted();
+}
+
+/** Verify that the current milestone's development Compose project is observable. */
+export async function probeDevelopmentCompose(task: DevelopmentStack, signal: AbortSignal) {
+  if (!task.worktree) throw new Error('Missing milestone worktree for development Compose');
+  const scoped = services(task, signal);
+  const rows = await scoped.compose.status();
+  const source = snapshotDigest(task.worktree);
+  return { status: 0, output: JSON.stringify(rows), source, images: {} };
+}
+
+/** Run one granted check inside the current development Compose project. */
+export async function runDevelopmentServiceCheck(
+  task: DevelopmentStack,
+  id: string,
+  service: string,
+  executable: string,
+  args: readonly string[],
+  log: string,
+  signal: AbortSignal,
+): Promise<DevelopmentCheckResult> {
+  const scoped = services(task, signal);
+  const source = snapshotDigest(task.worktree!);
+  const start = performance.now();
+  const result = await scoped.compose.exec(service, executable, args);
+  const [serviceCwd, image] = await serviceIdentity(scoped.compose, service);
+  const output = retainOutput(result, log);
+  return {
+    id,
+    command: executable,
+    args,
+    cwd: task.worktree!,
+    log,
+    durationMs: performance.now() - start,
+    status: result.status,
+    output,
+    diagnostic: result.stderr || undefined,
+    source,
+    images: { [service]: image },
+    serviceCwd,
+  };
+}
+
+async function serviceIdentity(compose: DevelopmentServices['compose'], service: string) {
+  return Promise.all([compose.workingDirectory(service), compose.image(service)]);
+}
+
+function retainOutput(result: ComposeResult, log: string) {
+  const output = result.stdout + (result.stderr ? '\n' + result.stderr + '\n' : '');
+  writeFileSync(log, output, { mode: 0o600 });
+  return output;
+}
+
+export type { ComposeResult };

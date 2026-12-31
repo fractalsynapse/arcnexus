@@ -168,6 +168,7 @@ export function commandStack(context: CheckContext, worktree: string) {
   return {
     worktree,
     config: context.config,
+    capture: context.capture,
     artifact: context.artifact.bind(context),
     note: context.note.bind(context),
   };

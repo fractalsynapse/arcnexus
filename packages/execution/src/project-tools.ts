@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { guestWorkspace } from './check-sandbox.js';
 import { assertRepository, writeDocuments } from './git.js';
-import { writeSnapshot, serviceBroker, stackCommands, snapshotDigest } from './test-stack.js';
+import { writeSnapshot, stackCommands, snapshotDigest } from './test-stack.js';
+import { developmentServiceBroker } from './development-stack.js';
 import { isDeepStrictEqual } from 'node:util';
 import {
   commandChecks,
@@ -337,6 +338,7 @@ function snapshotStack({ stack, worktree }: ExportRuntime, expectedSource: strin
   return {
     worktree: stack.worktree,
     config: stack.config,
+    capture: stack.capture,
     expectedSource,
     artifact: stack.artifact.bind(stack),
     note: stack.note.bind(stack),
@@ -371,7 +373,7 @@ async function endpoint(
 ) {
   const { grants } = authority.inspect(component, activity, documents);
   const scope = Object.freeze({ ...runtime.scope });
-  const broker = serviceBroker(runtime.stack, runtime.signal);
+  const broker = activityServiceBroker(runtime, grants.services ?? {}, authority);
   const service = context.service.bind(grants.services, broker);
   const lease = await acquire(scope, grants.resources, runtime.openAnalyst);
   let host: LocalMcp | undefined;
@@ -391,6 +393,14 @@ async function endpoint(
     await lease?.close();
     throw error;
   }
+}
+
+function activityServiceBroker(
+  runtime: Binding,
+  grants: NonNullable<Parameters<typeof developmentServiceBroker>[1]>,
+  authority: Selection['authority'],
+) {
+  return developmentServiceBroker(runtime.stack, grants, runtime.signal, authority);
 }
 
 function withAnalyst(input: NativeRuntime['services'], query: CommandService) {
