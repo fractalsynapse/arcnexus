@@ -12,6 +12,7 @@ import type { DevelopmentStack } from './development-stack.js';
 import { isDeepStrictEqual } from 'node:util';
 import {
   commandChecks,
+  permittedCommands,
   checkExecutor,
   admitChecks,
   completeInputs,
@@ -438,8 +439,7 @@ async function activityServices(
     if (name.split(/\s+/)[0] === 'arc-stack')
       throw new Error('Conflicting Compose service: ' + name);
   const { shell } = grants;
-  if (!shell.verification.length && !shell.optionalChecks?.length && !shell.diagnostics?.length)
-    return services;
+  if (!permittedCommands(shell).length && !shell.diagnostics?.length) return services;
   if (!checks) throw new Error('Missing Host verification context');
   const context = { ...checks, signal, workspace, stack };
   const captured = { ...grants, scripts };

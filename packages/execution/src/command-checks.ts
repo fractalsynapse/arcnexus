@@ -92,7 +92,7 @@ function checkList({ verification, optionalChecks = [] }: Grants['shell']) {
 }
 
 /** Include granted multiword commands so they can be routed through a scoped service. */
-function permittedCommands(shell: Grants['shell']) {
+export function permittedCommands(shell: Grants['shell']) {
   return [
     ...new Set([...checkList(shell), ...shell.commands.filter((command) => command.includes(' '))]),
   ];
