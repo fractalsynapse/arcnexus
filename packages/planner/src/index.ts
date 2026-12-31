@@ -443,7 +443,7 @@ function deliveryPlan(
       description: `Compare the exact changes to ${paths} with ${report}${objective ? ' and any retained objective decision' : ''}.`,
     },
   ];
-  const steps = guideDeliverySteps(id);
+  const steps = guideDeliverySteps(task.capture, selection.component, id);
   return { focus, milestones: [{ id, owner: selection.component, criteria, steps }] };
 }
 
@@ -459,8 +459,22 @@ function guideChanges(task: TaskSession, edits: readonly GoalPatch[]) {
 }
 
 /** Use the ordinary checked-edit and release activities for Markdown-only delivery. */
-function guideDeliverySteps(id: string) {
+function guideDeliverySteps(
+  capture: import('../../architecture/src/index.js').Capture,
+  owner: string,
+  id: string,
+) {
   return activities.map((activity) => {
+    if (
+      activity !== 'documentation' &&
+      activity !== 'release' &&
+      !capture.components[owner]?.activities?.[activity]
+    )
+      return {
+        activity,
+        inapplicable: `The ${owner} component has no ${activity} activity`,
+        checklist: [],
+      };
     const expected =
       activity === 'documentation'
         ? 'Exact checked Markdown file contents'
