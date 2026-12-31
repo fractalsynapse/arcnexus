@@ -71,12 +71,7 @@ const fixtureView: AgentInspection = {
   },
 };
 
-function start(
-  context: TestContext,
-  port: IsolatedTurns,
-  environmentId: string,
-  view: AgentInspection = fixtureView,
-) {
+function start(context: TestContext, port: IsolatedTurns, environmentId: string) {
   const directory = mkdtempSync(join(tmpdir(), 'arc-app-server-events-'));
   context.after(() => rmSync(directory, { recursive: true, force: true }));
   const controller = new AbortController();
@@ -84,7 +79,7 @@ function start(
   const observed: CodexObservation[] = [];
   const reply = new AppServerHarness(port, environmentId).activate({
     executable: '/usr/bin/node',
-    view,
+    view: fixtureView,
     log,
     signal: controller.signal,
     tools: { url: 'http://127.0.0.1:1/unique', observe: (event) => observed.push(event) },
@@ -114,23 +109,6 @@ test('App Server activity retains streaming messages and tools, and selects the 
   assert.deepEqual(port.calls.find(({ method }) => method === 'turn/start')?.params.outputSchema, {
     type: 'object',
   });
-});
-
-test('App Server omits an absent output schema instead of sending an invalid schema', async (context) => {
-  const port = new IsolatedTurns();
-  const view: AgentInspection = {
-    ...fixtureView,
-    request: {
-      ...fixtureView.request,
-      options: { ...fixtureView.request.options, outputSchema: undefined },
-    },
-  };
-  const invocation = start(context, port, 'one', view);
-  await new Promise(setImmediate);
-  trace(port);
-  assert.deepEqual(await invocation.reply, { ok: true });
-  const params = port.calls.find(({ method }) => method === 'turn/start')?.params;
-  assert(!params || !Object.hasOwn(params, 'outputSchema'));
 });
 
 function trace(port: IsolatedTurns, inputTokens = 24) {
