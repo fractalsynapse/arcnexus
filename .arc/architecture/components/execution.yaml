@@ -32,7 +32,7 @@ activityFlow:
         git: inventory
       - npm run check
       - npm run build
-      - { command: "npm test -- {owner}", supervised: true }
+      - { command: "npm test -- {owner}", supervised: true, service: tests }
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
