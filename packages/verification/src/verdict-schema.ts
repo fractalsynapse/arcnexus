@@ -8,49 +8,26 @@ const verificationIdentity = z.strictObject({
   inputs: z.string(),
 });
 
-const feedback = z.string().min(1);
-
-const accepted = z.strictObject({
-  kind: z.literal('accepted'),
-  candidate: z.string().min(1),
-  verification: verificationIdentity.optional(),
-  feedback,
-  criteria: z.array(z.string()),
-  research: z.array(z.string()).optional(),
-  evidence: z.array(z.string().min(1)).min(1),
-  commitMessage: z
-    .strictObject({
-      subject: z.string().min(1),
-      body: z.string(),
-    })
-    .optional(),
-});
-
-const rejected = z.strictObject({
-  kind: z.literal('rejected'),
-  candidate: z.string().min(1),
-  verification: verificationIdentity.optional(),
-  feedback,
-  research: z.array(z.string()).optional(),
-  findings: z
-    .array(
-      z.strictObject({
-        criterion: z.string().min(1),
-        owner: z.string().min(1),
-        reason: z.string().min(1),
-        evidence: z.array(z.string().min(1)).min(1),
-      }),
-    )
-    .min(1),
-});
-
-const awaitChecks = z.strictObject({ kind: z.literal('await-checks') });
-
-/** Supply the candidate-bound verdict schema while checks are pending or settled. */
+/** Supply one provider-safe object schema covering every allowed verdict field. */
 export function verdictResponseSchema(pending = false): Record<string, unknown> {
-  const shape = pending
-    ? z.discriminatedUnion('kind', [accepted, rejected, awaitChecks])
-    : z.discriminatedUnion('kind', [accepted, rejected]);
+  const shape = z.strictObject({
+    kind: z.enum(pending ? ['accepted', 'rejected', 'await-checks'] : ['accepted', 'rejected']),
+    candidate: z.string(),
+    verification: verificationIdentity,
+    feedback: z.string(),
+    criteria: z.array(z.string()),
+    research: z.array(z.string()),
+    evidence: z.array(z.string()),
+    commitMessage: z.strictObject({ subject: z.string(), body: z.string() }),
+    findings: z.array(
+      z.strictObject({
+        criterion: z.string(),
+        owner: z.string(),
+        reason: z.string(),
+        evidence: z.array(z.string()),
+      }),
+    ),
+  });
   const schema = z.toJSONSchema(shape, { target: 'draft-7' });
   delete schema.$schema;
   return schema as Record<string, unknown>;

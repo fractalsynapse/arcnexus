@@ -157,6 +157,8 @@ export class TaskRun {
       const planning = await this.startPlanning();
       if (planning) return planning;
     }
+    if (assessment && (await this.observer.shouldYield?.()))
+      return { kind: 'yielded', reason: 'Yield requested after planning', evidence: [] };
     if (assessment) repair = await workspace();
     const held = await this.restore();
     if (held || (!repair && this.plan!.milestones[this.completed])) return held;

@@ -199,14 +199,71 @@ function availabilityProbe(
     if (seen.has(key)) return;
     seen.add(key);
     await verifyProviders(task, grants.shell, signal);
-    const runtime = await taskCommands(task, context, grants, signal, undefined, position);
-    await admit(grants, {
+    await runAvailabilityProbe(task, context, grants, probes, signal, admit, services, position);
+  };
+}
+
+/** Admit only the verification and diagnostic rows that the probe actually checks. */
+async function runAvailabilityProbe(
+  task: HostTask,
+  context: ReturnType<typeof candidateContext>,
+  grants: ReturnType<Capture['inspectChecks']>,
+  probes: ReturnType<typeof availabilityCache>,
+  signal: AbortSignal,
+  admit: CommandProbe,
+  services?: ReturnType<ActivationTools['commands']>,
+  position?: { owner: string; activity: string },
+) {
+  const probe = probeGrants(grants);
+  const runtime = await taskCommands(
+    task,
+    context,
+    probe,
+    signal,
+    position && { component: position.owner, activity: position.activity },
+    position,
+  );
+  await admit(
+    { ...probe, shell: probeShell(probe.shell) },
+    {
       ...runtime,
       checks: runtime.checks && { ...runtime.checks, ...probes },
       worktree: context.worktree!,
       services,
-    });
+    },
+  );
+}
+
+/** Supervised rows are bound by the deployment, not admitted as availability probes. */
+function probeGrants(grants: ReturnType<Capture['inspectChecks']>) {
+  const shell = grants.shell;
+  const supervised = new Set(shell.supervisedChecks ?? []);
+  return {
+    ...grants,
+    shell: {
+      ...shell,
+      verification: shell.verification.filter((command) => !supervised.has(command)),
+      ...(shell.optionalChecks && {
+        optionalChecks: shell.optionalChecks.filter((command) => !supervised.has(command)),
+      }),
+      supervisedChecks: undefined,
+    },
   };
+}
+
+/** Keep the probe to the exact rows that describe availability. */
+function probeShell(shell: ReturnType<Capture['inspectChecks']>['shell']) {
+  const rows = [
+    ...shell.verification,
+    ...(shell.optionalChecks ?? []),
+    ...(shell.diagnostics ?? []),
+  ];
+  const commands = shell.commands.filter(
+    (command) =>
+      !command.includes(' ') ||
+      rows.some((row) => row === command || row.startsWith(command + ' ')),
+  );
+  return { ...shell, commands };
 }
 
 /** Provider admission is independent of local executable discovery. */

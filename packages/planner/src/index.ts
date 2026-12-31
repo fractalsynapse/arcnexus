@@ -20,6 +20,7 @@ import type { GuideDraft } from './guide-draft.js';
 import { guideDraftBrief, guideDraftOutcome } from './draft-outcome.js';
 import { ObjectiveRecommendations } from './objective-recommendation.js';
 import { generatePlannerResponse, validatePlannerResponse } from './model-response.js';
+import { plannerOutputSchema } from './output-schema.js';
 import { objectiveChangeMessages, type ObjectiveDraft } from './objective-review.js';
 import { plannerActivity as selection, plannerAssignment, plannerSelection } from './assignment.js';
 import { decodeProposal, type Proposal } from './proposal.js';
@@ -218,7 +219,11 @@ export class Planner {
     const ids = [...guideIndex(task.capture, 'goals', previous).keys()];
     const selected = plannerSelection(task.capture);
     return generatePlannerResponse(task, signal, async (diagnostic) => {
-      const input = { ...data, assignment: { ...data.assignment, diagnostic } };
+      const input = {
+        ...data,
+        outputSchema: plannerOutputSchema,
+        assignment: { ...data.assignment, diagnostic },
+      };
       const reply = await task.activate(this.agent, selected, input, signal);
       const result = validatePlannerResponse(() =>
         decodeProposal(
@@ -443,7 +448,7 @@ function deliveryPlan(
       description: `Compare the exact changes to ${paths} with ${report}${objective ? ' and any retained objective decision' : ''}.`,
     },
   ];
-  const steps = guideDeliverySteps(id);
+  const steps = guideDeliverySteps(task.capture, selection.component, id);
   return { focus, milestones: [{ id, owner: selection.component, criteria, steps }] };
 }
 
@@ -459,18 +464,28 @@ function guideChanges(task: TaskSession, edits: readonly GoalPatch[]) {
 }
 
 /** Use the ordinary checked-edit and release activities for Markdown-only delivery. */
-function guideDeliverySteps(id: string) {
+function guideDeliverySteps(
+  capture: import('../../architecture/src/index.js').Capture,
+  owner: string,
+  id: string,
+) {
   return activities.map((activity) => {
-    if (activity !== 'documentation' && activity !== 'release')
+    if (
+      activity !== 'documentation' &&
+      activity !== 'release' &&
+      !capture.components[owner]?.activities?.[activity]
+    )
       return {
         activity,
-        inapplicable: 'The change is confined to reviewed Markdown records',
+        inapplicable: `The ${owner} component has no ${activity} activity`,
         checklist: [],
       };
     const expected =
       activity === 'documentation'
         ? 'Exact checked Markdown file contents'
-        : 'Verified staging integration';
+        : activity === 'release'
+          ? 'Verified staging integration'
+          : `Reviewed ${activity} disposition retaining the exact Markdown records and explaining any absent code change`;
     return { activity, checklist: [{ id: activity, criteria: [id], expected }] };
   });
 }
