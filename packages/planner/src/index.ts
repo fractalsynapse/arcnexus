@@ -461,16 +461,12 @@ function guideChanges(task: TaskSession, edits: readonly GoalPatch[]) {
 /** Use the ordinary checked-edit and release activities for Markdown-only delivery. */
 function guideDeliverySteps(id: string) {
   return activities.map((activity) => {
-    if (activity !== 'documentation' && activity !== 'release')
-      return {
-        activity,
-        inapplicable: 'The change is confined to reviewed Markdown records',
-        checklist: [],
-      };
     const expected =
       activity === 'documentation'
         ? 'Exact checked Markdown file contents'
-        : 'Verified staging integration';
+        : activity === 'release'
+          ? 'Verified staging integration'
+          : `Reviewed ${activity} disposition retaining the exact Markdown records and explaining any absent code change`;
     return { activity, checklist: [{ id: activity, criteria: [id], expected }] };
   });
 }
