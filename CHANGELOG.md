@@ -36,6 +36,11 @@
   `developmentCompose`; legacy test-stack paths remain only for projects
   without the new declaration during migration (#880).
 
+- Delete the launcher test-stack/private PostgreSQL/assembly-worker runtime,
+  its test-stack images and test Compose definition; launcher assignments now
+  reject `testStack`/`postgresqlImage` and the Host receives Docker access
+  for the per-milestone development Compose runtime (#880).
+
 - Group production behaviors that share one implementation and verification,
   and report unavailable combined provider evidence at plan time instead of
   assigning a slice that cannot meet the files/min target (#864).

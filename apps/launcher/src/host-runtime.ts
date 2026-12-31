@@ -14,8 +14,6 @@ import { provisionHostCheckout, regularPath } from './host-workspace.js';
 import { retainManagedFailure, waitForHost } from './host-readiness.js';
 import { managedCodexWorker as endpoint } from '../../../packages/execution/src/app-server.js';
 import type { ManagedWorkers } from './managed-workers.js';
-import { TestStackRuntime } from './test-stack-runtime.js';
-import { testStackSocketName } from '../../../packages/execution/src/test-stack-protocol.js';
 
 export const checkout = '/var/lib/arcnexus/repository';
 export const storage = '/var/lib/arcnexus/state';
@@ -78,7 +76,6 @@ function assignmentBody(config: HostAssignment, runtime: { image: string; base: 
     directory: checkout,
     storage: mountedStorage(config),
     runtime,
-    postgresqlImage: config.postgresqlImage,
     githubAppId: config.github?.appId,
     request: config.request,
     parallel: config.parallel,
@@ -397,7 +394,6 @@ async function bootManagedHost(
   const lease = await allocateWorker(config, name, workers);
   const args = containerArguments(config, file, name, binding, provider);
   args.push(...managedContainerArguments(lease));
-  verificationEnvironment(args, config.testStack);
   let id: string | undefined;
   try {
     id = await withHostPolicy(async (policy) =>
@@ -414,19 +410,6 @@ async function bootManagedHost(
   }
 }
 
-/** Build the configured receipt stack from the pinned Host checkout. */
-function testStackFor(config: HostAssignment, name: string) {
-  if (config.testStack)
-    return new TestStackRuntime(
-      config.storage,
-      name + '-test',
-      config.testStack,
-      config.checkout,
-      config.revision,
-      config.image.base,
-    );
-}
-
 function managedContainerArguments(lease: Awaited<ReturnType<ManagedWorkers['allocate']>>) {
   return [
     '--publish',
@@ -436,11 +419,6 @@ function managedContainerArguments(lease: Awaited<ReturnType<ManagedWorkers['all
       JSON.stringify({ environment: lease.environment, digest: lease.digest }),
     ...mount(lease.control, endpoint.control, true),
     ...mount(lease.tools, endpoint.tools),
-    ...((lease.testStack && [
-      '--env',
-      'ARC_HOST_TEST_STACK_SOCKET=' + join(endpoint.control, testStackSocketName),
-    ]) ||
-      []),
   ];
 }
 
@@ -461,21 +439,8 @@ async function verifyEgress(network: string) {
 }
 
 function allocateWorker(config: HostAssignment, name: string, workers: ManagedWorkers) {
-  const stack = testStackFor(config, name);
-  return workers.allocate(
-    name,
-    checkout,
-    mountedStorage(config),
-    stack,
-    config.postgresqlImage
-      ? { request: config.request, postgresqlImage: config.postgresqlImage }
-      : undefined,
-    { request: config.request, remote: config.remote },
-  );
-}
-
-function verificationEnvironment(args: string[], stack: HostAssignment['testStack']) {
-  if (stack?.supervised)
-    args.push('--env', 'ARC_HOST_SUPERVISED_CHECKS=' + JSON.stringify(stack.supervised));
-  if (stack?.assembly) args.push('--env', 'ARC_HOST_ASSEMBLY_COMMAND=' + stack.assembly);
+  return workers.allocate(name, checkout, mountedStorage(config), {
+    request: config.request,
+    remote: config.remote,
+  });
 }
