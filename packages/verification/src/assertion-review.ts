@@ -6,7 +6,7 @@ import {
 import { z } from 'zod';
 import { readFileSync } from 'node:fs';
 import { Parser } from 'tap-parser';
-import type { CommandObservation } from '../../execution/src/index.js';
+import { stackReport, type CommandObservation } from '../../execution/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import { isDeepStrictEqual } from 'node:util';
 import { latestCommand, sameCommandInputs } from './identity.js';
@@ -263,7 +263,7 @@ function assertions(event: CommandObservation) {
       return;
     const text = readFileSync(event.log, 'utf8');
     if (textDigest(text) !== event.digest) return;
-    const report = text;
+    const report = event.stack ? stackReport(text, event.status) : text;
     if (report) return failedAssertions(report);
   } catch {
     // Missing, unreadable or malformed evidence cannot establish an expected regression.
