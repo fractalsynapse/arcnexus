@@ -448,7 +448,7 @@ async function activityServices(
   const authorized = commandChecks(captured, context);
   await admitChecks(captured, context);
   for (const [prefix, service] of authorized) {
-    if (services.has(prefix)) throw new Error('Conflicting verification service: ' + prefix);
+    if (services.has(prefix)) continue;
     services.set(prefix, service);
   }
   return services;
