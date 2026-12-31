@@ -1,4 +1,3 @@
-import { inapplicableAssignment } from './postgresql.js';
 import { retainedTesting } from './testing-rewind.js';
 import type { StewardScope } from './steward-check.js';
 import { isDeepStrictEqual } from 'node:util';
@@ -181,7 +180,6 @@ function matchesAttempt(
   const check = fact.check;
   return (
     check?.status === null &&
-    check.diagnostic === inapplicableAssignment &&
     !!check.log &&
     check.id === failed.command &&
     !fact.checkOrigin &&
@@ -213,7 +211,6 @@ function refusedDuplicate(events: Fact[], branch: string, failed: Replay, author
     refusal?.status === null &&
     !refusal.diagnosticOnly &&
     isDeepStrictEqual(refusal.expected, failed.regression) &&
-    pass.inputs?.postgresql?.check.command === failed.command &&
     completeInputs(pass.inputs) &&
     pass.inputs.authority === authority &&
     isDeepStrictEqual(pass.inputs, refusal.inputs)

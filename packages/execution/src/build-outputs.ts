@@ -39,7 +39,7 @@ export class BuildOutputs {
     if (!recipe) return;
     return (request: Request, inputs: CommandObservation['inputs']) => {
       const command = [request.executable, ...request.args].join(' ');
-      if (request.script || request.inventory || request.socket) return runConfinedCheck(request);
+      if (request.script || request.inventory) return runConfinedCheck(request);
       const { source, authority, runtime, parser, scripts, dependencies } = inputs;
       const key = textDigest(
         JSON.stringify([recipe, source, authority, runtime, parser, scripts, dependencies]),

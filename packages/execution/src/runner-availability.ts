@@ -26,10 +26,7 @@ export function runnerAvailability(
     if (requests?.some((r) => r.requester === consumer.id)) owners.add(consumer.owner);
   const deployed = deployedSupervision();
   const bindings = record.bindings.filter(
-    (b) =>
-      owners.has(b.owner) &&
-      (!b.fixture || task.config.postgresql?.admission?.receipt === record.receipt) &&
-      deployed.some((d) => isDeepStrictEqual(d, b)),
+    (b) => owners.has(b.owner) && deployed.some((d) => isDeepStrictEqual(d, b)),
   );
   if (!bindings.length) return;
   const { execution, revision, receipt, image } = record;

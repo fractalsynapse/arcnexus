@@ -12,7 +12,8 @@ type ProjectCapture = { project: { developmentCompose?: string } };
 
 export interface DevelopmentStack {
   worktree?: string;
-  config: Pick<HostConfig, 'composeRunner'>;
+  config: Pick<HostConfig, 'composeRunner'> &
+    Partial<Pick<HostConfig, 'storage' | 'testStackSocket'>>;
   capture?: ProjectCapture;
   note?: HostTask['note'];
 }

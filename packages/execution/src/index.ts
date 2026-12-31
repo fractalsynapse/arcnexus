@@ -67,7 +67,7 @@ export { releaseReviewUpdates, reconcileCheckpoint, saveCheckpoint } from './che
 export { citesVerifiedRun, verifiedGoalRun, type VerifiedGoalRun } from './goal-evidence.js';
 export { applicationStorage } from './host-config.js';
 export { InvalidCodexResponse } from './codex.js';
-export { checkMatches, databaseMount } from './check.js';
+export { checkMatches } from './check.js';
 export {
   checkpointCheckRequest,
   verifyCheckpointChecks,

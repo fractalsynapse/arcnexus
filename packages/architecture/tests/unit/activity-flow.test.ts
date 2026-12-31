@@ -111,10 +111,10 @@ test('flat pricing must identify the selected model and its source', () => {
   assert.match(validate({ input: -1 }).join(), /pricing.input/);
 });
 
-test('an amendment cannot discard a unique required check or substitute a different fixture', () => {
+test('an amendment cannot discard a unique required check or substitute a different supervised binding', () => {
   const amendment = { purpose: 'Verify approved patch', contractOnly: true, sequence: ['change'] };
   const activityFlow = { ...component.activityFlow, sequences: { amendment } };
-  const inspect = { ...activity, verification: [{ command: 'probe', fixture: 'postgresql' }] };
+  const inspect = { ...activity, verification: [{ command: 'probe', supervised: true }] };
   const activities = {
     ...component.activities,
     inspect,

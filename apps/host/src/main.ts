@@ -24,13 +24,10 @@ import {
 import { openManagedCodex } from './managed-codex.js';
 import { verifyCheckSandbox } from '../../../packages/execution/src/index.js';
 import { readSecret } from '../../../packages/platform/src/index.js';
-import { postgresClient } from '../../../packages/execution/src/postgresql-provider.js';
-import { hostedPrivateCheck } from './private-check.js';
 import {
   hostedReady,
   runtimeImageSchema,
   isolatedAttemptSchema,
-  imageDigest,
 } from '../../../packages/foundation/src/runtime-image.js';
 import { teamPlugin } from '../../../packages/team/src/index.js';
 import { verifyPlatformDatabase } from '../../db/src/index.js';
@@ -47,7 +44,6 @@ const assignmentSchema = z.strictObject({
   isolatedAttempt: isolatedAttemptSchema.optional(),
   storage: path,
   runtime: runtimeImageSchema,
-  postgresqlImage: imageDigest.optional(),
   githubAppId: z.string().min(1).optional(),
   request: z.uuid(),
   parallel: z.boolean().optional(),
@@ -207,17 +203,6 @@ async function mountAssignment(
       ...stagingPublisherBinding(assignment, exclusivePublication),
       workCheckpoint: publisher?.work,
       assignedReceipt: request,
-      postgresql: bindDatabase(assignment, requests),
     }),
   );
-}
-function bindDatabase(assignment: HostAssignment, requests: WorkflowRequests) {
-  return assignment.postgresqlImage
-    ? hostedPrivateCheck(
-        assignment,
-        requests,
-        undefined,
-        postgresClient(managedCodexWorker.control, assignment.postgresqlImage),
-      )
-    : undefined;
 }

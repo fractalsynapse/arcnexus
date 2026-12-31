@@ -276,7 +276,7 @@ test('Implementation sees automatic checks and freshness boundaries without opti
   const fixture = new TestingRewindFixture(t);
   fixture.activity = 'implementation';
   const original = fixture.task.capture;
-  const verification = ['compile', 'service', 'private'];
+  const verification = ['compile', 'service'];
   fixture.task.capture = {
     ...original,
     inspectVerification: (owner, activity) => {
@@ -285,7 +285,6 @@ test('Implementation sees automatic checks and freshness boundaries without opti
         ...item.grants.shell,
         verification,
         checkServices: { service: 'tests' },
-        postgresqlChecks: ['private'],
       };
       return { ...item, grants: { ...item.grants, shell } };
     },
@@ -293,7 +292,7 @@ test('Implementation sees automatic checks and freshness boundaries without opti
   const { coveragePlan, completionPlan } = await fixture.context();
   assert.equal(coveragePlan, undefined);
   assert.deepEqual(completionPlan.automatic, verification);
-  assert.deepEqual(completionPlan.serviceOrFixture, ['service', 'private']);
+  assert.deepEqual(completionPlan.service, ['service']);
 });
 
 test('one completion reply cannot schedule the same passing request twice', async (t) => {

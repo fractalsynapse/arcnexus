@@ -77,7 +77,6 @@ export class Execution {
     private readonly collaboration?: HostConfig['collaboration'],
     private readonly testStackSocket?: string,
     private readonly projectTools?: HostConfig['projectTools'],
-    private readonly postgresql?: HostConfig['postgresql'],
   ) {}
 
   /** Resolve the binding and capture the repository before claiming the project lane. */
@@ -171,7 +170,6 @@ export class Execution {
       workCheckpoint: this.workCheckpoint,
       collaboration: this.collaboration,
       testStackSocket: this.testStackSocket,
-      postgresql: this.postgresql,
     };
   }
 

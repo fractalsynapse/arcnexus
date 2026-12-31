@@ -7,7 +7,6 @@ const supervision = z.strictObject({
   owner: z.string().min(1),
   activity: z.string().min(1),
   mode: z.enum(['required', 'regression', 'project']),
-  fixture: z.literal('postgresql').optional(),
 });
 export type Supervision = z.infer<typeof supervision>;
 export const supervisedChecks = z.array(

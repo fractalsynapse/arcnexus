@@ -230,8 +230,6 @@ async function verifyProviders(
     !shell.checkServices
   )
     await probeTestStack(task.config.testStackSocket, signal);
-  if (shell.postgresqlChecks && !task.config.postgresql?.admission)
-    throw new Error('Missing PostgreSQL provider');
 }
 function retainProbe(task: HostTask, capture: Capture) {
   return (result: Awaited<ReturnType<typeof import('./check.js').validateCheckExecutable>>) => {

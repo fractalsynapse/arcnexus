@@ -1,4 +1,3 @@
-export { hostedPrivateCheck } from './private-check.js';
 export { hostedToolsPlugin } from './project-tools.js';
 import type { RuntimeImage } from '../../../packages/foundation/src/runtime-image.js';
 import type { Context } from 'cordis';
@@ -63,17 +62,9 @@ type HostedAssignment = HostedProject & {
   workCheckpoint?: WorkCheckpointPublisher;
   assignedReceipt?: string;
   testStackSocket?: string;
-  postgresql?: import('../../../packages/execution/src/index.js').PostgreSQLBinding;
 };
 /** Use a PostgreSQL writer with the same Execution and Workflow plugins. */
 export function hostedHostPlugin(storage: string, assignment: HostedAssignment) {
-  const binding = assignment.postgresql;
-  if (
-    binding &&
-    (binding.admission?.project !== assignment.project ||
-      binding.admission.receipt !== (assignment.request ?? assignment.assignedReceipt))
-  )
-    throw new Error('Foreign PostgreSQL receipt');
   return mountHost(
     storage,
     (context) => context.provide('coordination', hostedProjectCoordination(assignment)),
@@ -100,7 +91,7 @@ function mountHost(
   harness?: 'app-server',
   collaboration = projectCollaborationServices(github),
   workCheckpoint?: WorkCheckpointPublisher,
-  checks?: Pick<HostedAssignment, 'testStackSocket' | 'postgresql'>,
+  checks?: Pick<HostedAssignment, 'testStackSocket'>,
 ) {
   return async (context: Context) => {
     await context.use(coordination);
@@ -113,7 +104,6 @@ function mountHost(
       workCheckpoint,
       true,
       checks?.testStackSocket,
-      checks?.postgresql,
     );
     await context.use(execution);
     await context.use(plannerPlugin);

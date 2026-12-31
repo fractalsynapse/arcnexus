@@ -1,7 +1,6 @@
 import { verificationAttempt } from './verification-attempt.js';
 import { isDeepStrictEqual } from 'node:util';
 import { deployedSupervision, type Supervision } from './test-stack-protocol.js';
-import { privateCheck } from './postgresql.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
@@ -72,22 +71,18 @@ async function commandEvidence(
 ) {
   const { dependencies, selection, position } = options;
   const scope = selection && interactiveScope(selection);
-  const hosted = !selection && !position && context.config.testStackSocket;
-  const assembly = hosted ? process.env.ARC_HOST_ASSEMBLY_COMMAND : undefined;
   const target = scope ?? position ?? projectTarget(grants.supervisedStage);
   const supervision = bindSupervision(grants, target, position?.regression !== undefined);
   const identity = (command: string) => {
     const base = commandInputs(context, grants, command, dependencies);
     if (options.baseline) base.services = textDigest(JSON.stringify(['baseline', base.services]));
-    return verificationInputs(base, command, assembly, supervision.get(command));
+    return verificationInputs(base, command, supervision.get(command));
   };
   const binding = { target, baseline: options.baseline, expected: position ?? null };
   return {
     attempt: (command: string, log: string) =>
       verificationAttempt(task, { ...binding, command, inputs: identity(command) }, log),
     supervision,
-    privateDatabase: await privateCheck(task, grants.shell, target, options.baseline),
-    assembly,
     inputs: identity,
     log: () => context.artifact('command.log'),
     retain: (command: CommandObservation) => retainCommand(task, context, command, scope, options),
@@ -111,7 +106,6 @@ function bindSupervision(
       owner: target.owner,
       activity: target.activity,
       mode: supervisedStage ? 'project' : optional ? 'regression' : 'required',
-      ...(shell.postgresqlChecks?.includes(command) ? { fixture: 'postgresql' } : {}),
     };
     if (!approved.some((entry) => isDeepStrictEqual(entry, { ...binding, command })))
       throw new UnavailableCheck('Unapproved supervised verification: ' + command);
@@ -201,14 +195,12 @@ async function prepareDependencies(
 function verificationInputs<T extends { services: string }>(
   inputs: T,
   command: string,
-  assembly: string | undefined,
   binding?: Supervision,
 ) {
-  if (!binding && command !== assembly) return inputs;
-  const route = binding ? ['supervised', command, binding] : ['assembly', command];
+  if (!binding) return inputs;
   return {
     ...inputs,
-    services: textDigest(JSON.stringify([inputs.services, ...route])),
+    services: textDigest(JSON.stringify([inputs.services, ['supervised', command, binding]])),
   };
 }
 

@@ -157,25 +157,20 @@ function checkResolver(grants: string[], owner: string, runtime: Runtime, rules:
 }
 
 function checkBindings(runtime: Runtime, targets: Map<string, string>) {
-  const postgresqlChecks: string[] = [];
   const supervisedChecks: string[] = [];
   const inventoryChecks: string[] = [];
   function bind(entry: Exclude<z.infer<typeof checks>[number], string>, exact: string) {
     if (runtime.scripts.includes(exact.split(' ')[0]!))
       throw new Error('Script checks require the local script environment: ' + exact);
     if ('supervised' in entry) supervisedChecks.push(exact);
-    if ('fixture' in entry && entry.fixture) {
-      if (!runtime.fixtures?.includes(entry.fixture))
-        throw new Error('Unavailable verification fixture: ' + entry.fixture);
-      postgresqlChecks.push(exact);
-    } else if ('git' in entry) inventoryChecks.push(exact);
+    if ('git' in entry) inventoryChecks.push(exact);
     if ('service' in entry && entry.service) {
       if (!runtime.services?.includes(entry.service))
         throw new Error('Unavailable check service: ' + entry.service);
       targets.set(exact, entry.service);
     }
   }
-  return { bind, checks: { postgresqlChecks, supervisedChecks, inventoryChecks } };
+  return { bind, checks: { supervisedChecks, inventoryChecks } };
 }
 
 function resolveChecks(
@@ -185,8 +180,8 @@ function resolveChecks(
   runtime: Runtime,
   rules: Rules,
 ) {
-  const { resolve, scopes, targets, inventoryChecks, postgresqlChecks, supervisedChecks } =
-    checkResolver(grants, owner, runtime, rules);
+  const checks = checkResolver(grants, owner, runtime, rules);
+  const { resolve, scopes, targets, inventoryChecks, supervisedChecks } = checks;
   const verification = activity.verification.map(resolve);
   const optionalChecks = activity.shell.optionalChecks?.map(resolve);
   const parallel = parallelChecks(activity.verification, verification, targets);
@@ -202,7 +197,6 @@ function resolveChecks(
     ...(optionalChecks && { optionalChecks }),
     ...(scopes.size ? { checkScopes: Object.fromEntries(scopes) } : {}),
     ...(supervisedChecks.length ? { supervisedChecks } : {}),
-    ...(postgresqlChecks.length ? { postgresqlChecks } : {}),
     ...(inventoryChecks.length ? { inventoryChecks } : {}),
     ...(parallel.size ? { parallelWith: Object.fromEntries(parallel) } : {}),
     ...(targets.size ? { checkServices: Object.fromEntries(targets) } : {}),

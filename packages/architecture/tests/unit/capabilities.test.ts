@@ -188,55 +188,6 @@ test('ARC-18 basic groups apply once to enabled shells and SQL requires relation
   assert.throws(() => resolve(['arc-sql'], []), /resources/);
 });
 
-test('EX-40/42 private verification requires an explicit environment and exact command', () => {
-  const check = { command: activity.verification[0], fixture: 'postgresql' };
-  const resolve = (entry: object, postgresql = true) =>
-    resolveCapabilities(
-      {
-        ...catalog,
-        environments: {
-          development: {
-            ...catalog.environments.development,
-            ...(postgresql && { fixtures: ['postgresql'] }),
-          },
-        },
-      },
-      { ...activity, verification: [entry] },
-      'example',
-    ).shell;
-  assert.deepEqual(resolve(check).postgresqlChecks, ['npm test -- example']);
-  assert.deepEqual(resolve({ ...check, supervised: true }).supervisedChecks, [
-    'npm test -- example',
-  ]);
-  assert.throws(() => resolve({ ...check, supervised: true, service: 'tests' }));
-  assert.throws(() => resolve(check, false), /fixture/);
-  assert.throws(() => resolve({ ...check, service: 'tests' }));
-  assert.throws(() => resolve({ ...check, path: '/tmp' }));
-});
-
-test('EX-40 private fixture checks can also bind a provisioned scoped service', () => {
-  const check = { command: activity.verification[0], fixture: 'postgresql', service: 'tests' };
-  const resolve = (services: string[]) =>
-    resolveCapabilities(
-      {
-        ...catalog,
-        environments: {
-          development: {
-            ...catalog.environments.development,
-            fixtures: ['postgresql'],
-            services,
-          },
-        },
-      },
-      { ...activity, verification: [check] },
-      'example',
-    ).shell;
-  const shell = resolve(['tests']);
-  assert.deepEqual(shell.postgresqlChecks, ['npm test -- example']);
-  assert.deepEqual(shell.checkServices, { 'npm test -- example': 'tests' });
-  assert.throws(() => resolve(['db']), /service/);
-});
-
 test('EX-40 supervised checks can bind a provisioned scoped service', () => {
   const check = {
     command: activity.verification[0],

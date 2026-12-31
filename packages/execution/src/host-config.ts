@@ -28,7 +28,6 @@ export interface HostConfig {
     directory: string;
     storage: string;
   };
-  postgresql?: import('./postgresql.js').PostgreSQLBinding;
   capture: Capture;
   planning?: import('../../workflow/src/index.js').TaskInput['planning'];
   guide?: string;

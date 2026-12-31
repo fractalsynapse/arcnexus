@@ -41,6 +41,12 @@
   reject `testStack`/`postgresqlImage` and the Host receives Docker access
   for the per-milestone development Compose runtime (#880).
 
+- Remove the private PostgreSQL fixture and assembly verification path from
+  the architecture schema, execution checks, Host bindings and verification
+  identities; service checks now use the development Compose service path
+  (legacy test-stack compatibility remains only for un-migrated fixtures)
+  (#880).
+
 - Group production behaviors that share one implementation and verification,
   and report unavailable combined provider evidence at plan time instead of
   assigning a slice that cannot meet the files/min target (#864).

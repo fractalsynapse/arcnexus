@@ -33,7 +33,6 @@ function requirements(capture: Capture, owner: string) {
         shell.checkScopes?.[command],
         shell.inventoryChecks?.includes(command),
         shell.checkServices?.[command],
-        shell.postgresqlChecks?.includes(command),
         shell.supervisedChecks?.includes(command),
       ]);
       if (!optional || !result.has(key)) result.set(key, { owner, activity, command, optional });
@@ -104,10 +103,6 @@ async function observe(
   const { command } = demand;
   const runtime = await taskCommands(task, context, selected, signal, undefined, demand, true);
   if (!runtime.checks) throw Error('No check provider');
-  if (selected.shell.postgresqlChecks?.includes(command))
-    for (const { baselineCommand } of task.observations<Baseline>())
-      if (baselineCommand && !history.some((c) => c.log === baselineCommand.log))
-        history.push(baselineCommand);
   const { retain, reuse } = await recorder(task, history);
   const [event] = await runSelectedCheck(
     context.capture,
