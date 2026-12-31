@@ -220,7 +220,7 @@ export class Planner {
     return generatePlannerResponse(task, signal, async (diagnostic) => {
       const input = {
         ...data,
-        outputSchema: { type: 'object' as const },
+        outputSchema: { type: 'object' as const, properties: {}, additionalProperties: true },
         assignment: { ...data.assignment, diagnostic },
       };
       const reply = await task.activate(this.agent, selected, input, signal);
