@@ -79,15 +79,15 @@ checks:
       git: inventory
     - command: npm run lint
       git: inventory
-    - npm test
+    - command: npm test
+      service: tests
     - command: npm run test:hosted-delivery --
       service: tests
-      parallelWith: npm test
   staging:
-    - npm test
+    - command: npm test
+      service: tests
     - command: npm run test:hosted-delivery --
       service: tests
-      parallelWith: npm test
   production:
     - npm test
 capabilities:
@@ -108,9 +108,9 @@ capabilities:
     - commands: [arc-sql, jq]
       text: 'For mixed evidence, pipe arc-sql "SELECT …" into jq in one call and select the original reference with each value.'
   applicability:
-    "npm test -- {owner}": owner-test-suites
-    "npm run format:check -- {owner}": owner-format-files
-    "npm run lint -- {owner}": owner-lint-files
+    'npm test -- {owner}': owner-test-suites
+    'npm run format:check -- {owner}': owner-format-files
+    'npm run lint -- {owner}': owner-lint-files
   environments:
     host:
       bash: 5.2.15(1)-release

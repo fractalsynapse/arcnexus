@@ -66,3 +66,18 @@ test('every captured supervised verification binds the provisioned tests service
     }
   }
 });
+
+test('project test acceptance runs in the development tests service', () => {
+  const capture = new Architecture().capture(process.cwd());
+  for (const stage of ['acceptance', 'staging'] as const)
+    assert.ok(
+      capture.project.checks[stage]?.some(
+        (entry) =>
+          typeof entry !== 'string' &&
+          entry.command === 'npm test' &&
+          'service' in entry &&
+          entry.service === 'tests',
+      ),
+      stage,
+    );
+});
