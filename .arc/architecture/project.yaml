@@ -7,6 +7,20 @@ milestoneTiming:
   hardMinutes: 30
 contractRegistry: docs/interface/registry.yaml
 planTemplate: .arc/architecture/plan-template.md
+experimentDApproval:
+  paths:
+    - .arc/architecture/standards/focused-receipt-scorecard.md
+    - .arc/architecture/scripts/focused-receipt-contract.ts
+  baseline: 752625b5f36d205604cb30b7b3c9c84d9743fff3
+  digests:
+    .arc/architecture/standards/focused-receipt-scorecard.md: 00d654e9844c40fc456dbf2901e49e53beb81e7666d01d4440b8571c44cc6139
+    .arc/architecture/scripts/focused-receipt-contract.ts: b22ea74f3022409dd4323d179435ac5630e27999df0ac7d4719d26d8be3de50b
+  architect: Adrian Webb
+  approval: issue #880 comment 8258631789
+scriptAuthorship:
+  owner: architecture
+  paths:
+    - .arc/architecture/scripts/focused-receipt-contract.ts
 developmentCompose: .arc/architecture/compose.yaml
 application: cli-app
 bindings: .git/arcnexus/bindings.yaml
