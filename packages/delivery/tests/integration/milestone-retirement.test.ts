@@ -42,6 +42,10 @@ test('confirmed milestone integration retires its branch idempotently and record
     '',
   );
   task.finish({ kind: 'merged', commit: first.head, evidence: [] });
+  assertClosure(task, first.head);
+});
+
+function assertClosure(task: RecoveredProject['task'], checkpoint: string) {
   const outcomes = task.journal
     .events()
     .flatMap((event) =>
@@ -50,8 +54,13 @@ test('confirmed milestone integration retires its branch idempotently and record
         : [],
     );
   assert.equal(outcomes.at(-1)?.kind, 'merged');
-  assert.equal(outcomes.at(-1)?.commit, first.head);
-});
+  assert.equal(outcomes.at(-1)?.commit, checkpoint);
+  const closure = task
+    .observations<{ closure?: { checkpoint?: string; metrics?: unknown } }>()
+    .findLast((event) => event.closure)?.closure;
+  assert.equal(closure?.checkpoint, checkpoint);
+  assert.equal('metrics' in (closure ?? {}), true);
+}
 
 test('guarded integration failure preserves the candidate and unconfirmed branch', async (t) => {
   const project = new RecoveredProject(t);
