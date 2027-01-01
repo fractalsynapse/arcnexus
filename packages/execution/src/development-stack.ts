@@ -11,6 +11,45 @@ import { textDigest } from '../../foundation/src/index.js';
 
 type ProjectCapture = { project: { developmentCompose?: string } };
 
+const serviceBuilds = new Map<string, { source: string; image: string }>();
+
+function buildKey(project: string, service: string) {
+  return project + '/' + service;
+}
+
+async function recordServiceBuilds(compose: DevelopmentServices['compose'], worktree: string) {
+  const images = await compose.serviceImages();
+  const source = snapshotDigest(worktree);
+  for (const [service, image] of Object.entries(images)) {
+    const key = buildKey(compose.project, service);
+    const known = serviceBuilds.get(key);
+    if (!known || known.image !== image) serviceBuilds.set(key, { source, image });
+  }
+}
+
+function serviceSource(
+  compose: DevelopmentServices['compose'],
+  service: string,
+  image: string | undefined,
+  worktree: string,
+) {
+  return assertServiceSource(compose.project, service, image, snapshotDigest(worktree));
+}
+
+function assertServiceSource(
+  project: string,
+  service: string,
+  image: string | undefined,
+  source: string,
+) {
+  const key = buildKey(project, service);
+  const known = serviceBuilds.get(key);
+  if (known && image && known.image === image && known.source !== source)
+    throw new Error('Development service image is stale for candidate source: ' + service);
+  if (!known || known.image !== image) serviceBuilds.set(key, { source, image: image ?? '' });
+  return source;
+}
+
 export interface DevelopmentStack {
   worktree?: string;
   branch?: string;
@@ -81,6 +120,7 @@ export async function manageDevelopmentServices(
 ) {
   const scoped = services(task, signal);
   const result = action === 'up' ? await scoped.up() : await scoped.down();
+  if (action === 'up' && task.worktree) await recordServiceBuilds(scoped.compose, task.worktree);
   const evidence = { scope: scoped.compose.project, action, status: result.status };
   task.note?.(
     action === 'up' ? { developmentServices: evidence } : { developmentServicesStopped: evidence },
@@ -110,11 +150,11 @@ export async function runDevelopmentServiceCheck(
   log: string,
   signal: AbortSignal,
 ): Promise<DevelopmentCheckResult> {
-  const scoped = services(task, signal),
-    source = snapshotDigest(task.worktree!);
+  const scoped = services(task, signal);
   const start = performance.now();
   await scoped.compose.up([service]);
   const [serviceCwd, images] = await serviceIdentity(scoped.compose, service);
+  const source = serviceSource(scoped.compose, service, images[service], task.worktree!);
   const result = await scoped.compose.exec(service, executable, args);
   return {
     id,
