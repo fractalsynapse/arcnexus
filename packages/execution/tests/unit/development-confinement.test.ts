@@ -18,6 +18,7 @@ test('the development tests image and Compose service provide confined Bubblewra
         build: { dockerfile: string };
         cap_drop?: string[];
         security_opt?: string[];
+        command?: string[];
       };
     };
   };
@@ -30,6 +31,8 @@ test('the development tests image and Compose service provide confined Bubblewra
     'systempaths=unconfined',
     'seccomp=unconfined',
   ]);
+  assert.ok(tests.command?.some((line) => line.includes('git init')));
+  assert.ok(tests.command?.some((line) => line.includes('git remote add origin')));
 });
 
 test('a confined check executes through Bubblewrap', () => {
