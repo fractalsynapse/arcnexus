@@ -7,6 +7,7 @@ import {
   type Capture,
 } from '../../architecture/src/index.js';
 import { dataOperation, type DataScope } from '../../data/src/index.js';
+import { notifyProjectSettingsChanged } from './settings-events.js';
 
 type ResolveCapture = (scope: DataScope) => Promise<Capture | undefined>;
 
@@ -64,8 +65,15 @@ function admissionSettings(catalog: Context['catalog']) {
     setConcurrency: dataOperation(
       concurrencySettings,
       concurrencySettings,
-      (scope, { agentConcurrency }) =>
-        catalog.agentConcurrency(scope.principal, scope.project, agentConcurrency),
+      async (scope, { agentConcurrency }) => {
+        const saved = await catalog.agentConcurrency(
+          scope.principal,
+          scope.project,
+          agentConcurrency,
+        );
+        notifyProjectSettingsChanged();
+        return saved;
+      },
     ),
   };
 }
