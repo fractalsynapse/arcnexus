@@ -145,3 +145,21 @@ test('service checks fall back to the milestone worktree scope without a branch'
   assert.equal(result.status, 0);
   assert.ok(fixtureData.calls.some(({ args }) => args.includes('compose')));
 });
+
+test('service identity is recorded before the check can tear down the project', async () => {
+  const fixtureData = fixture(checkHandler);
+  const log = join(fixtureData.task.worktree, 'check.log');
+  const result = await runDevelopmentServiceCheck(
+    fixtureData.task,
+    'check',
+    'tests',
+    'npm',
+    ['test'],
+    log,
+    new AbortController().signal,
+  );
+  assert.equal(result.status, 0);
+  const imagesAt = fixtureData.calls.findIndex(({ args }) => args.includes('images'));
+  const execAt = fixtureData.calls.findIndex(({ args }) => args.includes('exec'));
+  assert.ok(imagesAt >= 0 && execAt > imagesAt);
+});

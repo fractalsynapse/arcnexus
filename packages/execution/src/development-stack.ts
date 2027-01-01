@@ -113,8 +113,8 @@ export async function runDevelopmentServiceCheck(
   const scoped = services(task, signal);
   const source = snapshotDigest(task.worktree!);
   const start = performance.now();
-  const result = await scoped.compose.exec(service, executable, args);
   const [serviceCwd, images] = await serviceIdentity(scoped.compose, service);
+  const result = await scoped.compose.exec(service, executable, args);
   const output = retainOutput(result, log);
   return {
     id,
