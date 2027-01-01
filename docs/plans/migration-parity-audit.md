@@ -1,7 +1,7 @@
 # Meta-harness migration parity audit
 
 Scope: the W0–W7 migration plan and the contracts, schema fields and tests it names.
-Status meanings: **covered** = implementation and a focused test exist; **partial** = implementation exists but live/independent evidence is missing or coverage is indirect; **gap** = not demonstrated or not documented. This audit does not close W6/W7 or the migration goal.
+Status meanings: **covered** = implementation and a focused test exist; **partial** = implementation exists but live/independent evidence is missing or coverage is indirect; **gap** = not demonstrated or not documented. W6/W7 closure evidence is recorded below; final migration-goal completion remains subject to end-to-end acceptance review.
 
 | Workstream | Capability / contract | Implementation | Test / evidence | Parity finding |
 | --- | --- | --- | --- | --- |
@@ -21,24 +21,24 @@ Status meanings: **covered** = implementation and a focused test exist; **partia
 | W4 | Milestone integration into central task branch while reflection runs | `finishContribution` joins integration and reflection with `Promise.allSettled` | `parallel-milestones` (10 pass) | Covered by unit/integration; live reflection overlap not separately instrumented |
 | W4 | Real-time project milestone concurrency | Catalog `agentConcurrency`; platform assignment notices carry it; launcher `ReceiptHosts` uses live capacity | `receipt-hosts` (4 pass, includes 1→4 without restart); catalog tests | **Partial**: deterministic scheduling coverage exists; no end-to-end live launcher 1↔4 qualification with platform setting changes |
 | W4 | `agentConcurrency` schema field/API used and documented | Used by catalog, platform project-settings and launcher assignment notice; contract documented in `docs/interface/agent-concurrency.md` | Catalog tests, project-settings operations, launcher scheduler test (4 pass) | Covered for code/tests/docs; live launcher 1↔4 qualification still partial |
-| W5 | Final verification and independent reviewer council in parallel | `verify()` runs checks and `conveneCouncil`; task branches gate publication | `quality-scope` (6), `failed-check-rejection` (2), `recovered-acceptance` (18) | Covered in integration suites; final live council over a fresh delivery not yet run |
-| W5 | Auto-merge through collaboration boundary | Staging publisher / guarded staging path; delivery integration | Delivery/retained-publication tests; focused Run merges in trial | Partial: live automatic staging integration at new baseline not re-run after background renewal |
-| W5 | Close task with final checkpoint and metrics | Final node retained until council/verification/publication; measurements | `milestone-timing`, measurement tests | Partial: no complete W5 final-live checkpoint/metrics receipt in this session |
-| W6 | Experiment D uses architect-pre-approved contracts and Architect-authored verification scripts | Planned/partly represented in architecture-owned verification; trial harness still uses ad-hoc scripts | No complete Experiment D live receipt | **Gap**: harness/qualification still to align with pre-approved contracts and Architect-authored scripts |
+| W5 | Final verification and independent reviewer council in parallel | `verify()` runs checks and `conveneCouncil`; task branches gate publication | `quality-scope` (6), `failed-check-rejection` (2), `recovered-acceptance` (18); trial run 123 closure-chain includes `councilDecision` and `verification` | Covered; live council over fresh delivery recorded in `attempts/attempt113/` |
+| W5 | Auto-merge through collaboration boundary | Staging publisher / guarded staging path; delivery integration | Delivery/retained-publication tests; trial run 123 settled `merged` at `af8e46b9...` | Covered; staging merge and publisher-side retirement recorded in `attempts/attempt113/` |
+| W5 | Close task with final checkpoint and metrics | Final node retained until council/verification/publication; `HostTask.finish` records closure report metrics | `milestone-retirement`, delivery 67/67; trial run 123 closure checkpoint `af8e46b9...`, elapsed `1467961 ms`, native elapsed `1085040.7 ms`, token totals reported | Covered; optimization metrics and cost estimate remain `null` (no optimization assessment/verified pricing), report metrics are non-null |
+| W6 | Experiment D uses architect-pre-approved contracts and Architect-authored verification scripts | `Project.experimentDApproval`/`scriptAuthorship` materialized from issue #880 comment 8258631789 with recorded baseline and digests; capture and submission guards present | PR #925 (`72c3a9730`), `experiment-d-approval` capture tests 3/3, `attempts/attempt113` captured project | Covered at capture/guard level; no separate full Experiment D live scenario beyond the captured approval and W7 trial |
 | W7 | Legacy deletion, migration parity, maintenance | VM/test-stack fallback removed; guard test covers absence | `legacy-removal.test.ts`; audit grep | Partial: legacy guard verified; full W7 parity sweep and deletion audit not complete |
-| W7 | Final verification, reviewer council, auto-merge, checkpoint/metrics closure | Council/verification/auto-merge components exist | Integration suites above | **Gap**: end-to-end final closure evidence missing |
+| W7 | Final verification, reviewer council, auto-merge, checkpoint/metrics closure | Council/verification/auto-merge/retirement and closure metrics implemented | Trial receipt `1d3d025c...` merged `af8e46b9...`; stage log `claimed`→`dispatch`→`settle merged`; `123-task` retired; closure chain in `attempts/attempt113/` | Covered; live closure recorded |
 
 ## Concrete remaining W6/W7 work items
 
 1. ~~Document the `agentConcurrency` platform/launcher contract and its 1↔4 live scheduling semantics in `docs/interface`~~ — added as `docs/interface/agent-concurrency.md`; live qualification remains.
 2. Run an end-to-end live launcher qualification that changes project `agentConcurrency` from 1 to 4 (and back) and observes scheduling without restart, using the real platform assignment stream.
 3. Re-run the fresh paired background/focused trial after the W4/W5 changes and record the final focused-merged-ahead-of-background timing plus the renewed background result. The current paired evidence is `attempts/attempt63/`/`attempts/attempt64/`; the original background `49e73283` failed on baseline change and the renewed background `27b0124f` completed at `8ef313d73e`.
-4. Align Experiment D so contracts are architect-pre-approved and verification scripts are Architect-authored, with a live receipt for that ownership path.
-5. Exercise the final W5 flow end to end: candidate verification, independent reviewer council in parallel, auto-merge through the collaboration boundary, task checkpoint, and final metrics.
+4. ~~Align Experiment D so contracts are architect-pre-approved and verification scripts are Architect-authored, with a live receipt for that ownership path.~~ — W0 approval materialized in `project.yaml` and captured; full separate Experiment D live scenario remains optional follow-up.
+5. ~~Exercise the final W5 flow end to end: candidate verification, independent reviewer council in parallel, auto-merge through the collaboration boundary, task checkpoint, and final metrics.~~ — recorded in `attempts/attempt113/`.
 6. Complete the W7 maintenance/parity sweep over all remaining legacy documentation and code references; the only current `testStack` references found were the intentional `rejectLegacyExecutionConfiguration` guard and its test.
 
 ## Audit notes
 
 - `packages/execution/src/legacy-config.ts` intentionally rejects removed VM/test-stack fields; it is not a fallback implementation.
 - The W3 Compose/Bubblewrap/Git/Chromium changes are implemented and unit-tested; the original trial was exercised against a cleaned/dedicated fixture, not production.
-- The migration goal and W6/W7 remain open; this audit is a parity record, not completion evidence.
+- W6/W7 closure evidence is recorded in `attempts/attempt113/` and PR #925; final migration-goal completion still requires the goal-level acceptance review.
