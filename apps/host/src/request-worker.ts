@@ -35,8 +35,10 @@ export async function runHostedRequest(
   signal.throwIfAborted();
   const request = await requests.claim(owner);
   if (!request) return false;
+  console.error('host-request-stage', request.id, 'claimed');
   const observer = new RequestObserver(requests, owner, request.id, request);
   const command = workflowRequest.parse(request.request);
+  console.error('host-request-stage', request.id, 'dispatch');
   const outcome = await withCancellation(requests, owner, request.id, signal, async (active) =>
     dispatchWorkflow(commands, owner.directory, command, observer, active, {
       invocation: request.id,
@@ -50,6 +52,7 @@ export async function runHostedRequest(
     }),
   );
   if (signal.aborted && signal.reason instanceof HostedWorkerInterrupted) throw signal.reason;
+  console.error('host-request-stage', request.id, 'settle', outcome.kind);
   await settleResult(requests, owner, request.id, observer, outcome);
   return true;
 }
