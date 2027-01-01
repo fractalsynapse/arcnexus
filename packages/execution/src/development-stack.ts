@@ -110,12 +110,12 @@ export async function runDevelopmentServiceCheck(
   log: string,
   signal: AbortSignal,
 ): Promise<DevelopmentCheckResult> {
-  const scoped = services(task, signal);
-  const source = snapshotDigest(task.worktree!);
+  const scoped = services(task, signal),
+    source = snapshotDigest(task.worktree!);
   const start = performance.now();
+  await scoped.compose.up([service]);
   const [serviceCwd, images] = await serviceIdentity(scoped.compose, service);
   const result = await scoped.compose.exec(service, executable, args);
-  const output = retainOutput(result, log);
   return {
     id,
     command: executable,
@@ -124,7 +124,7 @@ export async function runDevelopmentServiceCheck(
     log,
     durationMs: performance.now() - start,
     status: result.status,
-    output,
+    output: retainOutput(result, log),
     diagnostic: result.stderr || undefined,
     source,
     images,
