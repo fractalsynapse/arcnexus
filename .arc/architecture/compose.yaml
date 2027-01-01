@@ -39,6 +39,13 @@ services:
       - -ec
       - |
         rm -f /tmp/arc-tests-ready
+        rm -rf .git
+        git init -q
+        git config user.email development-tests@arcnexus.local
+        git config user.name 'ArcNexus development tests'
+        git remote add origin "$$(sed -n 's/^remote: //p' .arc/architecture/project.yaml)"
+        git add -A
+        git commit -qm 'development tests worktree'
         node_modules/.bin/esbuild apps/db/src/cli.ts --bundle --packages=external --platform=node --format=esm --outfile=node_modules/.cache/arc-migrate.mjs
         ARC_DATABASE_URL="$$ARC_TEST_DATABASE_URL" node node_modules/.cache/arc-migrate.mjs migrate
         touch /tmp/arc-tests-ready
