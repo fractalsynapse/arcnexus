@@ -5,6 +5,7 @@ import { BuildOutputs } from './build-outputs.js';
 import { recoverIntegration } from './contribution-commit.js';
 export { prepareContribution } from './contribution-commit.js';
 import { TaskCheckout } from './task-checkout.js';
+import { closureMetrics } from './closure.js';
 import {
   workspaceFolder,
   workspaceEvents,
@@ -21,7 +22,6 @@ import { join } from 'node:path';
 import type { Agent, ActivationInput } from '../../agent/src/index.js';
 import type { ActivitySelection, Capture, TaskContext } from '../../architecture/src/index.js';
 import type { HostPhase, Journal, JournalEvent } from '../../coordination/src/index.js';
-import { measureOptimization } from '../../coordination/src/optimization-metrics.js';
 import type { Candidate } from '../../verification/src/index.js';
 import { reconcileCheckpoint, saveCheckpoint, validateWorkspaceHead } from './checkpoint.js';
 import type { TaskEvent, TaskOutcome, TaskSession } from '../../workflow/src/index.js';
@@ -217,8 +217,7 @@ export class HostTask extends TaskCheckout implements TaskSession {
   finish(outcome: TaskOutcome) {
     if (outcome.kind === 'merged') {
       retireContributions(this);
-      const metrics =
-        measureOptimization(this.journal.events() as JournalEvent[], this.taskID) ?? null;
+      const metrics = closureMetrics(this.journal.timeline(), this.taskID, outcome);
       this.note({ closure: { checkpoint: outcome.commit, metrics } });
     }
     this.#artifacts.finish();
