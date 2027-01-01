@@ -384,7 +384,7 @@ function historicalMerge(
   assert.equal(recovered, merged);
   assert.notEqual(fixture.git('rev-parse', 'staging'), merged);
   assert.equal(fixture.git('merge-base', merged, 'staging'), merged);
-  assert.deepEqual(provider.calls.slice(offset), ['confirm ' + merged]);
+  assert.deepEqual(provider.calls.slice(offset), ['confirm ' + merged, 'delete 7-task']);
 }
 
 /** Require the current prerequisite to retain the observed PR and complete diagnostic artifact. */

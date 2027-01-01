@@ -21,6 +21,7 @@ export class PublicationProvider {
   lose?: 'push' | 'open' | 'merge';
   unavailable = false;
   branchUnavailable = false;
+  readonly deletedBranches: string[] = [];
   moveDuringVerify = false;
   onVerify?: () => void;
 
@@ -75,6 +76,15 @@ export class PublicationProvider {
     };
   }
 
+  /** Observe task-branch deletion as an external effect, keeping the provider harness small. */
+  private observeDeletion() {
+    this.t.mock.method(this.fixture.provider, 'deleteBranch', async (branch: string) => {
+      this.calls.push('delete ' + branch);
+      this.deletedBranches.push(branch);
+      this.head = undefined;
+    });
+  }
+
   /** Observe complete upstream identities before any missing effect can be retried. */
   private observe() {
     const mock = this.t.mock;
@@ -90,6 +100,7 @@ export class PublicationProvider {
     mock.method(this.fixture.provider, 'remoteHead', async (branch: string) =>
       this.observeBranch(branch),
     );
+    this.observeDeletion();
     mock.method(this.fixture.provider, 'verify', async (url: string, head: string) => {
       this.calls.push('verify ' + head);
       assert.equal(url, this.pull?.url);
