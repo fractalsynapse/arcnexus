@@ -10,6 +10,7 @@ export interface WorkRefs {
   remoteHead(branch: string): Promise<string | undefined>;
   push(worktree: string, branch: string, head: string, previous?: string): Promise<void>;
   pushContributor?(worktree: string, contribution: ContributorPush): Promise<void>;
+  deleteBranch?(branch: string): Promise<void>;
   retainRevision(directory: string, revision: string): Promise<unknown>;
 }
 
@@ -48,6 +49,7 @@ export function bareWorkRefs(
       await importWorkspace(directory, worktree, head, signal);
       await advanceWorkRef(directory, checkpoint, signal);
     },
+    deleteBranch: (branch) => deleteBareBranch(directory, branch, staging, protectedBranch, signal),
     retainRevision: (checkout, revision) =>
       managedRepository({ directory: checkout, remote, revision }),
   };
@@ -106,6 +108,19 @@ export async function applyWorkCheckpoint(
     input: Buffer.from(pack, 'base64'),
   });
   await advanceWorkRef(directory, checkpoint, signal);
+}
+
+async function deleteBareBranch(
+  directory: string,
+  branch: string,
+  staging: string,
+  protectedBranch: string,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  if (!validGitBranch(branch) || [staging, protectedBranch, 'main'].includes(branch))
+    throw new Error('Cannot delete this Git branch');
+  await repositoryGit(['update-ref', '-d', branchRef(branch)], { cwd: directory, signal });
 }
 
 function verifyRef(
