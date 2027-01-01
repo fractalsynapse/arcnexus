@@ -41,8 +41,10 @@ function projectSpec(task: Pick<DevelopmentStack, 'capture'>, project = task.cap
   return spec;
 }
 
-function requiredScope(task: Pick<DevelopmentStack, 'branch'>) {
-  const scope = serviceScope() ?? (task.branch ? textDigest(task.branch) : undefined);
+function requiredScope(task: Pick<DevelopmentStack, 'branch' | 'worktree'>) {
+  const scope =
+    serviceScope() ??
+    (task.branch ? textDigest(task.branch) : task.worktree ? textDigest(task.worktree) : undefined);
   if (!scope) throw new Error('Missing milestone service scope');
   return scope;
 }

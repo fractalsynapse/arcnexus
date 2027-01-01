@@ -129,3 +129,19 @@ test('the service broker binds to the active milestone project and grants', asyn
     /unavailable/i,
   );
 });
+
+test('service checks fall back to the milestone worktree scope without a branch', async () => {
+  const fixtureData = fixture(checkHandler);
+  const log = join(fixtureData.task.worktree, 'check.log');
+  const result = await runDevelopmentServiceCheck(
+    fixtureData.task,
+    'check',
+    'tests',
+    'npm',
+    ['test'],
+    log,
+    new AbortController().signal,
+  );
+  assert.equal(result.status, 0);
+  assert.ok(fixtureData.calls.some(({ args }) => args.includes('compose')));
+});
