@@ -159,7 +159,8 @@ test('service identity is recorded before the check can tear down the project', 
     new AbortController().signal,
   );
   assert.equal(result.status, 0);
+  const upAt = fixtureData.calls.findIndex(({ args }) => args.includes('up'));
   const imagesAt = fixtureData.calls.findIndex(({ args }) => args.includes('images'));
   const execAt = fixtureData.calls.findIndex(({ args }) => args.includes('exec'));
-  assert.ok(imagesAt >= 0 && execAt > imagesAt);
+  assert.ok(upAt >= 0 && imagesAt > upAt && execAt > imagesAt);
 });
