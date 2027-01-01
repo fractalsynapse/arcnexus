@@ -78,6 +78,7 @@ export const hostNoticeSchema = host.pick({ project: true, revision: true }).ext
   ordinal: z.string().regex(/^\d+$/).optional(),
   yieldable: z.boolean().optional(),
   parallel: z.boolean().optional(),
+  agentConcurrency: z.number().int().positive().optional(),
   stagingRecovery: z.literal(true).optional(),
 });
 
@@ -87,6 +88,7 @@ export const hostAssignmentSchema = host
   .extend({
     request: z.uuid(),
     parallel: z.boolean().optional(),
+    agentConcurrency: z.number().int().positive().optional(),
     stagingRecovery: z.literal(true).optional(),
     isolatedAttempt: isolatedAttemptSchema.optional(),
   })

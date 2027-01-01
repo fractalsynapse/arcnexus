@@ -64,11 +64,12 @@ async function consumeAssignments(
   const captured = new Map<string, BoundHost>();
   const lifetime = new AbortController();
   const workers = new AssignmentAccount(lifetime);
-  const receipts = new ReceiptHosts(providerRuntime(provider, workers), configuredHostConcurrency);
+  const capacity = { current: configuredHostConcurrency() };
+  const receipts = new ReceiptHosts(providerRuntime(provider, workers), () => capacity.current);
   try {
     await readServerEvents(
       body,
-      (frame) => dispatchAssignment(assigned, receipts, captured, frame),
+      (frame) => dispatchAssignment(assigned, receipts, captured, capacity, frame),
       lifetime.signal,
     );
   } finally {
@@ -153,10 +154,12 @@ async function dispatchAssignment(
   assigned: Map<string, ConfiguredHost>,
   receipts: ReceiptHosts,
   captured: Map<string, BoundHost>,
+  capacity: { current: number },
   frame: string,
 ) {
   const target = assignmentNotice(frame);
   if (!target) return;
+  if (target.agentConcurrency) capacity.current = target.agentConcurrency;
   const config = assigned.get(identity(target)) ?? assigned.get(target.project);
   if (!config) {
     console.error('No locally approved Host for ' + identity(target));
