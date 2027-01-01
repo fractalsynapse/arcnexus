@@ -77,6 +77,13 @@ class JournalChangeReview implements ChangeReview {
     private readonly repository: WorkRefs,
   ) {}
 
+  /** Retire the landed task branch through the same local work repository. */
+  async deleteBranch(branch: string) {
+    if (!this.repository.deleteBranch)
+      throw new Error('The collaboration repository cannot delete the task branch');
+    return this.repository.deleteBranch(branch);
+  }
+
   /** Observe the current source through Git while a retained review is open. */
   async publication(branch: string) {
     const review = this.review(branch);
