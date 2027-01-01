@@ -13,7 +13,23 @@ export interface Binding {
   activity: string;
 }
 
+export interface ExperimentDApproval {
+  paths: string[];
+  baseline: string;
+  digests: Record<string, string>;
+  architect: string;
+  approval: string;
+  expires?: string;
+}
+
+export interface ScriptAuthorship {
+  owner: string;
+  paths: string[];
+}
+
 export interface Project {
+  experimentDApproval?: ExperimentDApproval;
+  scriptAuthorship?: ScriptAuthorship;
   knowledgeRoot?: string;
   documentationDirectories?: string[];
   id: string;
@@ -60,6 +76,7 @@ export function readLocks(source: ProjectSource, project: Project) {
 
 export function readProjectIdentity(source: Pick<ProjectSource, 'read'>, remote: string) {
   const project = read<Project>(source, projectCatalogPath);
+  validateExperimentDApproval(project.experimentDApproval);
   if (!project.id || !sameRemote(project.remote, remote))
     throw new Error('Git origin does not match the project remote');
   return project;
@@ -132,4 +149,28 @@ function verifyLocks(source: ProjectSource, contracts: readonly Contract[]) {
       throw new Error(`Invalid locked contract: ${entry.id} (${entry.file})`);
     }
   }
+}
+
+/** Validate the recorded architect pre-approval used by timed Experiment D submissions. */
+export function validateExperimentDApproval(record: ExperimentDApproval | undefined) {
+  if (!record) return;
+  if (!record.paths.length || record.paths.some((path) => !path.startsWith('.arc/architecture/')))
+    throw new Error('Experiment D pre-approval requires exact architecture paths');
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(record.baseline))
+    throw new Error('Experiment D pre-approval requires a baseline revision');
+  if (
+    !Object.keys(record.digests).length ||
+    Object.keys(record.digests).some(
+      (path) => !record.paths.includes(path) || !/^[0-9a-f]{64}$/.test(record.digests[path]!),
+    )
+  )
+    throw new Error('Experiment D pre-approval requires recorded digests for every approved path');
+  if (!record.architect.trim() || !record.approval.trim())
+    throw new Error('Experiment D pre-approval requires architect identity and approval reference');
+  if (
+    'expires' in record &&
+    record.expires !== undefined &&
+    Number.isNaN(Date.parse(record.expires))
+  )
+    throw new Error('Experiment D pre-approval expiry must be a timestamp');
 }
