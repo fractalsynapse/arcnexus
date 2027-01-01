@@ -21,6 +21,8 @@ import {
   StagingProviderUnavailable,
 } from './staging-integration.js';
 import { deleteLandingBranch } from './branch-deletion.js';
+import type { HostedStagingPublisher } from './hosted-publisher.js';
+export type { HostedStagingPublisher } from './hosted-publisher.js';
 import {
   publishReplacement,
   observePublication,
@@ -33,8 +35,6 @@ import {
   githubChecksProvider,
   bareRepositoryPath,
   nativeChecksProvider,
-  type GitPublicationResult,
-  type RepositoryMergeDispatch,
   type ReviewClosureState,
   type StagingCIPolicy,
 } from '../../collaboration/src/index.js';
@@ -66,14 +66,10 @@ export {
   type FailedStagingCheck,
   type StagingFailureLanding,
 } from './landed-failure.js';
-export type HostedStagingPublisher = (
-  input: Omit<RepositoryMergeDispatch, 'receipt' | 'worker'>,
-  signal: AbortSignal,
-) => Promise<GitPublicationResult>;
-
 export interface HostedGitDelivery {
   git: Context['gitDelivery'];
   dispatch: HostedStagingPublisher;
+  retireTaskBranch?: HostedStagingPublisher['retire'];
   review?: CollaborationServices['reviewProvider'];
   checks?: CollaborationServices['checksProvider'];
 }

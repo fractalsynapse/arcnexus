@@ -160,3 +160,17 @@ export type WorkCheckpointPublisher = (
 
 export const stagingPublisherPath = '/internal/staging-publisher';
 export const workCheckpointPath = stagingPublisherPath + '/work';
+export const branchRetirementRequest = z.object({
+  kind: z.literal('retire-branch'),
+  branch: z.string().min(1),
+});
+export const branchRetirementResult = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('retired'),
+    branch: z.string().min(1),
+    absent: z.boolean(),
+  }),
+  z.strictObject({ kind: z.literal('refused'), reason: z.string().min(1) }),
+]);
+export type BranchRetirementRequest = z.output<typeof branchRetirementRequest>;
+export type BranchRetirementResult = z.output<typeof branchRetirementResult>;

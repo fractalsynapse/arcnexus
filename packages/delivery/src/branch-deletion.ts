@@ -1,5 +1,5 @@
 import type { HostTask } from '../../execution/src/index.js';
-import { taskReview } from '../../execution/src/repository.js';
+import { taskRepository } from '../../execution/src/repository.js';
 import type { HostedGitDelivery } from './index.js';
 import type { Publication } from './publication.js';
 import { StagingProviderUnavailable } from './staging-integration.js';
@@ -19,11 +19,8 @@ export async function deleteLandingBranch(
       .some((event) => event.taskBranchDeleted?.branch === branch)
   )
     return;
-  const provider = taskReview(task, signal, publisher.review);
   try {
-    if (!provider.deleteBranch)
-      throw new Error('The collaboration provider cannot delete the task branch');
-    await provider.deleteBranch(branch);
+    await retireTaskBranch(task, publisher, branch, signal);
   } catch (cause) {
     signal.throwIfAborted();
     throw new StagingProviderUnavailable(
@@ -32,4 +29,21 @@ export async function deleteLandingBranch(
     );
   }
   task.note({ taskBranchDeleted: { branch, remote: task.capture.source.remote } });
+}
+
+async function retireTaskBranch(
+  task: HostTask,
+  publisher: HostedGitDelivery,
+  branch: string,
+  signal: AbortSignal,
+) {
+  if (publisher.retireTaskBranch) {
+    const result = await publisher.retireTaskBranch(branch, signal);
+    if (result.kind !== 'retired') throw new Error(result.reason);
+    return;
+  }
+  const repository = taskRepository(task, signal);
+  if (!repository.deleteBranch)
+    throw new Error('The collaboration repository cannot delete the task branch');
+  await repository.deleteBranch(branch);
 }

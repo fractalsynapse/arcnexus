@@ -1,4 +1,5 @@
 import {
+  branchRetirementResult,
   gitPublicationResult,
   gitPublisherCompatibility,
   gitPublisherSchema,
@@ -19,8 +20,15 @@ export function hostedStagingPublisher(receipt: string, worker: string) {
   const url = stagingEndpoint(endpoint);
   const post = (path: string, input: object, signal: AbortSignal) =>
     publisherRequest(new URL(path, url), file, { ...input, receipt, worker }, signal);
-  const stage: HostedStagingPublisher = async (publication, signal) =>
-    gitPublicationResult.parse(await post(stagingPublisherPath, publication, signal));
+  const retire: NonNullable<HostedStagingPublisher['retire']> = async (branch, signal) =>
+    branchRetirementResult.parse(
+      await post(stagingPublisherPath, { kind: 'retire-branch', branch }, signal),
+    );
+  const stage = Object.assign(
+    async (publication: Parameters<HostedStagingPublisher>[0], signal: AbortSignal) =>
+      gitPublicationResult.parse(await post(stagingPublisherPath, publication, signal)),
+    { retire },
+  ) as HostedStagingPublisher;
   const work: WorkCheckpointPublisher = async (input, signal) => {
     const response = (await post(workCheckpointPath, input, signal)) as { retained?: unknown };
     if (response?.retained !== input.checkpoint.head)
