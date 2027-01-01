@@ -19,5 +19,9 @@ WORKDIR /workspace
 COPY --chown=node:node package.json package-lock.json ./
 RUN npm ci --include=dev --ignore-scripts --no-audit --no-fund \
     && chown -R node:node /workspace
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN npx playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/* \
+    && chmod -R a+rX /ms-playwright
 COPY --chown=node:node . .
 USER node
