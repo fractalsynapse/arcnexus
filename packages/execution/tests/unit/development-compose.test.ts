@@ -146,3 +146,26 @@ test('the development Compose specification migrates on service start and publis
   assert.equal(spec.services.tests?.volumes, undefined);
   assert.ok(spec.services.tests?.command?.join(' ').includes('/tmp/arc-tests-ready'));
 });
+
+test('service images fall back to created containers when Compose images reports none', async () => {
+  const { calls, runner } = fake((args) => {
+    if (args.includes('images')) return { status: 0, stdout: 'null', stderr: '' };
+    if (args.includes('ps'))
+      return {
+        status: 0,
+        stdout: JSON.stringify([
+          {
+            ContainerName: 'arcnexus-development-test-tests-1',
+            Service: 'tests',
+            Image: 'arcnexus-development-test-tests',
+          },
+        ]),
+        stderr: '',
+      };
+    return { status: 0, stdout: '', stderr: '' };
+  });
+  assert.deepEqual(await runtime(runner).serviceImages(['tests']), {
+    tests: 'arcnexus-development-test-tests',
+  });
+  assert.ok(calls.some(({ args }) => args.includes('ps')));
+});

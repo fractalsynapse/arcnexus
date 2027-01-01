@@ -206,11 +206,21 @@ export class DevelopmentCompose {
       ID?: string;
       Id?: string;
     }>;
-    return Object.fromEntries(
+    const images = Object.fromEntries(
       rows.flatMap((row) => {
         const service = rowService(row, this.project);
         const image = row.ID ?? row.Id;
         return service && image ? [[service, image]] : [];
+      }),
+    );
+    if (Object.keys(images).length) return images;
+    const stopped = parseRows(
+      (await this.run(['ps', '--format', 'json', '--all', ...services], 'images')).stdout,
+    ) as Array<{ Service?: string; Image?: string; ContainerName?: string }>;
+    return Object.fromEntries(
+      stopped.flatMap((row) => {
+        const service = rowService(row, this.project);
+        return service && row.Image ? [[service, row.Image]] : [];
       }),
     );
   }
