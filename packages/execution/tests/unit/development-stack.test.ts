@@ -164,3 +164,25 @@ test('service identity is recorded before the check can tear down the project', 
   const execAt = fixtureData.calls.findIndex(({ args }) => args.includes('exec'));
   assert.ok(upAt >= 0 && imagesAt > upAt && execAt > imagesAt);
 });
+
+test('a service check refuses an image built from a different candidate source', async () => {
+  const fixtureData = fixture(checkHandler);
+  const signal = new AbortController().signal;
+  await withScope('stale-image', () => manageDevelopmentServices(fixtureData.task, signal, 'up'));
+  writeFileSync(join(fixtureData.task.worktree, 'probe.txt'), 'changed\n');
+  await assert.rejects(
+    () =>
+      withScope('stale-image', () =>
+        runDevelopmentServiceCheck(
+          fixtureData.task,
+          'check',
+          'tests',
+          'npm',
+          ['test'],
+          join(fixtureData.task.worktree, 'check.log'),
+          signal,
+        ),
+      ),
+    /stale for candidate source/,
+  );
+});
