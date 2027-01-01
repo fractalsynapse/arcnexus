@@ -152,6 +152,7 @@ async function projectResources(
         stagingHead: (baseline) => configuration.stagingHead(target.remote, baseline),
         documentationDirectories: () =>
           context.catalog.documentationDirectories(scope.principal, target.id),
+        ...(await experimentDCapture(configuration, target)),
       };
     }),
   );
@@ -304,3 +305,14 @@ async function connectLive(connect: typeof connectDatabase): Promise<LiveDatabas
 }
 
 export { bindings } from './bindings.js';
+
+async function experimentDCapture(
+  configuration: Configuration,
+  target: { remote: string; revision: string },
+) {
+  const capture = await configuration.capture(target.remote, target.revision);
+  return {
+    experimentDApproval: capture?.project.experimentDApproval,
+    scriptAuthorship: capture?.project.scriptAuthorship,
+  };
+}

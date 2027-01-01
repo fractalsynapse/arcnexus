@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { dataOperation, type Data, type DataScope } from '../../data/src/index.js';
 import type { RecoveryDeployment, WorkflowRequests } from '../../coordination/src/index.js';
 import { HostedRetry } from './hosted-retry.js';
+import { assertExperimentDScope } from '../../execution/src/experiment-d.js';
 import {
   currentWorkflow,
   workflowAnswer,
@@ -25,6 +26,8 @@ type Resolve = (scope: DataScope) => Promise<
       documentationDirectories?: () => Promise<string[] | undefined>;
       stagingHead?: (baseline: string) => Promise<string | undefined>;
       stagingRecovery?: RecoveryDeployment;
+      experimentDApproval?: { paths: string[] };
+      scriptAuthorship?: { owner: string; paths: string[] };
     }
   | undefined
 >;
@@ -163,6 +166,7 @@ async function submissionRevision(
   request: z.output<typeof workflowSubmission>['request'],
 ) {
   const { command } = request;
+  assertExperimentDSubmission(binding, request);
   const needsHead =
     command === 'task_plan' ||
     command === 'architecture_update' ||
@@ -188,4 +192,41 @@ export function hostedCommandsDataPlugin(requests: WorkflowRequests, resolve: Re
       );
     },
   };
+}
+
+/** Refuse timed Experiment D changes outside the recorded architect pre-approval. */
+export function experimentDChangedPaths(request: z.output<typeof workflowSubmission>['request']) {
+  const changed = new Set<string>();
+  if (request.command === 'task_run' && request.goal)
+    for (const match of request.goal.matchAll(/\.arc\/architecture\/[A-Za-z0-9._/-]+/g))
+      changed.add(match[0].replace(/[.,;:]+$/, ''));
+  if (request.command === 'architecture_update' && request.draft && 'family' in request.draft)
+    changed.add(`.arc/architecture/${request.draft.family}/${request.draft.id}.yaml`);
+  return [...changed];
+}
+
+export function assertExperimentDSubmission(
+  binding: {
+    experimentDApproval?: { paths: string[] };
+    scriptAuthorship?: { owner: string; paths: string[] };
+  },
+  request: z.output<typeof workflowSubmission>['request'],
+) {
+  const paths = experimentDChangedPaths(request);
+  const scriptAuthors = Object.fromEntries(
+    paths
+      .filter((path) => path.startsWith('.arc/architecture/scripts/'))
+      .map((path) => [
+        path,
+        binding.scriptAuthorship?.paths.includes(path)
+          ? binding.scriptAuthorship.owner
+          : 'non-architecture',
+      ]),
+  );
+  assertExperimentDScope({
+    approvedContracts: binding.experimentDApproval?.paths ?? [],
+    changedPaths: paths,
+    scriptAuthors,
+    architectureOwner: binding.scriptAuthorship?.owner ?? 'architecture',
+  });
 }
