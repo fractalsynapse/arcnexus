@@ -353,7 +353,7 @@ async function finishGitPublication(
   await checks.verify(pr, commit);
   const workRecorded = await publishTaskProgress(task, signal, undefined, publication.issue);
   await recordVerifiedReview(task, publication, pr, commit, signal, publisher);
-  await deleteLandingBranch(task, publication, publisher, signal);
+  await deleteLandingBranch(task, publication, signal);
   if (!workRecorded) {
     signal.throwIfAborted();
     throw new StagingProviderUnavailable(

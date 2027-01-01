@@ -1,6 +1,5 @@
 import type { HostTask } from '../../execution/src/index.js';
-import { taskReview } from '../../execution/src/repository.js';
-import type { HostedGitDelivery } from './index.js';
+import { taskRepository } from '../../execution/src/repository.js';
 import type { Publication } from './publication.js';
 import { StagingProviderUnavailable } from './staging-integration.js';
 
@@ -8,7 +7,6 @@ import { StagingProviderUnavailable } from './staging-integration.js';
 export async function deleteLandingBranch(
   task: HostTask,
   publication: Publication,
-  publisher: HostedGitDelivery,
   signal: AbortSignal,
 ) {
   if (publication.contributor || !publication.branch.endsWith('-task')) return;
@@ -19,11 +17,11 @@ export async function deleteLandingBranch(
       .some((event) => event.taskBranchDeleted?.branch === branch)
   )
     return;
-  const provider = taskReview(task, signal, publisher.review);
+  const repository = taskRepository(task, signal);
   try {
-    if (!provider.deleteBranch)
-      throw new Error('The collaboration provider cannot delete the task branch');
-    await provider.deleteBranch(branch);
+    if (!repository.deleteBranch)
+      throw new Error('The collaboration repository cannot delete the task branch');
+    await repository.deleteBranch(branch);
   } catch (cause) {
     signal.throwIfAborted();
     throw new StagingProviderUnavailable(
