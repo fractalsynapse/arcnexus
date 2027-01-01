@@ -276,6 +276,30 @@ declare module 'cordis' {
   }
 }
 
+async function landedOnStaging(
+  directory: string,
+  branch: string,
+  head: string,
+  staging: string,
+  signal: AbortSignal,
+) {
+  try {
+    await repositoryGit(['merge-base', '--is-ancestor', head, staging], {
+      cwd: directory,
+      signal,
+    });
+    return true;
+  } catch {
+    const branchTree = (
+      await repositoryGit(['rev-parse', branch + '^{tree}'], { cwd: directory, signal })
+    ).trim();
+    const stagingTree = (
+      await repositoryGit(['rev-parse', staging + '^{tree}'], { cwd: directory, signal })
+    ).trim();
+    return branchTree === stagingTree;
+  }
+}
+
 /** Retire only landed task branches in the publisher-owned bare repository. */
 export function retireBareBranches(directory: string, staging: string) {
   return async (branch: string, signal: AbortSignal): Promise<BranchRetirementResult> => {
@@ -289,10 +313,8 @@ export function retireBareBranches(directory: string, staging: string) {
         })
       ).trim();
       if (!head) return { kind: 'retired', branch, absent: true };
-      await repositoryGit(['merge-base', '--is-ancestor', head, staging], {
-        cwd: directory,
-        signal,
-      });
+      const landed = await landedOnStaging(directory, branch, head, staging, signal);
+      if (!landed) return { kind: 'refused', reason: 'Task branch has not landed on staging' };
       await repositoryGit(['update-ref', '-d', 'refs/heads/' + branch, head], {
         cwd: directory,
         signal,
