@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import {
 import {
   gitStagingPublisherApi,
   gitStagingPublisherPlugin,
+  retireBareBranches,
 } from '../../src/git-staging-publisher.js';
 import { protectedPublisherPath } from '../../src/staging-publisher.js';
 
@@ -112,3 +114,59 @@ test('GitHub publisher mounts without administration or ruleset settings and ref
   );
   assert.equal((await response.json()).kind, 'refused');
 });
+
+test('bare publisher retires only landed task branches and is idempotent', async (t) => {
+  const { bare, git, api } = retirementFixture(t);
+  const retire = (branch: string) => api(request({ kind: 'retire-branch', branch }));
+  const landed = await retire('7-task');
+  assert.deepEqual(await landed.json(), { kind: 'retired', branch: '7-task', absent: false });
+  assert.equal(git(bare, 'for-each-ref', '--format=%(objectname)', 'refs/heads/7-task'), '');
+  const absent = await retire('7-task');
+  assert.deepEqual(await absent.json(), { kind: 'retired', branch: '7-task', absent: true });
+  const unmerged = await retire('8-task');
+  assert.equal((await unmerged.json()).kind, 'refused');
+  assert.notEqual(git(bare, 'for-each-ref', '--format=%(objectname)', 'refs/heads/8-task'), '');
+});
+
+function retirementFixture(t: import('node:test').TestContext) {
+  const root = mkdtempSync(join(tmpdir(), 'arc-branch-retirement-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { bare, git } = retirementRepository(root);
+  const api = gitStagingPublisherApi(
+    token,
+    () => assert.fail('Retirement dispatched a merge'),
+    undefined,
+    undefined,
+    retireBareBranches(bare, 'staging'),
+  );
+  return { bare, git, api };
+}
+
+function retirementRepository(root: string) {
+  const bare = join(root, 'remote.git');
+  const work = join(root, 'work');
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  execFileSync('git', ['init', '-q', '--bare', bare]);
+  execFileSync('git', ['init', '-q', '-b', 'staging', work]);
+  git(work, 'config', 'user.name', 'Fixture');
+  git(work, 'config', 'user.email', 'fixture@example.invalid');
+  writeFileSync(join(work, 'file.txt'), 'base');
+  git(work, 'add', 'file.txt');
+  git(work, 'commit', '-qm', 'base');
+  git(work, 'remote', 'add', 'origin', bare);
+  git(work, 'push', '-q', 'origin', 'staging');
+  for (const [branch, content, base] of [
+    ['7-task', 'landed', 'staging'],
+    ['8-task', 'unmerged', 'staging'],
+  ] as const) {
+    git(work, 'switch', '-c', branch, base);
+    writeFileSync(join(work, 'file.txt'), content);
+    git(work, 'commit', '-qam', branch);
+    git(work, 'push', '-q', 'origin', branch);
+  }
+  git(work, 'switch', 'staging');
+  git(work, 'merge', '-q', '--no-ff', '7-task', '-m', 'merge task');
+  git(work, 'push', '-q', 'origin', 'staging');
+  return { bare, git };
+}

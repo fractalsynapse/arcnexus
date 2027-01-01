@@ -189,6 +189,7 @@ function deliveryService(
   const publisher: HostedGitDelivery | undefined = dispatch && {
     git: context.gitDelivery,
     dispatch,
+    retireTaskBranch: dispatch.retire,
     review: context.reviewProvider,
     checks: context.checksProvider,
   };

@@ -18,6 +18,8 @@ import {
   reconcileMergeAcknowledgment,
   gitPublisherProbe,
   gitPublisherSchema,
+  branchRetirementRequest,
+  type BranchRetirementResult,
   type GitPublication,
   type NativeGitHubMergeIntent,
   type GitRepositoryBinding,
@@ -31,6 +33,7 @@ import {
   claimGitStagingDispatch,
 } from '../../../packages/coordination/src/index.js';
 import { readSecret } from '../../../packages/foundation/src/secret-file.js';
+import { repositoryGit, validGitBranch } from '../../../packages/collaboration/src/git-process.js';
 import { authenticatedPublisher } from './staging-publisher.js';
 
 const envelope = z.strictObject({
@@ -68,30 +71,44 @@ export function gitStagingPublisherApi(
   publish: GitPublisher,
   binding?: Pick<GitPublication, 'remote' | 'target'>,
   observe?: MergeObservation,
+  retire?: (branch: string, signal: AbortSignal) => Promise<BranchRetirementResult>,
 ) {
   return authenticatedPublisher(
     secret,
-    async (body, signal) => {
-      const probe = gitPublisherProbe.safeParse(body);
-      if (probe.success && binding) {
-        const { remote, target } = binding;
-        return {
-          ...probe.data,
-          remote,
-          target,
-          schema: gitPublisherSchema(),
-          merge: observe?.profile ?? guardedMergeBinding,
-        };
-      }
-      const observation = repositoryMergeObservation.safeParse(body);
-      if (observation.success && observe) return observe.read(observation.data, signal);
-      const dispatch = repositoryMergeDispatch.safeParse(body);
-      if (!dispatch.success)
-        return { kind: 'refused', reason: 'Invalid protected Git dispatch envelope' };
-      return publish(dispatch.data, signal);
-    },
+    publisherRequests(publish, binding, observe, retire),
     unconfirmedGitEffect,
   );
+}
+
+function publisherRequests(
+  publish: GitPublisher,
+  binding?: Pick<GitPublication, 'remote' | 'target'>,
+  observe?: MergeObservation,
+  retire?: (branch: string, signal: AbortSignal) => Promise<BranchRetirementResult>,
+) {
+  return async (body: unknown, signal: AbortSignal) => {
+    const probe = gitPublisherProbe.safeParse(body);
+    if (probe.success && binding) {
+      return {
+        ...probe.data,
+        remote: binding.remote,
+        target: binding.target,
+        schema: gitPublisherSchema(),
+        merge: observe?.profile ?? guardedMergeBinding,
+      };
+    }
+    const retirement = branchRetirementRequest.safeParse(body);
+    if (retirement.success)
+      return retire
+        ? retire(retirement.data.branch, signal)
+        : { kind: 'refused', reason: 'Branch retirement is unavailable' };
+    const observation = repositoryMergeObservation.safeParse(body);
+    if (observation.success && observe) return observe.read(observation.data, signal);
+    const dispatch = repositoryMergeDispatch.safeParse(body);
+    if (!dispatch.success)
+      return { kind: 'refused', reason: 'Invalid protected Git dispatch envelope' };
+    return publish(dispatch.data, signal);
+  };
 }
 
 function unconfirmedGitEffect() {
@@ -122,6 +139,9 @@ function mountPublisher(scope: Context, settings: z.output<typeof config>, datab
       protectedMerge(scope.gitStagingRepository, settings, database, native),
       settings,
       native && { profile: native.profile, read: observeNativeMerge(database, native, settings) },
+      settings.kind === 'bare'
+        ? retireBareBranches(settings.directory, settings.target)
+        : undefined,
     ),
   );
 }
@@ -254,4 +274,35 @@ declare module 'cordis' {
     gitWorkPublisherApi?: ReturnType<typeof authenticatedPublisher>;
     gitStagingPublisherApi?: ReturnType<typeof gitStagingPublisherApi>;
   }
+}
+
+/** Retire only landed task branches in the publisher-owned bare repository. */
+export function retireBareBranches(directory: string, staging: string) {
+  return async (branch: string, signal: AbortSignal): Promise<BranchRetirementResult> => {
+    if (!validGitBranch(branch) || !branch.endsWith('-task') || branch === staging)
+      return { kind: 'refused', reason: 'Only landed task branches may be retired' };
+    try {
+      const head = (
+        await repositoryGit(['for-each-ref', '--format=%(objectname)', 'refs/heads/' + branch], {
+          cwd: directory,
+          signal,
+        })
+      ).trim();
+      if (!head) return { kind: 'retired', branch, absent: true };
+      await repositoryGit(['merge-base', '--is-ancestor', head, staging], {
+        cwd: directory,
+        signal,
+      });
+      await repositoryGit(['update-ref', '-d', 'refs/heads/' + branch, head], {
+        cwd: directory,
+        signal,
+      });
+      return { kind: 'retired', branch, absent: false };
+    } catch (cause) {
+      return {
+        kind: 'refused',
+        reason: 'Task branch has not landed on staging or could not be retired: ' + String(cause),
+      };
+    }
+  };
 }
