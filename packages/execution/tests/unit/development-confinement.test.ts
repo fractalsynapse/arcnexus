@@ -12,6 +12,8 @@ test('the development tests image and Compose service provide confined Bubblewra
   assert.match(dockerfile, /AS bubblewrap/);
   assert.match(dockerfile, /COPY --from=bubblewrap .*\/usr\/bin\/bwrap/);
   assert.match(dockerfile, /uidmap/);
+  assert.match(dockerfile, /PLAYWRIGHT_BROWSERS_PATH=\/ms-playwright/);
+  assert.match(dockerfile, /playwright install --with-deps chromium/);
   const compose = parse(readFileSync(resolve('.arc/architecture/compose.yaml'), 'utf8')) as {
     services: {
       tests: {

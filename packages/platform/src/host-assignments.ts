@@ -21,8 +21,10 @@ export function hostAssignments(
         const assignments = [];
         for (const { id, remote } of await catalog.list(binding.operator)) {
           if (!remotes.has(remote)) continue;
-          for (const assignment of await requests.loadAssignments(remote))
-            assignments.push({ project: id, ...assignment });
+          for (const assignment of await requests.loadAssignments(remote)) {
+            const concurrency = await catalog.agentConcurrency(binding.operator, id);
+            assignments.push({ project: id, ...assignment, ...concurrency });
+          }
         }
         for (const assignment of assignments.sort(compareWorkflowOffers)) {
           if (signal.aborted) return;
