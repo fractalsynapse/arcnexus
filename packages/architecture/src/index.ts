@@ -23,7 +23,14 @@ export type { OwnershipAudit } from './working-tree.js';
 export type { OwnershipFinding } from './ownership.js';
 export { ownershipDiagnostic } from './ownership.js';
 
-export { catalogRoot, definitionPath, projectCatalogPath, type Activity } from './catalog.js';
+export {
+  catalogRoot,
+  definitionPath,
+  projectCatalogPath,
+  validateIsolatedDeploymentApproval,
+  type Activity,
+  type IsolatedDeploymentApproval,
+} from './catalog.js';
 export { openProject, ProjectRevisionUnavailable, type ProjectSource } from './source.js';
 
 export type { ActivitySelection, Capture, TaskContext };

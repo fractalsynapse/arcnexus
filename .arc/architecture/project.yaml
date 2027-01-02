@@ -16,7 +16,15 @@ experimentDApproval:
     .arc/architecture/standards/focused-receipt-scorecard.md: 00d654e9844c40fc456dbf2901e49e53beb81e7666d01d4440b8571c44cc6139
     .arc/architecture/scripts/focused-receipt-contract.ts: b22ea74f3022409dd4323d179435ac5630e27999df0ac7d4719d26d8be3de50b
   architect: Adrian Webb
-  approval: "issue #880 comment 8258631789"
+  approval: 'issue #880 comment 8258631789'
+isolatedDeploymentApproval:
+  architect: Adrian Webb
+  approval: 'human architect instruction 2027-01-02 (#880): resolve the CO-21 project-exclusive reservation hold for isolated #809 qualification'
+  deployment: af496de4-ea79-4810-93f3-e22b8f8b9eb7
+  baseline: d991ab0dab4f482f2b5f4e27692708f5cf526f34
+  engineeringDelivery:
+    execution: c92dfb76f905633383c85f4d3db29e210ed34005e11c8a881f35ef24ba6b347c
+    candidate: 19c56c4a5fa5e2b9d5c09b102a4c0eda710ad0ff
 scriptAuthorship:
   owner: architecture
   paths:

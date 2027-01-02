@@ -22,6 +22,17 @@ export interface ExperimentDApproval {
   expires?: string;
 }
 
+export interface IsolatedDeploymentApproval {
+  architect: string;
+  approval: string;
+  deployment: string;
+  baseline: string;
+  engineeringDelivery: {
+    execution: string;
+    candidate: string;
+  };
+}
+
 export interface ScriptAuthorship {
   owner: string;
   paths: string[];
@@ -29,6 +40,7 @@ export interface ScriptAuthorship {
 
 export interface Project {
   experimentDApproval?: ExperimentDApproval;
+  isolatedDeploymentApproval?: IsolatedDeploymentApproval;
   scriptAuthorship?: ScriptAuthorship;
   knowledgeRoot?: string;
   documentationDirectories?: string[];
@@ -77,6 +89,7 @@ export function readLocks(source: ProjectSource, project: Project) {
 export function readProjectIdentity(source: Pick<ProjectSource, 'read'>, remote: string) {
   const project = read<Project>(source, projectCatalogPath);
   validateExperimentDApproval(project.experimentDApproval);
+  validateIsolatedDeploymentApproval(project.isolatedDeploymentApproval);
   if (!project.id || !sameRemote(project.remote, remote))
     throw new Error('Git origin does not match the project remote');
   return project;
@@ -173,4 +186,21 @@ export function validateExperimentDApproval(record: ExperimentDApproval | undefi
     Number.isNaN(Date.parse(record.expires))
   )
     throw new Error('Experiment D pre-approval expiry must be a timestamp');
+}
+
+/** Validate the recorded architect approval for focused work alongside a background Refine. */
+export function validateIsolatedDeploymentApproval(record: IsolatedDeploymentApproval | undefined) {
+  if (!record) return;
+  if (!record.architect.trim() || !record.approval.trim())
+    throw new Error(
+      'Isolated deployment approval requires architect identity and approval reference',
+    );
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(record.deployment))
+    throw new Error('Isolated deployment approval requires a deployment identity');
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(record.baseline))
+    throw new Error('Isolated deployment approval requires a baseline revision');
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(record.engineeringDelivery.execution))
+    throw new Error('Isolated deployment approval requires an engineering delivery execution');
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(record.engineeringDelivery.candidate))
+    throw new Error('Isolated deployment approval requires an engineering delivery candidate');
 }

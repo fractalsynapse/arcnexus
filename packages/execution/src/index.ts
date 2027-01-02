@@ -496,3 +496,4 @@ export function hostTask(session: TaskSession): HostTask {
   return session;
 }
 export * from './runtime.js';
+export * from './isolated-deployment.js';

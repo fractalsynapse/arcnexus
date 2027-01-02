@@ -22,7 +22,10 @@ import {
   managedExecutor,
 } from '../../../packages/execution/src/app-server.js';
 import { openManagedCodex } from './managed-codex.js';
-import { verifyCheckSandbox } from '../../../packages/execution/src/index.js';
+import {
+  assertFocusedOverlapAuthority,
+  verifyCheckSandbox,
+} from '../../../packages/execution/src/index.js';
 import { readSecret } from '../../../packages/platform/src/index.js';
 import {
   hostedReady,
@@ -66,6 +69,7 @@ function assignedProject() {
     worker,
     binding: captured.project.bindings,
     target: captured.project.delivery?.baseBranch,
+    isolatedDeploymentApproval: captured.project.isolatedDeploymentApproval,
     publisher: hostedStagingPublisher(assignment.request, worker),
     connectionString: readSecret(secret),
   };
@@ -154,6 +158,14 @@ async function serve(
   const lifetime = hostLifetime(managed);
   try {
     await verifyPlatformDatabase(database);
+    await assertFocusedOverlapAuthority({
+      project: assignment.remote,
+      directory: assignment.directory,
+      revision: assignment.revision,
+      request: assignment.request,
+      approval: assignment.isolatedDeploymentApproval,
+      database,
+    });
     const requests = new WorkflowRequests(database);
     // Docker starts a new init only after the previous init for this assigned container stopped.
     if (process.pid === 1)
