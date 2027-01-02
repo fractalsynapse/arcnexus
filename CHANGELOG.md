@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.5.0]
+
+- Record non-null closure report metrics (elapsed time, native elapsed time and reported tokens) at merged task completion; retire landed local task branches through the staging publisher; and materialize the issue #880 W0 architect pre-approval in the captured project (#880).
+
 - Fix development Compose service startup so the database URL resolves inside the tests container and the non-root tests process owns its workspace during migration; verified by a live Compose preflight with healthy PostgreSQL/tests, 45 migrations, restart and scoped cleanup (#880).
 
 - Schedule focused hosted Plan, Architect and Run receipts ahead of background work, retain exact dependency and approval waits, and let a Refine receipt yield its worker at a reconciled boundary (#809).
