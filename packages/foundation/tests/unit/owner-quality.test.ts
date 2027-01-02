@@ -126,3 +126,34 @@ test('formatting includes owned web styles and templates', async (context) => {
     'packages/alpha/src/shell.html',
   ]);
 });
+
+test('owner diagnostics include a foreign consumer break and exclude unrelated errors', async (t) => {
+  const project = new QualityScenario(t);
+  project.write(
+    'tsconfig.json',
+    JSON.stringify({
+      compilerOptions: { strict: true, skipLibCheck: true },
+      include: ['packages/**/*.ts'],
+    }),
+  );
+  const source = 'packages/alpha/src/main.ts';
+  const dependent = 'packages/beta/src/consumer.ts';
+  project.write(source, 'export interface Item { enabled:boolean }');
+  project.write(
+    dependent,
+    "import type {Item} from '../../alpha/src/main'; export const item:Item={};",
+  );
+  project.write('packages/beta/src/main.ts', 'const other:number="no";');
+  const inspect = () => project.quality().impact('alpha');
+  const report = await inspect();
+  assert.deepEqual(
+    report.errors.map((e: { owner: string; file: string }) => [e.owner, e.file]),
+    [['beta', dependent]],
+  );
+  project.write(
+    dependent,
+    "import type {Item} from '../../alpha/src/main'; export const item:Item={enabled:true};",
+  );
+  assert.deepEqual((await inspect()).errors, []);
+  await assert.rejects(project.quality().impact('absent'), /Unknown/);
+});

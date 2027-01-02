@@ -1,3 +1,4 @@
+import { RequiredCheckContributions } from './required-checks.js';
 import { finishRetainedRound } from './retained-round.js';
 import { reconcileHosted } from './reconcile.js';
 import { workflowReceiptChannel } from './workflow-receipts-schema.js';
@@ -12,9 +13,51 @@ import {
 } from './workflow-receipt-query.js';
 import { queueRetry, readRetryCheckpoint, type RetryCheckpoint } from './workflow-retry.js';
 import { readRunLanes, workflowRequestStore as store } from './workflow-run-lanes.js';
+import {
+  acceptsIndependentTask,
+  workflowShouldYield,
+  yieldWorkflowAtBoundary,
+} from './workflow-yield.js';
 import type { ClaimedReceipt, WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
 
 export type { WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
+
+const admission = `WITH entered AS (
+      INSERT INTO ${store} (project,principal,id,request,revision,state,documentation_directories,dependencies)
+      SELECT $1,$2,$3,$4::jsonb,$5,'queued',$6::jsonb,$7::uuid[]
+      WHERE EXISTS (SELECT 1 FROM arcnexus_coordination.hosted_projects WHERE project=$1)
+        AND NOT EXISTS (
+          SELECT 1 FROM unnest($7::uuid[]) AS required(id)
+          WHERE required.id=$3 OR NOT EXISTS (
+            SELECT 1 FROM ${store} dependency
+            WHERE dependency.id=required.id AND dependency.project=$1 AND dependency.principal=$2
+          )
+        )
+      ON CONFLICT DO NOTHING RETURNING ${columns}
+      ), refused AS (
+        INSERT INTO arcnexus_coordination.admission_refusals(receipt,observation)
+        SELECT w.id,jsonb_build_object(
+          'request',$3::uuid,'command',$4::jsonb->>'command','revision',$5::text,
+          'digest',encode(sha256(convert_to($4::jsonb::text,'UTF8')),'hex'),
+          'at',statement_timestamp(),'created',false,'execution',w.execution,
+          'state',w.state,'version',w.version::text)
+        FROM ${store} w
+        WHERE w.project=$1 AND w.principal=$2 AND w.state<>'finished'
+          AND NOT EXISTS (SELECT FROM entered)
+          AND NOT EXISTS (SELECT FROM ${store} existing WHERE existing.id=$3)
+      ) SELECT * FROM entered`;
+// A pending contribution keeps the original writer fence and needs no operator reply.
+const visibleColumns = `${columns}, CASE WHEN state='running' THEN (
+  SELECT CASE WHEN NOT (event ?| ARRAY['result','release']) THEN jsonb_build_object(
+    'owner', event#>>'{assignment,owner}', 'activity',event#>>'{assignment,activity}',
+    'command',event#>>'{assignment,check,command}', 'provider',event#>>'{assignment,provider}'
+  ) END FROM arcnexus_coordination.runs r JOIN arcnexus_coordination.events e
+    ON e.project=r.project AND e.run=r.id
+  CROSS JOIN LATERAL (SELECT e.content::jsonb->'requiredCheck' AS event) scoped
+  WHERE r.project=workflow_requests.project AND r.request_id=workflow_requests.id
+    AND event#>>'{assignment,receipt}'=workflow_requests.id::text
+  ORDER BY e.id DESC FETCH FIRST ROW ONLY
+) END AS "pendingCheck"`;
 
 const retainedReason = `CASE WHEN outcome ? 'operatorReason' THEN jsonb_build_object('operatorReason',outcome->>'operatorReason') ELSE '{}'::jsonb END`;
 const cancelledOutcome = { kind: 'cancelled', reason: 'Cancelled by operator', evidence: [] };
@@ -30,12 +73,14 @@ type RetriedReceipt = Omit<WorkflowReceipt, 'runtime'> &
   Pick<ClaimedReceipt, 'continuation'> & { assignedRuntime: RuntimeImage | null };
 
 /** Persist one authorized command position and its operator answer per project. */
-export class WorkflowRequests {
+export class WorkflowRequests extends RequiredCheckContributions {
   /** Use the same Coordination database as the project writer. */
   constructor(
     private readonly database: Client,
     private readonly notifications = database,
-  ) {}
+  ) {
+    super(database);
+  }
 
   /** Subscribe to changes for one trusted project assignment. */
   watch(remote: string | readonly string[], signal: AbortSignal) {
@@ -48,10 +93,21 @@ export class WorkflowRequests {
     return subscribeWorkflowRequests(this.notifications, identity, signal, workflowReceiptChannel);
   }
 
+  /** A receipt without an outstanding check must retain its original wire shape. */
+  private async visibleReceipts(filter: string, values: unknown[]) {
+    const result = await this.database.query<WorkflowReceipt>(
+      `SELECT ${visibleColumns} FROM ${store} ${filter}`,
+      values,
+    );
+    for (const receipt of result.rows)
+      if (receipt.pendingCheck === null) delete receipt.pendingCheck;
+    return result;
+  }
+
   /** Recover the operator's active command or their most recently submitted result. */
   async current(caller: Caller) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND NOT documentation_only
+    const { rows } = await this.visibleReceipts(
+      `WHERE project=$1 AND principal=$2 AND NOT documentation_only
        ORDER BY (state <> 'finished') DESC, ordinal DESC FETCH FIRST ROW ONLY`,
       [caller.remote, caller.principal],
     );
@@ -65,37 +121,45 @@ export class WorkflowRequests {
     request: unknown,
     revision: string,
     documentationDirectories?: string[],
+    dependencies: string[] = [],
   ) {
     const content = JSON.stringify(request);
     const values = [caller.remote, caller.principal, id, content, revision];
-    const entered = await this.database.query<WorkflowReceipt>(
-      `
-      INSERT INTO ${store} (project,principal,id,request,revision,state,documentation_directories)
-      SELECT $1,$2,$3,$4::jsonb,$5,'queued',$6::jsonb
-      WHERE EXISTS (SELECT 1 FROM arcnexus_coordination.hosted_projects WHERE project=$1)
-      ON CONFLICT DO NOTHING RETURNING ${columns}
-      `,
-      [...values, JSON.stringify(documentationDirectories ?? null)],
-    );
+    const entered = await this.database.query<WorkflowReceipt>(admission, [
+      ...values,
+      JSON.stringify(documentationDirectories ?? null),
+      [...new Set(dependencies)].sort(),
+    ]);
     if (entered.rows[0]) return entered.rows[0];
-    const existing = await this.replay(caller, id, request);
+    const existing = await this.replay(caller, id, request, dependencies);
     if (!existing) throw new Error('Workflow request is unavailable or the project is busy');
     return existing;
   }
 
   /** Replay exact admission by ID, or by an authorized contributor selection. */
-  async replay(caller: Caller, id: string | undefined, request: unknown) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND ($3::uuid IS NULL OR id=$3) AND request=$4::jsonb AND NOT documentation_only ORDER BY ordinal DESC FETCH FIRST ROW ONLY`,
-      [caller.remote, caller.principal, id ?? null, JSON.stringify(request)],
+  async replay(
+    caller: Caller,
+    id: string | undefined,
+    request: unknown,
+    dependencies: string[] = [],
+  ) {
+    const { rows } = await this.visibleReceipts(
+      `WHERE project=$1 AND principal=$2 AND ($3::uuid IS NULL OR id=$3) AND request=$4::jsonb AND dependencies=$5::uuid[] AND NOT documentation_only ORDER BY ordinal DESC FETCH FIRST ROW ONLY`,
+      [
+        caller.remote,
+        caller.principal,
+        id ?? null,
+        JSON.stringify(request),
+        [...new Set(dependencies)].sort(),
+      ],
     );
     return rows[0];
   }
 
   /** List only the caller's retained command receipts in submission order. */
   async list(caller: Caller) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND NOT documentation_only
+    const { rows } = await this.visibleReceipts(
+      `WHERE project=$1 AND principal=$2 AND NOT documentation_only
        ORDER BY ordinal DESC`,
       [caller.remote, caller.principal],
     );
@@ -109,17 +173,7 @@ export class WorkflowRequests {
 
   /** Check whether an independent goal may be submitted alongside the current command. */
   async acceptsIndependentTask(caller: Caller) {
-    const { rows } = await this.database.query<{ allowed: boolean }>(
-      `SELECT NOT EXISTS (SELECT 1 FROM ${store}
-        WHERE project=$1 AND state<>'finished' AND logical_task IS NULL)
-        AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.runs
-          WHERE project=$1 AND active=1 AND NOT documentation_only AND request_id IS NULL)
-        AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.pending_staging effect
-          JOIN ${store} holder ON holder.id=effect.request_id
-          WHERE effect.project=$1 AND holder.logical_task IS NULL) AS allowed`,
-      [caller.remote],
-    );
-    return rows[0]?.allowed ?? false;
+    return acceptsIndependentTask(this.database, caller.remote);
   }
 
   /** Find the durable position that the bound Host can restore. */
@@ -143,18 +197,19 @@ export class WorkflowRequests {
 
   /** Read a receipt in the original initiating operator's scope. */
   async read(caller: Caller, id: string) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND id=$3`,
-      [caller.remote, caller.principal, id],
-    );
+    const { rows } = await this.visibleReceipts(`WHERE project=$1 AND principal=$2 AND id=$3`, [
+      caller.remote,
+      caller.principal,
+      id,
+    ]);
     if (!rows[0]) throw new Error('Workflow request unavailable');
     return rows[0];
   }
 
   /** Resolve a logical execution to its most recent authorized receipt. */
   async readExecution(caller: Caller, execution: string) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store}
+    const { rows } = await this.visibleReceipts(
+      `
        WHERE project=$1 AND principal=$2 AND NOT documentation_only AND (
          execution=$3 OR id IN (
            SELECT child.request_id FROM arcnexus_coordination.runs child
@@ -175,15 +230,16 @@ export class WorkflowRequests {
       `UPDATE ${store} SET state='queued', reply=$5,
           answers=CASE WHEN gate->'review'->>'kind'='architecture'
             THEN answers || jsonb_build_object($4::text,$5::text) ELSE answers END
-       WHERE project=$1 AND principal=$2 AND id=$3 AND state='waiting'
+       WHERE project=$1 AND principal=$2 AND id=$3 AND state='waiting' AND reply IS NULL
          AND NOT documentation_only AND gate->>'id'=$4
-         AND (gate->'review'->>'kind' IS DISTINCT FROM 'architecture' OR NOT (answers ? $4))
+         AND (gate->'review'->>'kind' IS DISTINCT FROM 'architecture' OR NOT (answers ? $4)
+              OR (answers->>$4=$5 AND reply IS NULL AND worker IS NULL AND NOT cancellation))
        RETURNING ${columns}`,
       values,
     );
     if (rows[0]) return rows[0];
-    const acknowledged = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store}
+    const acknowledged = await this.visibleReceipts(
+      `
        WHERE project=$1 AND principal=$2 AND id=$3 AND NOT documentation_only
          AND answers->>$4=$5`,
       values,
@@ -198,13 +254,19 @@ export class WorkflowRequests {
       id: string;
       revision: string;
       parallel: boolean;
+      priority: WorkflowReceipt['priority'];
+      ordinal: string;
+      yieldable: boolean;
       state: 'queued' | 'running';
       recovery: boolean;
     }>(
-      `SELECT id,${assignedRevision} AS revision,state,logical_task IS NOT NULL AS parallel,
+      `SELECT id,${assignedRevision} AS revision,state,logical_task IS NOT NULL AS parallel,ordinal::text,
+        CASE WHEN arcnexus_coordination.focused_work(id,request) THEN 'focused' ELSE 'background' END AS priority,
+        request->>'command'='refine' AS yieldable,
          ${recoveryBinding} IS NOT NULL AS recovery FROM ${store}
        WHERE project=$1 AND NOT documentation_only AND state IN ('queued','running')
-       ORDER BY ordinal`,
+         AND (state='running' OR arcnexus_coordination.dependencies_ready(dependencies))
+       ORDER BY (state='running') DESC, arcnexus_coordination.focused_work(id,request) DESC, ${store}.ordinal`,
       [remote],
     );
     return rows.map(({ recovery, ...assignment }) =>
@@ -243,12 +305,14 @@ export class WorkflowRequests {
          SELECT id FROM ${store}
          WHERE project=$1 AND ${assignedRevision}=$3 AND state='queued' AND NOT cancellation
            AND NOT documentation_only AND (${assignedRuntime} IS NULL OR ${assignedRuntime}=$4::jsonb)
+           AND arcnexus_coordination.dependencies_ready(dependencies)
            AND (id=$5::uuid OR ($5 IS NULL AND logical_task IS NULL))
-         ORDER BY ordinal LIMIT 1 FOR UPDATE SKIP LOCKED
+         ORDER BY arcnexus_coordination.focused_work(id,request) DESC, ordinal LIMIT 1 FOR UPDATE SKIP LOCKED
        ) AND NOT EXISTS (
          SELECT 1 FROM ${store} WHERE project=$1 AND worker=$2 AND state='running'
        )
        RETURNING ${columns},principal,reply,documentation_directories AS "documentationDirectories",
+         floor(extract(epoch from submitted_at)*1000)::double precision AS "submittedAt",
          NULLIF(continuation - 'stagingRecovery','{}'::jsonb) AS continuation,${recoveryBinding} AS "stagingRecovery"`,
       [owner.remote, owner.worker, owner.revision, runtime, owner.request ?? null],
     );
@@ -265,6 +329,16 @@ export class WorkflowRequests {
       [owner.remote, owner.revision, runtime, owner.request ?? null],
     );
     if (rows[0]) throw imageUnavailable(rows[0].runtime);
+  }
+
+  /** Check the trusted provider's nominated receipt against current durable eligibility. */
+  async shouldYield(owner: Worker, id: string, focused: string) {
+    return workflowShouldYield(this.database, owner, id, focused);
+  }
+
+  /** Release a finished attempt only after its root has durably acknowledged yield. */
+  async yieldAtBoundary(owner: Worker, id: string) {
+    return yieldWorkflowAtBoundary(this.database, owner, id, cancelledOutcome);
   }
 
   /** Request cancellation while retaining the canonical active run's ownership. */
@@ -308,7 +382,7 @@ export class WorkflowRequests {
     if (!retired && (await finishRetainedRound(this.database, owner, request.id))) return true;
     const terminal = !retired && (await this.recoveredOutcome(owner, request));
     if (terminal) await this.settle(owner, request.id, terminal);
-    else await this.resume(owner, request.id);
+    else await this.releaseClaim(owner, request.id, { kind: 'interrupted' });
     return true;
   }
 
@@ -318,8 +392,8 @@ export class WorkflowRequests {
     const command = request.request as { command: string; goal?: string };
     if (command.command === 'task_run' && command.goal === undefined) {
       const { rows } = await this.database.query(
-        `SELECT id FROM arcnexus_coordination.rounds WHERE project=$1 AND namespace='task' AND finished=0`,
-        [owner.remote],
+        `SELECT id FROM arcnexus_coordination.rounds WHERE project=$1 AND namespace='hosted:' || $2 || ':task' AND finished=0`,
+        [owner.remote, request.id],
       );
       if (rows.length) return;
       throw new Error('The stopped round requires trusted reconciliation of its aggregate result');
@@ -335,21 +409,28 @@ export class WorkflowRequests {
       [owner.remote, request.execution, owner.worker, request.continuation?.afterRun ?? null],
     );
     const outcome = rows[0]?.outcome;
-    if (!outcome || ['blocked', 'cancelled'].includes(outcome.kind)) return;
+    if (!outcome || ['blocked', 'cancelled', 'yielded'].includes(outcome.kind)) return;
     return outcome;
   }
 
   /** Resume the exact command and answer or finish a retained operator cancellation. */
-  private async resume(owner: Worker, id: string) {
-    await this.database.query(
+  async releaseClaim(
+    owner: Worker,
+    id: string,
+    transition: { kind: 'interrupted' } | { kind: 'deferred'; outcome: { kind: 'blocked' } },
+  ) {
+    const deferred = transition.kind === 'deferred' ? JSON.stringify(transition.outcome) : null;
+    const result = await this.database.query(
       `UPDATE ${store}
-       SET worker=NULL,state=CASE WHEN cancellation THEN 'finished' ELSE 'queued' END,
-           outcome=CASE WHEN cancellation THEN $4::jsonb || ${retainedReason} ELSE outcome END,
+       SET worker=NULL,state=CASE WHEN cancellation THEN 'finished' WHEN $5::jsonb IS NOT NULL THEN 'waiting' ELSE 'queued' END,
+           outcome=CASE WHEN cancellation THEN $4::jsonb || ${retainedReason} ELSE COALESCE($5::jsonb,outcome) END,
            gate=CASE WHEN cancellation THEN NULL ELSE gate END,
            reply=CASE WHEN cancellation THEN NULL ELSE reply END
-       WHERE project=$1 AND worker=$2 AND id=$3 AND state='running'`,
-      [owner.remote, owner.worker, id, JSON.stringify(cancelledOutcome)],
+       WHERE project=$1 AND worker=$2 AND id=$3 AND state='running'
+       AND ($5::jsonb IS NULL OR (gate IS NOT NULL AND reply IS NOT NULL))`,
+      [owner.remote, owner.worker, id, JSON.stringify(cancelledOutcome), deferred],
     );
+    if (!result.rowCount) throw new Error('Workflow request ownership was lost');
   }
 
   /** Checkpoint the accepted round before closing the captured inventory. */

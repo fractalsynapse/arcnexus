@@ -13,7 +13,22 @@ constraints:
 owns:
   - packages/collaboration
   - .arc/research/collaboration
+dependencies:
+  provides: [work-tracker]
+  validation: [delivery, direction]
 activityFlow:
+  include: [documentation, refactoring, correction, amendment]
+  verification:
+    after: review
+    regression: required
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -21,7 +36,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -55,14 +70,15 @@ activities:
     instructions: |-
       Describe provider capabilities, guarded writes, lost responses and the authoritative
       observation that reconciles each effect.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -71,61 +87,11 @@ activities:
       Exercise moving heads, changed bases, mismatched reviews, repeated requests and
       uncertain responses for each affected adapter. Verify actual refs and provider
       records.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
-    data:
-      resources:
-        - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-    standards:
-      - investigation
-      - readable-typescript
-      - agent-operating-protocol
-  implementation:
-    role: systems-engineer
-    profile: gpt-sol
-    conversation: engineering
-    instructions: |-
-      Keep independent provider services behind public Cordis entries. Separate review and
-      check observation from guarded merge dispatch. Reconcile before retrying.
-    environment: host
-    shell:
-      include: [source, changes, archiving, quality, escalation]
-    data:
-      resources:
-        - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
-    standards:
-      - investigation
-      - readable-typescript
-      - agent-operating-protocol
-  review:
-    role: self-reviewer
-    profile: gpt-sol
-    conversation: engineering
-    instructions: |-
-      Trace exact source and target identities through both adapters. Refuse stale evidence
-      and any route that leaks credentials to a steward.
-    environment: host
-    shell:
-      include: [source, coordination, escalation]
     data:
       resources:
         - execution_evidence
@@ -134,3 +100,49 @@ activities:
       - investigation
       - readable-typescript
       - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
+  implementation:
+    role: systems-engineer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Keep independent provider services behind public Cordis entries. Separate review and
+      check observation from guarded merge dispatch. Reconcile before retrying.
+    service: [tests, postgres]
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
+  review:
+    role: self-reviewer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Trace exact source and target identities through both adapters. Refuse stale evidence
+      and any route that leaks credentials to a steward.
+    service: { observe: [tests, postgres] }
+    environment: host
+    shell:
+      include: [source, coordination, escalation, quality]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol

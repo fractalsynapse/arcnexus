@@ -17,10 +17,11 @@ interface Props extends YamlFields {
   multiline?: boolean;
   entry?: string;
   reference?: PurposeFamily;
+  nested?: { key: string; label: string; entry: string };
 }
 
 /** Edit supported list values in the same YAML draft, with optional ordering and membership controls. */
-export function ArchitectureYamlList(props: Props) {
+export function ArchitectureYamlList(props: Props): ReactNode {
   const { document, editList, path, label, description, entry, textKey, reference } = props;
   const entries = yamlValue(document, path);
   const values = Array.isArray(entries) ? entries : [];
@@ -41,7 +42,7 @@ export function ArchitectureYamlList(props: Props) {
           move: !reference && editList ? (from, to) => editList(path, { from, to }) : undefined,
           remove: entry && editList ? (index) => editList(path, { remove: index }) : undefined,
           add: add || undefined,
-          render: (value, index) => listEntry(props, value, index),
+          render: (value, index) => entryFields(props, value, index),
         })
       : h(
           'p',
@@ -84,5 +85,25 @@ function editableReference(input: ReactNode, family: PurposeFamily, id: string) 
     { className: 'arc-architecture-reference' },
     input,
     h(ArchitectureReferencePurpose, { family, id }),
+  );
+}
+
+/** Keep conditional references adjacent to their capability when reordering the list. */
+function entryFields(props: Props, value: unknown, index: number) {
+  const input = listEntry(props, value, index);
+  const { nested, document, update, editList, path } = props;
+  if (!nested) return input;
+  return h(
+    'div',
+    { className: 'arc-platform-stack' },
+    input,
+    h(ArchitectureYamlList, {
+      document,
+      update,
+      editList,
+      path: [...yamlPath(path), index, nested.key],
+      label: nested.label,
+      entry: nested.entry,
+    }),
   );
 }

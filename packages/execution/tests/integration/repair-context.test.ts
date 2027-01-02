@@ -1,3 +1,5 @@
+import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
+import { Coordination } from '../../../coordination/src/index.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +8,7 @@ import test, { type TestContext } from 'node:test';
 import { Agent } from '../../../agent/src/index.js';
 import { Architecture, type TaskContext } from '../../../architecture/src/index.js';
 import { activities, type Milestone } from '../../../direction/src/index.js';
-import { steward } from '../../src/index.js';
+import { Execution, requireActivityVerification, steward } from '../../src/index.js';
 import { StewardFixture } from '../fixtures/steward.js';
 import { TestingRewindFixture, rewindMilestone } from '../fixtures/testing-rewind.js';
 
@@ -30,6 +32,15 @@ function repairedTask(t: TestContext, completed: boolean) {
       activity: 'testing',
       reason: 'Add missing regression',
       evidence: [],
+    },
+  });
+  task.record({
+    activation: {
+      milestone: milestone.id,
+      owner: milestone.owner,
+      index: 1,
+      step: 'testing',
+      outcome: { kind: 'completed', summary: testingCheckpoint.summary, evidence: [] },
     },
   });
   if (completed) task.record({ position: { completed: 0, activities: { original: 2 } } });
@@ -105,7 +116,7 @@ const originalReplay = {
 /** Retain an edit and complete answer artifacts before the second rewind. */
 function replayEvidence(fixture: TestingRewindFixture) {
   const receipt = fixture.task.edits('owner', 'testing', [
-    { path: 'fixture.txt', expected: null, content: 'retained edit\n' },
+    { path: 'tests/fixture.txt', expected: null, content: 'retained edit\n' },
   ]);
   const answer = '  Complete clarification\nwith its second line.  ';
   const report = 'Complete research findings\nincluding the final line.\n';
@@ -182,9 +193,11 @@ test('nested findings and retained progress survive journal reopening and later 
   assert.deepEqual(plan.plan.milestones[0], rewindMilestone);
 });
 
+const testingCheckpoint = { step: 'testing', summary: 'Reproduced the public failure' };
 for (const completed of [false, true]) {
   test(`repair context identifies whether the rewind target has completed: ${completed}`, async (t) => {
     const task = repairedTask(t, completed);
+    const expected = completed ? testingCheckpoint : undefined;
     t.mock.method(
       task,
       'activate',
@@ -194,6 +207,7 @@ for (const completed of [false, true]) {
           localRepair: { targetCompleted: boolean };
         };
         assert.equal(context.localRepair.targetCompleted, completed);
+        assert.deepEqual((data.assignment as Record<string, unknown>).lastCheckpoint, expected);
         assert.equal(JSON.stringify(data.assignment).split('Add missing regression').length - 1, 1);
         assert.deepEqual(
           context.completedActivities,
@@ -212,3 +226,113 @@ for (const completed of [false, true]) {
     assert.equal(result.kind, 'completed');
   });
 }
+
+test('activity completion overlaps the captured service pair, drains both and stops on failure', async (t) => {
+  const task = repairedTask(t, false);
+  const original = task.capture;
+  const commands = ['local', 'managed', 'after'];
+  task.capture = {
+    ...original,
+    inspectVerification: (owner, activity) => {
+      const item = original.inspectVerification(owner, activity);
+      const shell = {
+        ...item.grants.shell,
+        verification: commands,
+        checkServices: { managed: 'tests' },
+        parallelWith: { managed: 'local' },
+      };
+      return { ...item, grants: { ...item.grants, shell } };
+    },
+  };
+  const order: string[] = [];
+  t.mock.method(task, 'check', async (id: string) => {
+    order.push(id);
+    await Promise.resolve();
+    order.push('done ' + id);
+    return { id, status: id === 'local' ? 1 : 0, log: id + '.log' };
+  });
+  await assert.rejects(
+    requireActivityVerification(task, { component: 'owner', activity: 'implementation' }, t.signal),
+    /local failed/,
+  );
+  assert.deepEqual(order, ['local', 'managed', 'done local', 'done managed']);
+});
+
+test('Testing plans observable coverage per criterion before editing on a rewind', async (t) => {
+  const { coveragePlan, completionPlan } = await new TestingRewindFixture(t).context();
+  assert.deepEqual(
+    coveragePlan.criteria,
+    rewindMilestone.criteria.map(({ id }) => id),
+  );
+  assert.deepEqual(coveragePlan.scenarios, [
+    { criterion: 'fixed', outcome: rewindMilestone.criteria[0]!.description, observations: [] },
+  ]);
+  assert.match(coveragePlan.beforeEditing, /negative/);
+  assert.match(coveragePlan.handoff, /uncovered/);
+  assert.equal(completionPlan, undefined);
+});
+
+test('Implementation sees automatic checks and freshness boundaries without optional grants', async (t) => {
+  const fixture = new TestingRewindFixture(t);
+  fixture.activity = 'implementation';
+  const original = fixture.task.capture;
+  const verification = ['compile', 'service'];
+  fixture.task.capture = {
+    ...original,
+    inspectVerification: (owner, activity) => {
+      const item = original.inspectVerification(owner, activity);
+      const shell = {
+        ...item.grants.shell,
+        verification,
+        checkServices: { service: 'tests' },
+      };
+      return { ...item, grants: { ...item.grants, shell } };
+    },
+  };
+  const { coveragePlan, completionPlan } = await fixture.context();
+  assert.equal(coveragePlan, undefined);
+  assert.deepEqual(completionPlan.automatic, verification);
+  assert.deepEqual(completionPlan.service, ['service']);
+});
+
+test('one completion reply cannot schedule the same passing request twice', async (t) => {
+  const { task } = new TestingRewindFixture(t);
+  const id = 'npm test -- owner';
+  const check = t.mock.method(task, 'check', async () => ({ id, status: 0, log: 'passed.log' }));
+  t.mock.method(task, 'activate', async () => ({
+    kind: 'completed',
+    edits: [],
+    checks: [
+      { id, expected: 'pass' },
+      { id, expected: 'pass' },
+    ],
+  }));
+  const result = await steward(
+    new Agent(new Architecture()),
+    task,
+    rewindMilestone,
+    'implementation',
+    t.signal,
+  );
+  assert.equal(result.kind, 'completed');
+  assert.equal(check.mock.callCount(), 1);
+});
+
+test('hosted preparation verifies the initial catalog before any steward is activated', async (t) => {
+  const fixture = new AdoptionFixture(t);
+  fixture.controlAvailability(t);
+  const { task } = fixture;
+  Object.defineProperty(task.journal, 'stagingReceipt', { value: 'isolated' });
+  const execution = new Execution(
+    fixture.architecture,
+    new Coordination(task.config.storage),
+    task.config.storage,
+  );
+  await execution.prepare(task, '10', t.signal);
+  const records = task.observations<{
+    commandAvailability?: { revision: string; receipt: string };
+  }>();
+  const probe = records.findLast((e) => e.commandAvailability)?.commandAvailability;
+  assert.equal(probe?.revision, task.capture.source.revision);
+  assert.equal(probe?.receipt, 'isolated');
+});

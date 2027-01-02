@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { readGit as git, readGitLog } from '../../foundation/src/index.js';
 import type { GuidanceSource } from '../../manager/src/index.js';
 
@@ -6,6 +7,7 @@ export interface ProjectSource extends GuidanceSource {
   readonly revision: string;
   readonly remote: string;
   readonly files?: readonly string[];
+  relativeImports?(): readonly { file: string; target: string }[];
   log?(args: readonly string[], signal: AbortSignal): Promise<string>;
   changedSince?(commit: string): readonly { path: string; kind: string }[];
   containingAny?(terms: readonly string[]): readonly string[];
@@ -29,9 +31,8 @@ export function openProject(directory: string, requested = 'HEAD'): ProjectSourc
   const remote = git(root, 'config', '--get', 'remote.origin.url').trim();
   const entries = git(root, 'ls-tree', '-rz', revision).split('\0').filter(Boolean);
   const paths = Object.freeze(entries.map((entry) => entry.slice(entry.indexOf('\t') + 1)));
-  const files = Object.freeze(
-    paths.filter((_, index) => /^100(?:644|755) blob /.test(entries[index]!)),
-  );
+  const files = Object.freeze(paths.filter((_, i) => /^100(?:644|755) blob /.test(entries[i]!)));
+  const imports = () => relativeImports(root, revision, files);
   const containingAny = (terms: readonly string[]) => {
     if (!terms.length) return [];
     const patterns = terms.flatMap((term) => ['-e', term]);
@@ -47,6 +48,7 @@ export function openProject(directory: string, requested = 'HEAD'): ProjectSourc
     files,
     log: (args: readonly string[], signal: AbortSignal) =>
       capturedLog(root, revision, files, args, signal),
+    relativeImports: imports,
     changedSince: (commit: string) => changedPaths(root, revision, commit),
     containingAny,
     containing: (literal: string) => containingAny([literal]),
@@ -180,4 +182,33 @@ async function capturedLog(
   )
     throw new Error('Unavailable git log arguments or untracked path');
   return readGitLog(root, revision, paths, oneline, signal);
+}
+
+/** Advisory literal import sites from the immutable tree. The compiler remains authoritative. */
+function relativeImports(root: string, revision: string, files: readonly string[]) {
+  const known = new Set(files);
+  const lines = git(
+    root,
+    'grep',
+    '-I',
+    '-z',
+    '-E',
+    `(from|import)[[:space:]]+['"]\\.`,
+    revision,
+    '--',
+    '*.ts',
+  );
+  return lines.split('\n').flatMap((line) => {
+    const [origin, text] = line.split('\0');
+    if (!origin?.startsWith(revision + ':') || !text) return [];
+    const file = origin.slice(revision.length + 1);
+    if (!known.has(file)) return [];
+    return Array.from(text.matchAll(/\b(?:from|import)\s+['"](\.\.?\/[^'"]+)['"]/g)).flatMap(
+      (match) => {
+        const path = posix.join(posix.dirname(file), match[1]!);
+        const target = path.replace(/\.js$/, '.ts');
+        return known.has(target) ? [{ file, target }] : [];
+      },
+    );
+  });
 }

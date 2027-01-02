@@ -1,4 +1,5 @@
-import { Agent } from '../../agent/src/index.js';
+import { validateAvailability } from './architecture-adoption.js';
+import { Agent, AgentActivityHold } from '../../agent/src/index.js';
 import { foregroundTools } from './foreground-tools.js';
 import { architectInvocation } from '../../architecture/src/index.js';
 import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
@@ -26,6 +27,7 @@ import {
 } from './goals.js';
 import type { CodexHarness } from './codex-harness.js';
 import { preflight, type HostConfig } from './host-config.js';
+import { rejectLegacyExecutionConfiguration } from './legacy-config.js';
 import { ownerEvidenceDigest } from './review-observations.js';
 import { registeredContextEvidence } from './context-evidence.js';
 import { HostTask, hostTask } from './index.js';
@@ -74,7 +76,6 @@ export class Execution {
     private readonly harness?: CodexHarness,
     private readonly workCheckpoint?: WorkCheckpointPublisher,
     private readonly collaboration?: HostConfig['collaboration'],
-    private readonly testStackSocket?: string,
     private readonly projectTools?: HostConfig['projectTools'],
   ) {}
 
@@ -135,24 +136,18 @@ export class Execution {
           config.capture.source.remote,
           input.goal,
           fresh,
-          this.receiptScope(scope, input.continuation),
+          this.coordination.receiptScope(scope, input.continuation),
           Boolean(
             input.architecture || input.scope === 'refine' || input.planning === 'recommendation',
           ),
         );
   }
 
-  /** Retain the logical root identity when an authorized retry uses a new transport receipt. */
-  private receiptScope(scope?: string, continuation?: TaskInput['continuation']) {
-    const current = this.coordination.exclusiveReceipt;
-    if (!current) return scope;
-    const receipt = continuation ? continuation.scopeReceipt : current;
-    return receipt ? JSON.stringify([receipt, scope]) : scope;
-  }
-
   /** Capture current staging for assessments while retaining ordinary task admission checks. */
   private configuration(input: TaskInput, parent?: TaskSession) {
+    rejectLegacyExecutionConfiguration(input, 'task');
     const capture = this.architecture.capture(input.directory);
+    rejectLegacyExecutionConfiguration(capture.project, 'project');
     const fresh = requiresFreshCapture(input, parent);
     const refresh = fresh && (parent || !this.coordination.exclusiveReceipt);
     const selected =
@@ -161,14 +156,12 @@ export class Execution {
         : capture;
     const goals = recoveryGoalCapture(this.architecture, selected, input, this.runtime);
     requireCapturedGoal(goals, input);
-    if (Object.values(selected.components).some((component) => !component.activityFlow))
-      throw new Error(
-        'Admission requires explicit component activity flows. Update the project catalog first.',
-      );
+    requireActivityFlows(selected);
     validateActivityFlows(selected);
     verifyContinuation(input.continuation, selected, !refresh);
     return {
       ...preflight(selected, this.storage, fresh, this.coordination.independentHosted),
+      focusedRecommendation: input.focusedRecommendation,
       documentationDirectories: input.documentationDirectories,
       stagingRecovery: input.stagingRecovery,
       contributor: input.contributor,
@@ -178,7 +171,6 @@ export class Execution {
       projectTools: this.projectTools,
       workCheckpoint: this.workCheckpoint,
       collaboration: this.collaboration,
-      testStackSocket: this.testStackSocket,
     };
   }
 
@@ -234,6 +226,13 @@ export class Execution {
       return prepareStagingRecovery(task, this.architecture, issue, signal);
     await task.setupWorkspace(issue, signal);
     if (task.guide) await refreshArchitecture(task, task.guide.proposal.id, signal, false);
+    else {
+      const prior = task
+        .observations<{ architectureAdoption?: { id: string } }>()
+        .findLast((event) => event.architectureAdoption)?.architectureAdoption;
+      if (prior) await refreshArchitecture(task, prior.id, signal);
+      else if (task.journal.stagingReceipt) await admitHostedTools(task, signal);
+    }
   }
 
   /** Reuse the retained issue branch when staging advances before hosted integration. */
@@ -336,6 +335,25 @@ export class Execution {
   }
 }
 
+/** Check provisioned tools and providers here. Baseline suites belong to infrastructure qualification. */
+async function admitHostedTools(task: HostTask, signal: AbortSignal) {
+  try {
+    await validateAvailability(task, task.capture, signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    const reason = error instanceof Error ? error.message : String(error);
+    task.note({
+      capabilityPrerequisite: {
+        execution: task.taskID,
+        revision: task.capture.source.revision,
+        runtime: task.config.runtime,
+        reason,
+      },
+    });
+    throw new AgentActivityHold('Hosted capability prerequisite: ' + reason, task.evidence);
+  }
+}
+
 /** Map unavailable project input to an SDK error without admitting a run. */
 function invalid(reason: string): Extract<TaskOutcome, { reason: string }> {
   return { kind: 'invalid', reason, evidence: [] };
@@ -350,4 +368,11 @@ function requiresFreshCapture(input: TaskInput, parent?: TaskSession) {
     input.productionObservation ||
     input.scope === 'refine',
   );
+}
+
+function requireActivityFlows(selected: HostConfig['capture']) {
+  if (Object.values(selected.components).some((component) => !component.activityFlow))
+    throw new Error(
+      'Admission requires explicit component activity flows. Update the project catalog first.',
+    );
 }

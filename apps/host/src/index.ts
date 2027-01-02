@@ -19,6 +19,7 @@ import {
 } from '../../../packages/coordination/src/index.js';
 import { direct, track } from '../../../packages/direction/src/index.js';
 import {
+  hostContribution,
   integrate,
   resume,
   type HostedStagingPublisher,
@@ -28,11 +29,12 @@ import {
 import {
   applicationStorage,
   approveStewardBatch,
+  verificationPrerequisite,
   hostTask,
-  executionPluginFor,
   reflect,
   steward,
 } from '../../../packages/execution/src/index.js';
+import { executionPluginFor } from '../../../packages/execution/src/execution-plugin.js';
 import { plannerPlugin } from '../../../packages/planner/src/index.js';
 import { verify } from '../../../packages/verification/src/index.js';
 import { workflowPlugin, type WorkflowServices } from '../../../packages/workflow/src/index.js';
@@ -50,20 +52,18 @@ export function hostPlugin(storage = applicationStorage(), production?: HostProd
   };
 }
 
-/** Use a PostgreSQL writer with the same Execution and Workflow plugins. */
-export function hostedHostPlugin(
-  storage: string,
-  assignment: HostedProject & {
-    runtime?: RuntimeImage;
-    harness?: 'app-server';
-    github?: GitHubCredential;
-    stagingPublisher?: HostedStagingPublisher;
-    stagingMerge?: StagingMerge;
-    collaboration?: CollaborationServices;
-    workCheckpoint?: WorkCheckpointPublisher;
-    testStackSocket?: string;
-  },
-) {
+type HostedAssignment = HostedProject & {
+  runtime?: RuntimeImage;
+  harness?: 'app-server';
+  github?: GitHubCredential;
+  stagingPublisher?: HostedStagingPublisher;
+  stagingMerge?: StagingMerge;
+  collaboration?: CollaborationServices;
+  workCheckpoint?: WorkCheckpointPublisher;
+  assignedReceipt?: string;
+};
+/** Use the same Execution and Workflow plugins with a hosted project coordination writer. */
+export function hostedHostPlugin(storage: string, assignment: HostedAssignment) {
   return mountHost(
     storage,
     (context) => context.provide('coordination', hostedProjectCoordination(assignment)),
@@ -77,7 +77,6 @@ export function hostedHostPlugin(
     assignment.harness,
     assignment.collaboration,
     assignment.workCheckpoint,
-    assignment.testStackSocket,
   );
 }
 
@@ -90,14 +89,12 @@ function mountHost(
   harness?: 'app-server',
   collaboration = projectCollaborationServices(github),
   workCheckpoint?: WorkCheckpointPublisher,
-  testStackSocket?: string,
 ) {
   return async (context: Context) => {
     await context.use(coordination);
     await context.use(collaborationServicesPlugin(collaboration));
-    await context.use(
-      executionPluginFor(storage, runtime, github, harness, workCheckpoint, true, testStackSocket),
-    );
+    const execution = executionPluginFor(storage, runtime, github, harness, workCheckpoint, true);
+    await context.use(execution);
     await context.use(plannerPlugin);
     if (publisher) await installGitDelivery(context, publisher.remote, github, publisher.merge);
     await context.use(nativeWorkflow(publisher?.dispatch));
@@ -160,17 +157,27 @@ function services(context: Context, publisher?: HostedStagingPublisher): Workflo
       revise: (session, plan, feedback, signal, standing) =>
         direct(context.agent, session, signal, { plan, feedback, standing }),
     },
-    agent: {
-      approveProtectedChanges: (session, milestone, signal) =>
-        approveStewardBatch(hostTask(session), agent, milestone, signal),
-      execute: (session, milestone, activity, signal) =>
-        steward(context.agent, session, milestone, activity, signal),
-    },
+    agent: agentServices(context),
     verification: {
       assess: (session, plan, candidate, signal) =>
         verify(context.agent, session, plan, candidate, signal),
     },
     delivery: deliveryService(context, publisher),
+  };
+}
+
+/** Keep guarded review separate from ordinary actor execution. */
+function agentServices(context: Context): WorkflowServices['agent'] {
+  const { agent } = context;
+  return {
+    verificationPrerequisite: (session, consumer, pending) =>
+      hostTask(session).guide
+        ? undefined
+        : verificationPrerequisite(session.capture, consumer, pending),
+    approveProtectedChanges: (session, milestone, signal) =>
+      approveStewardBatch(hostTask(session), agent, milestone, signal),
+    execute: (session, milestone, activity, signal) =>
+      steward(context.agent, session, milestone, activity, signal),
   };
 }
 
@@ -182,10 +189,12 @@ function deliveryService(
   const publisher: HostedGitDelivery | undefined = dispatch && {
     git: context.gitDelivery,
     dispatch,
+    retireTaskBranch: dispatch.retire,
     review: context.reviewProvider,
     checks: context.checksProvider,
   };
   return {
+    contribution: hostContribution,
     integrate: (session, candidate, verdict, signal) =>
       integrate(session, candidate, verdict, signal, publisher),
     resume: (session, signal, progress) => resume(session, signal, progress, publisher),

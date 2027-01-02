@@ -13,7 +13,25 @@ constraints:
 owns:
   - packages/verification
   - .arc/research/verification
+dependencies:
+  provides: [candidate-acceptance]
+  requires:
+    - capability: independent-review
+  build: [reviewer]
+  validation: [workflow]
 activityFlow:
+  include: [documentation, refactoring, correction, amendment]
+  verification:
+    after: review
+    regression: required
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -21,7 +39,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -55,14 +73,15 @@ activities:
     instructions: |-
       Identify the proof each gate requires, who executes it and when existing evidence
       becomes stale.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -70,26 +89,22 @@ activities:
     instructions: |-
       Exercise omitted or disabled required checks, changed digests, stale verdicts,
       incomplete criteria, provider interruption and correct reuse on identical inputs.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards:
       - investigation
       - readable-typescript
       - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -98,34 +113,10 @@ activities:
       Resolve the captured checklist through public operations. Retain actual exits and
       applicability, then validate the independent result against the same candidate and
       acceptance.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
-    data:
-      resources:
-        - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
-    standards:
-      - investigation
-      - readable-typescript
-      - agent-operating-protocol
-  review:
-    role: self-reviewer
-    profile: gpt-sol
-    conversation: engineering
-    instructions: |-
-      Check that changed evidence invalidates affected acceptance, that a skipped native
-      case remains unproved and that rejection returns actionable findings.
-    environment: host
-    shell:
-      include: [source, coordination, escalation]
     data:
       resources:
         - execution_evidence
@@ -134,3 +125,27 @@ activities:
       - investigation
       - readable-typescript
       - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
+  review:
+    role: self-reviewer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Check that changed evidence invalidates affected acceptance, that a skipped native
+      case remains unproved and that rejection returns actionable findings.
+    service: { observe: [tests, postgres] }
+    environment: host
+    shell:
+      include: [source, coordination, escalation, quality]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol

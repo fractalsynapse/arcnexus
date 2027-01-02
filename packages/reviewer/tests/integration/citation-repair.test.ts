@@ -72,7 +72,7 @@ class CitationScenario {
       },
       components: {},
       project: {
-        verifier: { component: 'reviewer', activity: 'assessment' },
+        council: [{ component: 'reviewer', activity: 'security', requiresResults: true }],
         checks: policy.checks,
       },
       inspectChecks: policy.inspectChecks,
@@ -103,6 +103,7 @@ class CitationScenario {
     if (this.repair === 'successive' && visit <= 2)
       return {
         kind: 'accepted',
+        feedback: 'Keep testing out-of-scope citations.',
         verification,
         candidate: candidate.digest,
         criteria: ['scope'],
@@ -111,6 +112,7 @@ class CitationScenario {
     const repairing = visit > 1;
     return {
       kind: 'accepted',
+      feedback: 'Keep testing out-of-scope citations.',
       verification,
       candidate:
         repairing &&
@@ -165,6 +167,7 @@ test('Reviewer repairs an invalid citation on the same candidate and original ch
   const verdict = await fixture.run();
   assert.deepEqual(verdict, {
     kind: 'accepted',
+    feedback: 'Keep testing out-of-scope citations.',
     candidate: candidate.digest,
     verification: verificationIdentity(fixture.task, plan, candidate, [fixture.observedCheck()]),
     criteria: ['scope'],

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { digest as contentDigest } from './edits.js';
+import type { CommandObservation } from './command-checks.js';
 import { isDeepStrictEqual } from 'node:util';
 import assert from 'node:assert/strict';
 import { Quality, qualityScopePrefix, type QualityScope } from '../../foundation/src/index.js';
@@ -92,4 +95,19 @@ function readSelection(
     'Invalid quality selection files',
   );
   return scope;
+}
+
+/** Hash retained bytes before decoding so distinct diagnostics cannot collapse to the same text. */
+export function logDigest(path: string) {
+  return contentDigest(readFileSync(path));
+}
+
+export function retainedCommand(event: CommandObservation) {
+  const { inputs, log, digest, selection, diagnosticOnly } = event;
+  if (diagnosticOnly) return false;
+  const bytes = readFileSync(log);
+  if (contentDigest(bytes) !== digest) return false;
+  const { scope } = inputs;
+  if (!scope || scope.applicability === 'owner-test-suites') return !selection;
+  return matchesSelection(scope.owner, scope.applicability, selection, bytes);
 }

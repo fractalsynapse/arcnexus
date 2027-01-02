@@ -46,6 +46,7 @@ export function sameCommandInputs(
   required: Parameters<typeof applicableCommand>[0],
 ) {
   return (
+    !event.diagnosticOnly &&
     event.command === required.command &&
     event.cwd === required.cwd &&
     isDeepStrictEqual(event.inputs, required.inputs)
@@ -57,7 +58,8 @@ export function latestCommand(
   required: Parameters<typeof applicableCommand>[0],
   events: readonly CommandObservation[],
 ): CommandObservation | undefined {
-  if (!completeInputs(required.inputs)) return;
+  if (('diagnosticOnly' in required && required.diagnosticOnly) || !completeInputs(required.inputs))
+    return;
   const latest = events.findLast((event) => sameCommandInputs(event, required));
   if (
     !latest ||
@@ -68,7 +70,7 @@ export function latestCommand(
     return;
   if (!isDeepStrictEqual(latest.stack, required.stack) || latest.status === null) return;
   try {
-    if (retainedCommand(latest)) return latest;
+    if (confirmedContribution(latest) && retainedCommand(latest)) return latest;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
@@ -132,4 +134,9 @@ function passed(required: readonly string[], checks: CommandObservation[]) {
         applicableCommand(event, checks) === event,
     )
   );
+}
+
+/** A process exit alone cannot establish an isolated check after release or loss. */
+export function confirmedContribution(event: CommandObservation) {
+  return event.contribution === undefined;
 }

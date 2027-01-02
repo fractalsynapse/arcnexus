@@ -10,3 +10,13 @@ export const workflowRunLane = z.strictObject({
   result: z.string().nullable(),
 });
 export type WorkflowRunLane = z.output<typeof workflowRunLane>;
+
+/** Project the outstanding contribution without exposing credentials or writer leases. */
+export const pendingCheck = z
+  .strictObject({
+    owner: z.string(),
+    activity: z.string(),
+    command: z.string(),
+    provider: z.string(),
+  })
+  .nullish();

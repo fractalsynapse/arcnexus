@@ -15,7 +15,21 @@ owns:
   - AGENTS.md
   - .agents
   - .arc/research/manager
+dependencies:
+  provides: [installation]
 activityFlow:
+  include: [documentation, refactoring, correction, amendment]
+  verification:
+    after: review
+    regression: required
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -23,7 +37,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -57,14 +71,15 @@ activities:
     instructions: |-
       Explain discovery, precedence and update authority. Link to the canonical project rule
       or procedure.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -72,61 +87,11 @@ activities:
     instructions: |-
       Exercise nested paths, inherited bytes, missing references, changed source and an
       activation retained across adoption.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
-    data:
-      resources:
-        - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-    standards:
-      - investigation
-      - readable-typescript
-      - agent-operating-protocol
-  implementation:
-    role: systems-engineer
-    profile: gpt-sol
-    conversation: engineering
-    instructions: |-
-      Resolve and validate scoped guidance through the public entry. Preserve original
-      source attribution and apply newly approved content only at a trusted boundary.
-    environment: host
-    shell:
-      include: [source, changes, archiving, quality, escalation]
-    data:
-      resources:
-        - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
-    standards:
-      - investigation
-      - readable-typescript
-      - agent-operating-protocol
-  review:
-    role: self-reviewer
-    profile: gpt-sol
-    conversation: engineering
-    instructions: |-
-      Check rendered guidance against the admitted source and verify that inherited content,
-      required review and ownership remain intact.
-    environment: host
-    shell:
-      include: [source, coordination, escalation]
     data:
       resources:
         - execution_evidence
@@ -135,3 +100,49 @@ activities:
       - investigation
       - readable-typescript
       - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
+  implementation:
+    role: systems-engineer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Resolve and validate scoped guidance through the public entry. Preserve original
+      source attribution and apply newly approved content only at a trusted boundary.
+    service: [tests, postgres]
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
+  review:
+    role: self-reviewer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Check rendered guidance against the admitted source and verify that inherited content,
+      required review and ownership remain intact.
+    service: { observe: [tests, postgres] }
+    environment: host
+    shell:
+      include: [source, coordination, escalation, quality]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol

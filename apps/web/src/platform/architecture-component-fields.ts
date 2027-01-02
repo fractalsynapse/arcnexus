@@ -39,6 +39,7 @@ export function ArchitectureComponentFields(fields: YamlFields): ReactElement {
     { className: 'arc-platform-stack' },
     componentOverview(fields),
     componentGuidance(fields),
+    dependencyFields(fields),
     h(ArchitectureActivityFields, {
       fields,
       activities: activities && typeof activities === 'object' ? Object.keys(activities) : [],
@@ -80,6 +81,40 @@ function componentGuidance(fields: YamlFields) {
       sections: guidance.map(({ title, ...section }) => ({
         title,
         content: h(ArchitectureYamlList, { ...fields, ...section, label: title }),
+      })),
+    }),
+  );
+}
+
+const groups = [
+  ['provides', 'Capabilities', 'capability'],
+  ['delivers', 'Deliverables', 'deliverable'],
+  ['requires', 'Requirements', 'requirement'],
+  ['services', 'Services', 'service'],
+  ['build', 'Build', 'build dependency'],
+  ['validation', 'Validation', 'validation component'],
+  ['exclusive', 'Exclusive resources', 'exclusive resource'],
+] as const;
+
+function dependencyFields(fields: YamlFields) {
+  return h(
+    FormSection,
+    { title: 'Execution dependencies' },
+    h(Tabs, {
+      label: 'Component dependencies',
+      divided: true,
+      sections: groups.map(([key, title, entry]) => ({
+        title,
+        content: h(ArchitectureYamlList, {
+          ...fields,
+          path: ['dependencies', key],
+          label: title,
+          entry,
+          ...(key === 'requires' && {
+            textKey: 'capability',
+            nested: { key: 'when', label: 'Applicable sequences', entry: 'sequence' },
+          }),
+        }),
       })),
     }),
   );

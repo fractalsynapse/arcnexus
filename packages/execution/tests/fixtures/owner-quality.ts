@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { resolveCapabilities, type Capture } from '../../../architecture/src/index.js';
 import { commandChecks, type CommandObservation } from '../../src/index.js';
-import { writeSnapshot } from '../../src/test-stack.js';
+import { writeSnapshot } from '../../src/snapshot.js';
 import assert from 'node:assert/strict';
 
 /** Run the actual shared quality implementation inside the production Bubblewrap check boundary. */

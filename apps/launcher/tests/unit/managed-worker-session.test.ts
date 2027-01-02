@@ -1,3 +1,4 @@
+import { checkout, storage } from '../../src/host-runtime.js';
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -6,7 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test, { type TestContext } from 'node:test';
-import { AppServerConnection } from '../../../../packages/execution/src/app-server.js';
+import {
+  AppServerConnection,
+  managedCodexWorker as endpoint,
+} from '../../../../packages/execution/src/app-server.js';
 import { LocalMcp } from '../../../../packages/execution/src/mcp.js';
 import { ManagedWorkers } from '../../src/managed-workers.js';
 import { relayManagedTools } from '../../src/managed-tool-relay.js';
@@ -14,7 +18,7 @@ import { ManagedWorkerSession, workerThreadInput } from '../../src/managed-worke
 
 export const suite = { owner: 'launcher-app', level: 'unit', tags: ['host'] } as const;
 
-const active = { root: '/var/lib/arcnexus/repository', storage: '/var/lib/arcnexus/state/receipt' };
+const active = { root: checkout, storage: join(storage, 'receipt') };
 const configuration = {
   cwd: active.root,
   model: 'fixture',
@@ -29,7 +33,15 @@ test('managed workers use only the assigned checkout or a materialized activity 
   assert.equal(workerThreadInput(configuration, active).cwd, active.root);
   const worktree = active.storage + '/' + scope + '/runs/7/worktree';
   assert.equal(workerThreadInput({ ...configuration, cwd: worktree }, active).cwd, worktree);
-  for (const cwd of ['/run/arcnexus', active.root + '/../credentials', worktree + '/../secrets'])
+  for (const cwd of [
+    '/workspace/',
+    '/workspace/subdir',
+    '/workspace/../workspace',
+    worktree.replace('/receipt/', '/sibling/'),
+    '/run/arcnexus',
+    active.root + '/../credentials',
+    worktree + '/../secrets',
+  ])
     assert.throws(() => workerThreadInput({ ...configuration, cwd }, active));
 });
 
@@ -50,6 +62,7 @@ test('two worker sockets share native transport without sharing account or threa
   const second = await fixture.worker('worker-b');
   const started = await first.request('thread/start', {
     ...configuration,
+    cwd: '/workspace',
     environments: [{ environmentId: 'foreign' }],
   });
   assert.deepEqual(started, { thread: { id: 'thread-1' }, model: 'reported' });
@@ -85,7 +98,7 @@ test('a native connection reaches only the ongoing activity tool socket', async 
   assert.equal(response.status, 200);
   assert.deepEqual(
     (await response.json()).result.tools.map((tool: { name: string }) => tool.name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
   assert.equal((await fetch(new URL('/another-tool', relay.url))).status, 404);
 });
@@ -118,6 +131,30 @@ test('a worker cannot recycle its thread without terminal native evidence', asyn
   );
 });
 
+test('executor registration waits for the Host control connection', async (t) => {
+  const calls: string[] = [];
+  const account = {
+    request: async (method: string) => {
+      calls.push(method);
+      return {};
+    },
+    signal: new AbortController().signal,
+  } as unknown as AppServerConnection;
+  const manager = new ManagedWorkers(account);
+  t.after(() => manager.close());
+  const lease = await manager.allocate('ordering', active.root, active.storage);
+  const attach = (
+    lease as unknown as { attachPublished(address: string): Promise<void> }
+  ).attachPublished('127.0.0.1:41234');
+  await Promise.resolve();
+  assert.equal(calls.includes('environment/add'), false);
+  const socket = createConnection(join(lease.control, endpoint.listener));
+  t.after(() => socket.destroy());
+  await once(socket, 'connect');
+  await attach;
+  assert.equal(calls.includes('environment/add'), true);
+});
+
 test('finished receipts recycle executor registrations with fresh bearers', async (t) => {
   const connection = new AppServerConnection(new PassThrough(), new PassThrough());
   const manager = new ManagedWorkers(connection);
@@ -144,6 +181,9 @@ function fixtureTools() {
 /** Emulate one native server while exercising the actual worker broker sockets. */
 class BrokerFixture {
   reportedModel?: string;
+  account = 'user@fixture.test';
+  incompatible = false;
+  foreignWorkspace = false;
   readonly events = new EventEmitter();
   private readonly peers = new Map<string, ManagedWorkerSession>();
   readonly calls: { method: string; params: Record<string, unknown> }[] = [];
@@ -163,7 +203,7 @@ class BrokerFixture {
   }
 
   /** Connect a Host over the exact per-worker protocol tested in production. */
-  async worker(environment: string) {
+  async worker(environment: string, request = 'receipt') {
     const path = join(this.workspace, environment);
     let peer: ManagedWorkerSession | undefined;
     const socket = createServer((client) => {
@@ -174,6 +214,7 @@ class BrokerFixture {
           ...active,
           environment,
           tools: this.workspace,
+          lineage: { home: this.workspace, remote: 'project', request },
         },
         Promise.resolve(),
       );
@@ -219,19 +260,35 @@ class BrokerFixture {
       const settings = this.calls.findLast((c) => c.method === 'thread/settings/update')!.params;
       const thread = {
         id: settings.threadId,
+        environments: this.foreignWorkspace ? binding('foreign') : settings.environments,
+        status: { type: 'idle' },
+        ephemeral: false,
         model: this.reportedModel ?? settings.model,
         reasoningEffort: settings.effort,
       };
       this.input.write(JSON.stringify({ id: request.id, result: { thread } }) + '\n');
       return;
     }
-    const result =
-      request.method === 'thread/start'
-        ? { thread: { id: 'thread-' + ++this.count }, model: 'reported' }
-        : request.method === 'turn/start'
-          ? { turn: { id: 'turn-1' } }
-          : {};
+    const result = this.result(request.method, request.params);
     this.input.write(JSON.stringify({ id: request.id, result }) + '\n');
+  }
+
+  /** Return transport-only state, without invoking an agent. */
+  private result(method: string, params: Record<string, unknown>) {
+    if (method === 'account/read')
+      return { account: { type: 'chatgpt', email: this.account, workspaceName: null } };
+    if (method === 'turn/start') return { turn: { id: 'turn-1' } };
+    const create = method === 'thread/start';
+    if (!create && method !== 'thread/resume') return {};
+    const prior = this.incompatible ? 'alien' : params.threadId;
+    return {
+      thread: {
+        id: create ? 'thread-' + ++this.count : prior,
+        ephemeral: create ? params.ephemeral : false,
+        status: { type: 'idle' },
+      },
+      model: 'reported',
+    };
   }
 }
 
@@ -255,7 +312,7 @@ test('a completed turn permits a correction on the same worker thread', async (t
   await worker.request('thread/unsubscribe', { threadId });
 });
 
-test('idle conversations can be revisited with an explicit turn model but cannot overlap', async (t) => {
+test('conversations sharing one relay can be revisited with a new model but cannot overlap', async (t) => {
   const fixture = new BrokerFixture(t);
   const worker = await fixture.worker('worker-a');
   const open = () => worker.request('thread/start', configuration);
@@ -297,4 +354,80 @@ test('a mismatched settings readback stops a model transition before inference',
   };
   await assert.rejects(worker.request('turn/start', params), /model mismatch/);
   assert.ok(!fixture.calls.some((c) => c.method === 'turn/start'));
+});
+
+const continuity = { key: 'd'.repeat(64) };
+const recover = { ...configuration, continuity: { ...continuity, expected: 'thread-1' } };
+
+test('EX-45 a replaced worker resumes only its pinned native thread with a new environment and relay', async (t) => {
+  const f = new BrokerFixture(t);
+  const a = await f.worker('old');
+  await a.request('thread/start', { ...configuration, continuity });
+  const b = await f.worker('replacement');
+  await assert.rejects(b.request('thread/start', recover), /active/);
+  await f.closeWorker('old');
+  const restored = await b.request('thread/start', recover);
+  assert.deepEqual(restored, { thread: { id: 'thread-1' }, model: 'reported' });
+  const starts = f.calls.filter((c) => c.method === 'thread/start');
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0]?.params.ephemeral, false);
+  const resumed = f.calls.find((c) => c.method === 'thread/resume')!.params;
+  assert.equal(resumed.threadId, 'thread-1');
+  assert.notDeepEqual(resumed.config, starts[0]?.params.config);
+  assert.deepEqual(
+    f.calls.findLast((c) => c.method === 'thread/settings/update')?.params.environments,
+    binding('replacement'),
+  );
+  assert(!f.calls.some((c) => c.method === 'turn/start'));
+});
+
+test('EX-45 a missing record, foreign receipt, account, workspace or wrong native ID cannot start a substitute', async (t) => {
+  const f = new BrokerFixture(t);
+  const worker = await f.worker('original');
+  await assert.rejects(worker.request('thread/start', recover));
+  await worker.request('thread/start', { ...configuration, continuity });
+  await f.closeWorker('original');
+  const other = await f.worker('foreign', 'elsewhere');
+  await assert.rejects(other.request('thread/start', recover));
+  const b = await f.worker('recovery');
+  await assert.rejects(b.request('thread/resume', { threadId: 'thread-1' }));
+  await assert.rejects(
+    b.request('thread/start', { ...recover, continuity: { ...continuity, expected: 'thread-2' } }),
+  );
+  const account = f.account;
+  f.account = 'replacement@fixture.test';
+  await assert.rejects(b.request('thread/start', recover));
+  f.account = account;
+  assert(!f.calls.some((c) => c.method === 'thread/resume'));
+  f.foreignWorkspace = true;
+  await assert.rejects(b.request('thread/start', recover));
+  f.foreignWorkspace = false;
+  f.incompatible = true;
+  await assert.rejects(b.request('thread/start', recover));
+  assert.equal(f.calls.filter((c) => c.method === 'thread/start').length, 1);
+  assert(!f.calls.some((c) => c.method === 'turn/start'));
+});
+
+test('distinct active relay bindings can overlap on one worker without interrupting siblings', async (t) => {
+  const fixture = new BrokerFixture(t);
+  const worker = await fixture.worker('worker-a');
+  const start = async (threadId: string, params: Record<string, unknown>) => {
+    await worker.request('thread/start', params);
+    await worker.request('turn/start', {
+      threadId,
+      input: [{ type: 'text', text: 'assessment', text_elements: [] }],
+      effort: 'medium',
+    });
+  };
+  await start('thread-1', configuration);
+  const config = {
+    ...configuration.config,
+    mcp_servers: { arcnexus: { url: 'http://127.0.0.1/7ded4ddc-e0ca-4ad2-9981-a26d57bbf5b9' } },
+  };
+  await start('thread-2', { ...configuration, config });
+  fixture.finish('thread-2', 'completed');
+  await worker.request('thread/unsubscribe', { threadId: 'thread-2' });
+  await assert.rejects(worker.request('thread/unsubscribe', { threadId: 'thread-1' }), /active/);
+  fixture.finish('thread-1', 'completed');
+  await worker.request('thread/unsubscribe', { threadId: 'thread-1' });
 });

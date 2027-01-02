@@ -29,7 +29,7 @@ async function projectDatabase() {
       );
     } else
       throw new Error(
-        'Use migrate, rehearse-import <project> <storage>, import-evidence <project> <storage>, cutover <project> <storage>, adopt-plan-runtime or adopt-architect-runtime <checkout> <approval.json>',
+        'Use migrate, rehearse-import <project> <storage>, import-evidence <project> <storage>, cutover <project> <storage>, adopt-task-runtime, adopt-plan-runtime or adopt-architect-runtime <checkout> <approval.json>',
       );
   } finally {
     await database.end();
@@ -61,7 +61,11 @@ async function projectCommand(
   project: string,
   storage: string,
 ) {
-  if (command === 'adopt-plan-runtime' || command === 'adopt-architect-runtime')
+  if (
+    command === 'adopt-task-runtime' ||
+    command === 'adopt-plan-runtime' ||
+    command === 'adopt-architect-runtime'
+  )
     return adoptRuntimeCommand(command, setup, project, storage);
   const { remote } = new Architecture().capture(project).source;
   if (command === 'import-evidence' && process.env.ARC_ISOLATED_REVIEW === '1')

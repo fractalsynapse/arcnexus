@@ -29,6 +29,7 @@ export interface JournalStore extends JournalReader {
 
 export interface JournalBackend {
   independentHosted?: boolean;
+  roundPrefix?: string;
   exclusiveReceipt?: string;
   key(remote: string): string;
   open(remote: string): JournalStore;

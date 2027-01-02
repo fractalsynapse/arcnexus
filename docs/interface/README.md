@@ -9,7 +9,8 @@ A contract states the obligations dependents can observe. Its scenario IDs ancho
 acceptance and survive implementation changes. Deferred scenarios are outside the
 first build. Keep changed scenarios and text together with the architect's decision.
 
-Before changing the repository, identify the governing clauses and verify that the
+Apply the [project decision policy](arcnexus-project.md#local-exploration-and-remote-staging)
+first. Outside that scope, identify the governing clauses and verify that the
 request fits them. On conflict, state the clause and the consequence, propose a
 change to the request or contract, and wait for the architect's decision. The
 architect alone accepts, changes or supersedes a lock. A named delegation can

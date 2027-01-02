@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { type ExecutionReference } from '../../../../packages/coordination/src/execution-resources.js';
 import { useWorkspaceRoute, type CommandState } from '../../../../packages/ui/src/index.js';
-import { commandStatus, waitingGate } from './command-stream.js';
+import { commandStatus, waitingGate } from './command-status.js';
 import { useExecutionReceipt } from './execution-receipt.js';
 import { useResource } from './resource.js';
 import type { Project } from './session.js';

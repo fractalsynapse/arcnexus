@@ -1,3 +1,5 @@
+import { assessmentSurvey } from './structure.js';
+import { architectInvocation } from './architect-binding.js';
 import { fixes } from './compact-proposal.js';
 import type { Capture } from './catalog.js';
 import { prepareArchitectureProposal } from './decode-proposal.js';
@@ -21,18 +23,18 @@ export function architectAssignment(
 ) {
   const root = task.capture.project.knowledgeRoot ?? '.arc';
   const required = requiresOptimization(task, feedback);
+  const general = required && architectInvocation(task, feedback).mode === 'general';
   return {
     milestone: 'Architecture assessment',
     acceptance: [],
     evidence: findings ? [findings] : [],
     assignment: {
-      feedback: feedback,
+      feedback,
+      ...(general && { survey: assessmentSurvey(task.capture) }),
       responseRepair,
       previousResponse,
       correctionSchema: previousResponse === undefined ? undefined : z.toJSONSchema(correction),
-      direction: task.capture.source.paths.filter(
-        (path) => path.startsWith(`${root}/goals/`) || path.startsWith(`${root}/objectives/`),
-      ),
+      direction: directionPaths(task.capture, root),
       findings,
       answers: architectAnswers(task),
       response: responseShape(),
@@ -191,5 +193,11 @@ function declaredCapability(capture: Capture, id: string) {
     Object.values(environments).some(
       ({ commands, scripts }) => commands.includes(id) || scripts.includes(id),
     )
+  );
+}
+
+function directionPaths(capture: Capture, root: string) {
+  return capture.source.paths.filter(
+    (path) => path.startsWith(root + '/goals/') || path.startsWith(root + '/objectives/'),
   );
 }

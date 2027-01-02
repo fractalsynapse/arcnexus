@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { hostAssignmentSchema } from '../../src/index.js';
+import { hostAssignmentSchema, parseConfiguredHosts } from '../../src/index.js';
 
 export const suite = { owner: 'launcher-app', level: 'unit', tags: ['host'] } as const;
 
@@ -83,4 +83,20 @@ test('production assignable Hosts refuse missing receipts and credential homes w
     false,
   );
   assert.equal(hostAssignmentSchema.safeParse({ ...assignment, appServer: false }).success, false);
+});
+
+test('exploration cannot be enabled by a notice or a shared repository binding', () => {
+  assert.equal(
+    hostAssignmentSchema.safeParse({ ...assignment, localExploration: true }).success,
+    false,
+  );
+});
+
+test('removed isolation fields fail with an explicit migration error', () => {
+  for (const field of ['testStack', 'testStackSocket', 'postgresqlImage', 'assembly']) {
+    assert.throws(
+      () => parseConfiguredHosts([{ ...assignment, [field]: 'legacy' }]),
+      new RegExp(`Legacy host\\.${field} is no longer supported;.*development Compose`),
+    );
+  }
 });

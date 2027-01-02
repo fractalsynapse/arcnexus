@@ -83,7 +83,11 @@ export function capacityHttp(
       const operator = await authenticate(request);
       if (!operator) return error(401);
       return await operate(capacity, operator, request, path);
-    } catch {
+    } catch (cause) {
+      console.error(
+        'Capacity request failed:',
+        cause instanceof Error ? (cause.stack ?? cause.message) : String(cause),
+      );
       return error(400);
     }
   };

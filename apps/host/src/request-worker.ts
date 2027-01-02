@@ -7,10 +7,11 @@ import {
 } from '../../../packages/coordination/src/index.js';
 import type { RuntimeImage } from '../../../packages/foundation/src/runtime-image.js';
 import { textDigest } from '../../../packages/foundation/src/index.js';
-import type {
-  RoundOutcome,
-  TaskObserver,
-  TaskQuestion,
+import {
+  HostedWorkerInterrupted,
+  type RoundOutcome,
+  type TaskObserver,
+  type TaskQuestion,
 } from '../../../packages/workflow/src/index.js';
 
 interface Assignment {
@@ -21,6 +22,7 @@ interface Assignment {
   runtime?: RuntimeImage;
   request?: string;
   contributorPublication?: boolean;
+  yieldTarget?: () => string | undefined;
 }
 
 /** Run one durably admitted command using the normal Host services and journal. */
@@ -33,8 +35,10 @@ export async function runHostedRequest(
   signal.throwIfAborted();
   const request = await requests.claim(owner);
   if (!request) return false;
+  console.error('host-request-stage', request.id, 'claimed');
   const observer = new RequestObserver(requests, owner, request.id, request);
   const command = workflowRequest.parse(request.request);
+  console.error('host-request-stage', request.id, 'dispatch');
   const outcome = await withCancellation(requests, owner, request.id, signal, async (active) =>
     dispatchWorkflow(commands, owner.directory, command, observer, active, {
       invocation: request.id,
@@ -47,6 +51,8 @@ export async function runHostedRequest(
         : undefined,
     }),
   );
+  if (signal.aborted && signal.reason instanceof HostedWorkerInterrupted) throw signal.reason;
+  console.error('host-request-stage', request.id, 'settle', outcome.kind);
   await settleResult(requests, owner, request.id, observer, outcome);
   return true;
 }
@@ -60,10 +66,16 @@ async function settleResult(
   outcome: Awaited<ReturnType<typeof dispatchWorkflow>>,
 ) {
   await observer.bind;
+  if (outcome.kind === 'yielded') return requests.yieldAtBoundary(owner, id);
   if (outcome.kind === 'cancelled' && observer.bind && !observer.terminal) {
     if (owner.request) throw new Error('The interrupted receipt requires Host reconciliation');
     return;
   }
+  if (outcome.kind === 'blocked' && observer.pendingAdmission)
+    return requests.releaseClaim(owner, id, {
+      kind: 'deferred',
+      outcome: { ...outcome, kind: 'blocked' },
+    });
   const waiting = outcome.kind === 'blocked' || (outcome.kind === 'round' && !outcome.completed);
   await requests.settle(owner, id, outcome, waiting ? observer.held : undefined);
 }
@@ -80,8 +92,28 @@ class RequestObserver implements TaskObserver {
     private readonly requests: WorkflowRequests,
     private readonly owner: Assignment,
     private readonly id: string,
-    private readonly saved: { gate: WorkflowGate | null; reply: string | null },
+    private readonly saved: {
+      gate: WorkflowGate | null;
+      reply: string | null;
+      submittedAt: number | null;
+    },
   ) {}
+
+  /** An unobserved gate is not evidence that admission consumed the saved answer. */
+  get pendingAdmission() {
+    return (
+      !this.bind &&
+      !this.used &&
+      !this.held &&
+      this.saved.gate !== null &&
+      this.saved.reply !== null
+    );
+  }
+
+  /** Relay the immutable database submission time, independent of Host startup and retries. */
+  get submittedAt() {
+    return this.saved.submittedAt ?? undefined;
+  }
 
   /** Forward durable observations through the existing journal projection. */
   progress() {}
@@ -100,6 +132,12 @@ class RequestObserver implements TaskObserver {
       this.bind = this.requests.bind(this.owner, this.id, frame.taskID);
       void this.bind.catch(() => {});
     }
+  }
+
+  /** Validate a Launcher handoff against the durable queue. */
+  async shouldYield() {
+    const target = this.owner.yieldTarget?.();
+    return target ? this.requests.shouldYield(this.owner, this.id, target) : false;
   }
 
   /** Retain the accepted aggregate before closing the inventory round. */

@@ -4,36 +4,26 @@ import {
   type RepositoryInventory,
   type CheckInventory,
 } from './check-inventory.js';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import type { resolveCapabilities } from '../../architecture/src/index.js';
+import { workflowNames, type resolveCapabilities } from '../../architecture/src/index.js';
 import { digest as contentDigest } from './edits.js';
 import type { CommandService } from './command-channel.js';
-import { runStackCheck } from './test-stack.js';
+import { runServiceCheck } from './service-check.js';
 import { confinedBash } from './bash.js';
 import type { ProjectScript } from './project-scripts.js';
 import { guestWorkspace } from './check-sandbox.js';
-import { qualityEvidence, matchesSelection } from './quality-observation.js';
+import { qualityEvidence, logDigest } from './quality-observation.js';
 import {
   UnavailableCheck,
   missingSuites,
   runConfinedCheck,
   validateCheckExecutable,
 } from './check.js';
+import type { DevelopmentStack } from './development-stack.js';
 
-/** Hash retained bytes before decoding so distinct diagnostics cannot collapse to the same text. */
-export function logDigest(path: string) {
-  return contentDigest(readFileSync(path));
-}
-
-export function retainedCommand({ inputs, log, digest, selection }: CommandObservation) {
-  const bytes = readFileSync(log);
-  if (contentDigest(bytes) !== digest) return false;
-  const { scope } = inputs;
-  if (!scope || scope.applicability === 'owner-test-suites') return !selection;
-  return matchesSelection(scope.owner, scope.applicability, selection, bytes);
-}
+export { logDigest, retainedCommand } from './quality-observation.js';
 
 const keys = [
   'source',
@@ -45,19 +35,28 @@ const keys = [
   'services',
 ] as const;
 type Scope = NonNullable<Grants['shell']['checkScopes']>[string];
-type Inputs = Record<(typeof keys)[number], string> & { inventory?: string; scope?: Scope };
+type Inputs = {
+  postgresql?: import('../../coordination/src/index.js').RequiredCheckAssignment;
+} & Record<(typeof keys)[number], string> & { inventory?: string; scope?: Scope };
 
 /** Partial runtime, scope or source identities never establish evidence equivalence. */
 export function completeInputs(inputs: Inputs) {
-  return keys.every((key) => typeof inputs?.[key] === 'string' && inputs[key].trim());
+  return (
+    (!inputs?.postgresql || requiredCheckAssignment.safeParse(inputs.postgresql).success) &&
+    keys.every((key) => typeof inputs?.[key] === 'string' && inputs[key].trim())
+  );
 }
 interface CheckRuntime {
+  local?: ReturnType<import('./build-outputs.js').BuildOutputs['bind']>;
+  attempt?: (command: string, log: string) => string;
+  supervision?: ReadonlyMap<string, import('./supervision.js').Supervision>;
+  availableExecutables?: Set<string>;
   availability?: (result: Awaited<ReturnType<typeof validateCheckExecutable>>) => void;
   repository?: RepositoryInventory;
   workspace: string;
   dependencies?: string;
   prepare?: () => Promise<string | undefined>;
-  stack?: Parameters<typeof runStackCheck>[0];
+  stack?: DevelopmentStack;
   signal: AbortSignal;
   inputs: (command: string) => Inputs;
   expected?: (command: string) => CommandObservation['expected'];
@@ -65,11 +64,12 @@ interface CheckRuntime {
   retain: (event: CommandObservation) => void;
 }
 export interface CommandObservation extends ReturnType<typeof qualityEvidence> {
+  diagnosticOnly?: true;
+  contribution?: import('../../coordination/src/index.js').RequiredCheckResult;
   command: string;
   cwd: string;
   inputs: Inputs;
-  expected?: { intent: string; assertion: string; status: number };
-  providerFailure?: 'test-stack';
+  expected?: import('./check.js').ExpectedAssertion;
   stack?: { service: string; source: string; images: Record<string, string> };
   status: number | null;
   durationMs: number;
@@ -91,24 +91,44 @@ function checkList({ verification, optionalChecks = [] }: Grants['shell']) {
   return [...verification, ...optionalChecks];
 }
 
+/** Keep commands already served by the workflow out of scoped check-service binding. */
+export function serviceGrants(grants: Grants, services: ReadonlyMap<string, unknown>): Grants {
+  return {
+    ...grants,
+    shell: {
+      ...grants.shell,
+      commands: grants.shell.commands.filter((command) => !services.has(command)),
+    },
+  };
+}
+
+/** Include granted multiword commands so they can be routed through a scoped service. */
+export function permittedCommands(shell: Grants['shell']) {
+  return [
+    ...new Set([
+      ...checkList(shell),
+      ...shell.commands.filter((command) => command.includes(' ') && !command.startsWith('git ')),
+    ]),
+  ];
+}
+
 /** Check the actual guest PATH before exposing clients, without starting candidate code. */
 export async function admitChecks(grants: Grants, runtime: CheckRuntime) {
-  const { shell, bash } = grants;
+  const { shell, bash: version } = grants;
   const { workspace, signal } = runtime;
   const local = checkList(shell).filter((name) => !Object.hasOwn(shell.checkServices ?? {}, name));
   for (const executable of new Set(local.map((command) => command.split(' ')[0]!))) {
     const script = approvedScript(grants, executable);
     if (script) {
-      await confinedBash({
-        workspace,
-        signal,
-        version: bash,
-        executables: ['node'],
-        scripts: [script],
-      });
+      await confinedBash({ workspace, signal, version, executables: ['node'], scripts: [script] });
       continue;
     }
+    const seen = runtime.availableExecutables;
+    // One adoption uses disposable copies of one tree. PATH depends on the runtime and dependency mount.
+    const key = seen && JSON.stringify([executable, version, runtime.dependencies]);
+    if (key && seen?.has(key)) continue;
     await probeExecutable(runtime, executable);
+    if (key) seen?.add(key);
   }
 }
 
@@ -138,13 +158,10 @@ export function commandChecks(grants: Grants, runtime: CheckRuntime) {
   const scopes = new Map(Object.entries(grants.shell.checkScopes ?? {}));
   if (scopes.size && !runtime.repository) throw new Error('Missing scope authority');
   const targets = new Map(Object.entries(checkServices ?? {}));
-  const permitted = checkList(grants.shell);
+  const permitted = permittedCommands(grants.shell);
   const inventory = new Set(grants.shell.inventoryChecks);
   if (inventory.size && !runtime.repository) throw new Error('Missing Git inventory provider');
-  validateProvider(
-    runtime,
-    permitted.some((command) => targets.has(command)),
-  );
+  validateProvider(runtime, grants.shell, permitted);
   const unresolved = new Set(permitted);
   for (const prefix of [...commands, ...scripts]) {
     const allowed = permitted.filter(
@@ -179,6 +196,7 @@ function bindCheck(
     const argv = [...prefix.split(/\s+/), ...args];
     const command = allowed.find((item) => isDeepStrictEqual(item.split(' '), argv));
     if (!command) throw new Error('Arguments differ from the captured verification command');
+    requireHostScope(bound, command);
     const scoped = { ...bound, scope: scopes.get(command) };
     if (bound.prepare && !targets.has(command)) scoped.dependencies = await bound.prepare();
     if (inventory.has(command)) return inventoryCheck(scoped, command);
@@ -285,7 +303,6 @@ function recordAbsence(
   return { stdout, stderr: '', status: 0 };
 }
 
-/** Only the trusted process exit and retained log may satisfy the Host's checklist. */
 /** Distinguish a recorded service startup failure from an interrupted or rejected request. */
 class UnavailableServiceCheck extends Error {}
 
@@ -296,82 +313,61 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
   const { signal, log } = input;
   const start = performance.now();
   const reason = absentSuites(runtime);
-  if (reason) return recordAbsence(runtime, { command, cwd, ...policy, log }, start, reason);
-  const result = await runCheck(input, runtime.stack, service).catch((error) => {
+  const fact = { command, cwd, ...policy, log };
+  if (reason) return recordAbsence(runtime, fact, start, reason);
+  const result = await runCheck(input, runtime, service).catch((error) => {
     const durationMs = performance.now() - start;
     const diagnostic = signal.aborted ? 'Verification interrupted' : String(error);
     const digest = existsSync(log) ? logDigest(log) : '';
-    runtime.retain({ command, cwd, ...policy, log, digest, status: null, durationMs, diagnostic });
+    runtime.retain({ ...fact, digest, status: null, durationMs, diagnostic });
     throw error;
   });
   const { stdout, stderr, ...exit } = result;
-  const digest = logDigest(log);
   const evidence = scopeEvidence(runtime, exit.status, stdout);
-  let diagnostic = exit.diagnostic ?? evidence.diagnostic;
-  try {
-    if (!isDeepStrictEqual(policy, capturePolicy(runtime, command, true)))
-      diagnostic = 'Check inputs changed during execution';
-  } catch (error) {
-    diagnostic = 'Unavailable check inputs: ' + String(error);
-  }
-  runtime.retain({ command, cwd, ...policy, log, digest, ...exit, ...evidence, diagnostic });
+  const reasonFound = exit.diagnostic ?? evidence.diagnostic;
+  const diagnostic = checkDiagnostic(runtime, policy, command, reasonFound);
+  const event = { ...fact, digest: logDigest(log), ...exit, ...evidence, diagnostic };
+  runtime.retain(event);
   if (service && result.status === null) throw new UnavailableServiceCheck(diagnostic);
   if (diagnostic || result.status === null) throw new Error(diagnostic ?? 'Missing command exit');
   return { stdout, stderr, status: result.status };
 }
 
-/** Use the same receipt provider as the lifecycle commands. Never retry a service check locally. */
 async function runCheck(
   request: Parameters<typeof runConfinedCheck>[0],
-  task: CheckRuntime['stack'],
+  runtime: CheckRuntime,
   service?: string,
 ) {
-  if (!service) return runConfinedCheck(request);
+  return runLocalOrManaged(request, runtime, service);
+}
+
+async function runLocalOrManaged(
+  request: Parameters<typeof runConfinedCheck>[0],
+  runtime: CheckRuntime,
+  service?: string,
+) {
+  const id = [request.executable, ...request.args].join(' ');
+  if (!service) return runtime.local?.(request, runtime.inputs(id)) ?? runConfinedCheck(request);
+  const { stack: task } = runtime;
   if (!task?.worktree) throw new Error('Missing managed check worktree');
-  const { executable, args, log, signal } = request;
-  const command = {
-    executable,
-    args,
-    cwd: task.worktree,
-    stack: { action: 'exec' as const, service },
-  };
-  const result = await runStackCheck(task, [executable, ...args].join(' '), command, log, signal);
-  return managedExit(result, service);
+  return runServiceCheck(task, request, service, id);
 }
 
-/** A confirmed service exit needs the provider's workdir and immutable image evidence. */
-function managedExit(result: Awaited<ReturnType<typeof runStackCheck>>, service: string) {
-  const { source, images, status, durationMs, diagnostic, serviceCwd, log } = result;
-  const stdout = readFileSync(log, 'utf8');
-  if (
-    typeof status !== 'number' ||
-    !serviceCwd ||
-    !source ||
-    !images?.[service] ||
-    result.providerFailure
-  )
-    return {
-      stdout,
-      stderr: '',
-      status: null,
-      durationMs,
-      providerFailure: result.providerFailure,
-      diagnostic: diagnostic ?? 'Incomplete Compose evidence',
-    };
-  return {
-    stdout,
-    stderr: '',
-    status,
-    durationMs,
-    diagnostic,
-    cwd: serviceCwd,
-    stack: { service, source, images },
-  };
-}
-
-function validateProvider(runtime: CheckRuntime, managed: boolean) {
-  if (managed && (!runtime.stack?.config.testStackSocket || !runtime.stack.worktree))
-    throw new Error('Missing receipt Compose provider for managed checks');
+function validateProvider(runtime: CheckRuntime, shell: Grants['shell'], permitted: string[]) {
+  for (const command of permitted) {
+    const binding = runtime.supervision?.get(command);
+    const available = Boolean(
+      runtime.stack?.worktree && runtime.stack.capture?.project.developmentCompose,
+    );
+    if (
+      Boolean(binding) !== Boolean(shell.supervisedChecks?.includes(command)) ||
+      (binding && (!available || !shell.checkServices?.[command]))
+    )
+      throw new UnavailableCheck('Missing or unmatched supervised verification: ' + command);
+  }
+  const managed = permitted.some((command) => Object.hasOwn(shell.checkServices ?? {}, command));
+  if (managed && (!runtime.stack?.worktree || !runtime.stack.capture?.project.developmentCompose))
+    throw new Error('Missing development Compose specification for managed checks');
   if (existsSync(join(runtime.workspace, '.git')))
     throw new Error('Checks require an exported snapshot');
 }
@@ -399,3 +395,37 @@ export function checkExecutor(
     throw new Error('Missing stage observation: ' + command);
   };
 }
+
+function checkDiagnostic(
+  runtime: ObservationRuntime,
+  policy: ReturnType<typeof capturePolicy>,
+  command: string,
+  diagnostic?: string,
+) {
+  try {
+    if (!isDeepStrictEqual(policy, capturePolicy(runtime, command, true)))
+      diagnostic = 'Check inputs changed during execution';
+  } catch (error) {
+    diagnostic = 'Unavailable check inputs: ' + String(error);
+  }
+  return diagnostic;
+}
+
+function requireHostScope(bound: CheckRuntime, command: string) {
+  const supervised = bound.supervision?.get(command);
+  if (
+    supervised &&
+    (!bound.expected ||
+      bound.prepare ||
+      (supervised.mode === 'regression') !== Boolean(bound.expected(command)))
+  )
+    throw new UnavailableCheck(
+      supervised.mode === 'regression'
+        ? 'Supervised optional Testing requires an exact prediction via ' +
+            workflowNames.expect +
+            ' --stdin for ' +
+            command
+        : 'Supervised check requires the exact Host verification scope',
+    );
+}
+import { requiredCheckAssignment } from '../../coordination/src/index.js';

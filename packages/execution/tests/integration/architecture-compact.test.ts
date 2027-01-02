@@ -111,3 +111,31 @@ test('compact fixes cannot override explicit changes or bypass component validat
   assert.equal(result.proposal.id, fixture.proposal.id);
   parent.cleanup();
 });
+
+test('Architect distinguishes surveyed bindings, supported retention and unassessed areas', async (t) => {
+  const fixture = new AssessmentFixture(t);
+  fixture.requireReport();
+  const { parent } = fixture;
+  const answer = fixture.noChange();
+  const coverage = [
+    { component: 'architecture', assessment: answer.summary, source: answer.evidence },
+  ];
+  let survey: unknown;
+  t.mock.method(parent, 'activate', async (...[, , input]: Parameters<HostTask['activate']>) => {
+    survey = (input as { assignment: { survey: unknown } }).assignment.survey;
+    return { ...answer, optimization: { coverage, findings: [] } };
+  });
+  const result = await fixture.assess();
+  assert.equal(result.kind, 'no-change');
+  assert.ok(survey, 'Missing captured binding survey');
+  const report = parent
+    .observations<{ architectureOptimization?: { dispositions: Record<string, string[]> } }>()
+    .find((e) => e.architectureOptimization)?.architectureOptimization;
+  assert.ok(report);
+  assert.deepEqual(report.dispositions.architecture, ['retain']);
+  assert.deepEqual(
+    Object.keys(report.dispositions).sort(),
+    Object.keys(parent.capture.components).sort(),
+  );
+  parent.cleanup();
+});

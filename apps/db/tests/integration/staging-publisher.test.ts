@@ -76,7 +76,7 @@ for (const strategy of ['guarded-git', 'github-pr'] as const) {
 }
 
 test(
-  'a project-exclusive Architect receipt can reconcile its child publication through the same fence',
+  'Architect retains the staging fence while a sibling can prepare its candidate',
   { skip: !url },
   async (t) => {
     const { database, project } = await hostedRepository(t, 'Initialize Architect publication');
@@ -91,14 +91,13 @@ test(
     child.finish({ kind: 'blocked', resume: 'staging' });
     root.finish({ kind: 'blocked', resume: 'staging' });
     await requests.settle(owner, owner.request, { kind: 'blocked', resume: 'staging' });
+    const sibling = await admitted(database, project);
+    t.after(() => sibling.journal.close());
     await assert.rejects(
-      requests.submit(
-        caller,
-        randomUUID(),
-        { command: 'task_run', goal: 'Concurrent' },
-        owner.revision,
+      sibling.journal.withStagingIntegration(async () =>
+        assert.fail('Sibling entered a retained fence'),
       ),
-      /busy/,
+      /needs reconciliation/,
     );
     assert.equal((await requests.retryIntegration(caller, owner.request)).state, 'queued');
     await resumeChild(authority, child.taskID);

@@ -10,7 +10,25 @@ constraints:
   - failure: Remote input can choose an unchecked local path, image, or raw command.
 owns:
   - apps/launcher
+dependencies:
+  provides: [worker-lifecycle]
+  requires:
+    - capability: provider-admission
+  build: [capacity]
+  validation: [host-app]
 activityFlow:
+  include: [documentation, refactoring, correction, infrastructure]
+  verification:
+    after: review
+    regression: required
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -18,7 +36,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -35,7 +53,7 @@ activities:
     conversation: research
     purpose: "Resolve the named enrollment, local configuration, assignment, container reconciliation or packaging uncertainty through the Launcher entry and its public Capacity and Host consumers."
     instructions: |-
-      Trace assignment, runtime, stack, workspace and worker identities through readiness,
+      Trace assignment, runtime, workspace and worker identities through readiness,
       disconnect and cleanup.
     environment: host
     shell:
@@ -52,14 +70,15 @@ activities:
     instructions: |-
       Describe enrollment, readiness, resource refusal, restart and cleanup from the
       operator perspective. Identify disposable and reusable inputs.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -68,23 +87,16 @@ activities:
       Use the real provider where behavior depends on containers. Exercise dependency and
       Dockerfile changes, service restart, predecessor identity, two isolated stacks, worker
       loss and cleanup before reuse.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-    standards: [investigation, readable-typescript, agent-operating-protocol]
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -93,21 +105,15 @@ activities:
       Resolve local resources from the admitted plan. Reconcile existing effects before
       launch. Supply verified immutable predecessor inputs, rebuild affected services and
       retain the same receipt through recovery.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
-    standards: [investigation, readable-typescript, agent-operating-protocol]
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -115,11 +121,12 @@ activities:
     instructions: |-
       Check fresh admission on reconnect, stack readiness after edits, stale-worker refusal
       and cleanup of networks, processes and temporary resources on every exit.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, readable-typescript, agent-operating-protocol]
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-verification-protocol, agent-routing-protocol]

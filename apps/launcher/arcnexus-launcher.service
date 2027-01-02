@@ -1,0 +1,13 @@
+[Unit]
+Description=ArcNexus managed provider connection
+
+[Service]
+Type=exec
+EnvironmentFile=%h/.config/arcnexus/launcher.env
+ExecStart=/usr/bin/env ${ARC_NODE} ${ARC_LAUNCHER} connect ${ARC_ASSIGNMENTS}
+Restart=always
+KillMode=control-group
+UMask=0077
+
+[Install]
+WantedBy=default.target

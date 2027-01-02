@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
 import { taskRepository } from './repository.js';
 import { validateCapture, type Architecture, type Capture } from '../../architecture/src/index.js';
-import type { Milestone } from '../../direction/src/index.js';
-import { mergeCheckpoint } from './prepared-recovery.js';
+import { executesStep, type Milestone } from '../../direction/src/index.js';
+import { mergeCheckpoint, observePreparedPublication } from './prepared-recovery.js';
 import { stagingRepair } from './staging-repair.js';
 import { validateRetainedWork } from './architecture-adoption.js';
 import { git, gitChangedPaths } from './git.js';
@@ -55,6 +55,7 @@ export async function refreshPreparedStaging(
     failedChildLanding(task, change.expected);
   const capture = await compatibleStaging(task, architecture, change.revision, signal, landing);
   await requireStagingHead(task, change.revision, signal);
+  if (!landing) await observePreparedPublication(task, signal);
   const parent = git(task.worktree, 'rev-parse', 'HEAD');
   const tree = mergeCheckpoint(task, change.expected, parent, change.revision);
   task.note({ stagingPreparation: { ...change, landing, preview: { parent, tree } } });
@@ -247,7 +248,7 @@ function completedScopes(task: HostTask) {
   const scopes = new Map<string, { milestone: Milestone; activity: string }>();
   for (const milestone of plan?.milestones.slice(0, position?.completed ?? 0) ?? [])
     for (const step of milestone.steps)
-      if (!step.inapplicable && (step.activity !== 'release' || milestone.intent !== undefined))
+      if (executesStep(milestone, step))
         scopes.set(JSON.stringify([milestone.id, step.activity]), {
           milestone,
           activity: step.activity,

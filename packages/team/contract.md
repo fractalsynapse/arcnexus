@@ -14,6 +14,7 @@ resource ownership or makes an ineligible supplier eligible.
 
 | Operation | Contract |
 | --- | --- |
+| `providers(members)` | Resolve each capability to a unique owner and distinguish available capabilities from required deliveries. Reject ambiguous ownership. |
 | `list(scope, query)` | Return the eligible stewards in the captured scope. Filter by component, required activity or recorded task position. Apply the caller's stated ordering or priority and use stable component identity to break ties. Matching inputs produce the same answer. |
 | `ownerFor(scope, resource)` | Resolve the resource against the captured ownership map and identify its steward when eligible. Distinguish an unavailable steward, unowned resource and collision. A filtered roster cannot erase a collision or change the resource's owner. |
 | `validateCoverage(scope, inventory)` | Report maintained resources with zero or multiple owners and identify the relevant resources and component IDs. Use the same Architecture ownership validation used at admission. It may examine a proposed catalog and inventory before admission. |

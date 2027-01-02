@@ -21,7 +21,22 @@ owns:
   - docs/review.5.md
   - docs/plans
   - .arc/research/project
+dependencies:
+  provides: [project-intent]
+  validation: [planner]
 activityFlow:
+  include: [documentation, refactoring, correction]
+  verification:
+    after: review
+    regression: required
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -29,7 +44,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -63,14 +78,15 @@ activities:
     instructions: |-
       State the intended outcome and how an operator can verify it. Link each obligation to
       its authoritative source.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -78,23 +94,16 @@ activities:
     instructions: |-
       Walk the affected decision from a fresh checkout to its linked contract and actual
       command. Check misleading success claims and broken references.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-    standards: [investigation, agent-operating-protocol]
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -102,21 +111,15 @@ activities:
     instructions: |-
       Reconcile conflicting project direction at its source. Preserve the distinction
       between bootstrap repairs, isolated demonstrations and qualified self-development.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
-    standards: [investigation, agent-operating-protocol]
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -124,11 +127,12 @@ activities:
     instructions: |-
       Check that readers can identify the objective, evidence, remaining uncertainty and
       next decision without relying on conversation history.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-verification-protocol, agent-routing-protocol]

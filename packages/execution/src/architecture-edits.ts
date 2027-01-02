@@ -1,3 +1,4 @@
+import { localArchitecture } from './local-draft.js';
 import { architectInvocation } from '../../architecture/src/index.js';
 import {
   architectureGate,
@@ -11,6 +12,7 @@ import {
 import { textDigest } from '../../foundation/src/index.js';
 import { assertArchitectureOwner } from '../../architecture/src/proposal.js';
 import { Architecture } from '../../architecture/src/index.js';
+import { stewardAssignment } from './guided-work.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
 import { retainedLandedAdoption, verifiedStagingProgress } from './landed-authority.js';
@@ -75,13 +77,12 @@ function approvedBaseline(task: HostTask, proposal: ArchitectureProposal, usage?
 function approvedSteward(task: HostTask, record: ArchitectureRecord) {
   const { proposal } = record;
   const owner = proposal.contribution;
-  const initial = task.guide?.proposal;
-  const assignment = initial?.assignments?.find(({ id }) => id === owner?.assignment);
+  const assignment = owner && stewardAssignment(task, owner.assignment);
   if (
     !owner ||
     !assignment ||
     owner.owner !== assignment.owner ||
-    owner.execution !== task.parent?.taskID ||
+    owner.execution !== (task.parent ?? task).taskID ||
     proposal.id !== architectureIdentity(proposal)
   )
     throw new Error('Invalid steward approval scope');
@@ -150,6 +151,8 @@ function approvedReceipt(
   selection: NonNullable<HostTask['capture']['project']['architect']>,
   proposal: ArchitectureProposal,
 ) {
+  const local = localArchitecture(parent, proposal);
+  if (local) return { evidence: local };
   const gate = architectureGate(proposal);
   const receipt =
     parent.decisionRecord(selection, gate, architectureReviewLabel) ??

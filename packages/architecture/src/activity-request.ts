@@ -21,7 +21,22 @@ export const projectToolBindings = freeze([
       'action="index" lists relations and parsers. If listed, use action="sql" and exec for a read-only SQL query.',
     inputSchema: parserSchema,
   },
+  {
+    name: 'service',
+    handler: 'service',
+    description:
+      'action="index" lists assigned development services. If listed, use action="docker" and exec for a scoped operation.',
+    inputSchema: parserSchema,
+  },
 ] as const);
+
+/** Reuse document grants for owner drafts while reading the committed task checkpoint. */
+export function documentScope(task: TaskContext) {
+  const committedDraft = !!task.protectedDraft && !task.capturedDocumentation;
+  if (task.protectedDraft && !task.readOnly)
+    throw new Error('Protected drafts require a read-only turn');
+  return { documents: committedDraft || !!task.capturedDocumentation, committedDraft };
+}
 
 export function activityRequest(
   capture: ActivityAuthority,
@@ -29,17 +44,12 @@ export function activityRequest(
   task: TaskContext = {},
 ) {
   const { component: id, activity: name } = selection;
-  const { entry, actor, grants } = capture.inspect(id, name, !!task.capturedDocumentation);
+  const { entry, actor, grants } = capture.inspect(id, name, documentScope(task).documents);
   const component = capture.components[id]!;
   const { shell, resources, bash } = grants;
-  if ((task.readOnly || task.capturedDocumentation) && !readOnlyShell(shell))
+  if ((task.readOnly || task.capturedDocumentation) && (grants.services || !readOnlyShell(shell)))
     throw new Error('A read-only turn requires a read-only activity');
-  const selected = {
-    actor,
-    component,
-    name,
-    activity: entry,
-  };
+  const selected = { actor, component, name, activity: entry };
   return prepareView(
     {
       capture,
@@ -47,7 +57,11 @@ export function activityRequest(
       task,
       ...instructions(capture, selected, grants),
       title: 'Activity grants',
-      bindings: { shell: { ...shell, bash }, data: { resources } },
+      bindings: {
+        shell: { ...shell, bash },
+        data: { resources },
+        service: grants.services ?? {},
+      },
     },
     projectToolBindings,
   );
@@ -76,7 +90,7 @@ function instructions(
     guidance: {
       ...context.guidance,
       discovery:
-        'Consult action index on the relevant tool when needed. Use a listed parser action with exec and --help for command details.',
+        'Consult the tool action index when needed; use a listed parser action with exec and --help for exact command details.',
       ...(hints?.length && { commandHints: hints }),
     },
   };

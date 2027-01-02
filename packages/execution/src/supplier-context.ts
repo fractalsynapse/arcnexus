@@ -1,6 +1,11 @@
+import { taskPlan } from './task-records.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { ActivityCheckpoint, TaskEvent } from '../../workflow/src/index.js';
-import { supplierLinkDiagnostic, type Milestone, type Plan } from '../../direction/src/index.js';
+import {
+  dependencyReview,
+  supplierLinkDiagnostic,
+  type Milestone,
+} from '../../direction/src/index.js';
 import type { HostTask } from './index.js';
 import type { correctionFinding } from './correction.js';
 
@@ -45,16 +50,24 @@ export function supplierLink({ id, owner, criteria }: Milestone) {
 
 /** Use the scheduled request as the canonical copy of an identical originating finding. */
 export function supplierAssignment(
+  task: HostTask,
   events: readonly TaskEvent[],
-  plan: Plan | undefined,
   milestone: Milestone,
   activity: string,
   finding: ReturnType<typeof correctionFinding>,
 ) {
+  const plan = taskPlan(task);
   const context = supplierContext(events, milestone.id);
   const requests = context.supplierRequests;
   return {
     ...context,
+    behavior: milestone.behavior,
+    consumers: plan?.milestones.flatMap(({ id, behavior }) =>
+      behavior?.effects.some((e) => e.writer === milestone.id && id !== milestone.id)
+        ? [{ id, behavior }]
+        : [],
+    ),
+    dependencyReview: dependencyReview(plan, milestone.id),
     supplierLinks: plan?.milestones
       .filter(({ owner }) => owner !== milestone.owner)
       .map(supplierLink),

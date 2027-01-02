@@ -44,6 +44,8 @@ export async function assessCandidate(
     Boolean(input.standing || input.inbox),
   );
   signal.throwIfAborted();
+  if (input.reviewTree && candidate.digest !== input.reviewTree)
+    throw Error('Reassembled guide differs from the approved re-review tree');
   if (rejected.has(reviewKey(candidate)))
     throw new Error('Correction repeated a rejected candidate and its review evidence');
   return recordAssessment(services.verification, session, plan, candidate, signal);
@@ -71,7 +73,7 @@ async function recordAssessment(
 
 /** Keep a provider failure recoverable on the ordinary hosted retry path. */
 function interruptedVerdict(verdict: Extract<Verdict, { kind: 'blocked' }>) {
-  return stopped(verdict.providerFailure ? 'failed' : 'blocked', verdict.reason, verdict.evidence);
+  return stopped('blocked', verdict.reason, verdict.evidence);
 }
 
 /** Record an unchanged assessment or publish a changed tree through the existing service. */

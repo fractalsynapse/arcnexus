@@ -16,7 +16,7 @@ export function validateCapture(capture: Capture) {
 export function validateActivityFlows(capture: Capture) {
   const bound = actorBindings(capture);
   for (const { id, activityFlow, activities } of Object.values(capture.components))
-    validateMembership(id, activityFlow, activities, bound);
+    validateMembership(id, activityFlow, activities, bound, capture.project.council);
 }
 
 export function validateMembership(
@@ -24,12 +24,15 @@ export function validateMembership(
   flow: import('./catalog-schema.js').ComponentActivityFlow,
   activities: object,
   bound: Set<string>,
+  council: Capture['project']['council'],
 ) {
   const { sequence, requested, reflection, sequences } = flow;
   const assigned = new Set([
     ...sequence,
     ...Object.values(sequences ?? {}).flatMap((item) => item.sequence),
-    ...requested,
+    ...requested.filter(
+      (name) => !council.some((member) => member.component === owner && member.activity === name),
+    ),
   ]);
   if (reflection) assigned.add(reflection);
   for (const activity of Object.keys(activities)) {
@@ -78,14 +81,13 @@ export function validateOwnership(capture: { components: Members; source: Captur
 }
 
 type Actors = {
-  project: Pick<Capture['project'], 'director' | 'verifier' | 'architect' | 'planner' | 'delivery'>;
+  project: Pick<Capture['project'], 'director' | 'council' | 'architect' | 'planner' | 'delivery'>;
   components: Members;
 };
 
 export function actorBindings(capture: Actors) {
-  const { director, verifier, architect, planner, delivery } = capture.project;
-  assert(director && verifier, 'Project Director and independent Reviewer need explicit bindings');
-  const bound = new Set([validateBinding(capture, director), validateBinding(capture, verifier)]);
+  const { architect, planner, delivery } = capture.project;
+  const bound = independentActors(capture);
   if (architect) {
     bound.add(validateBinding(capture, architect));
     for (const activity of architectSelections(architect.selections))
@@ -123,4 +125,23 @@ function architectSelections(selections: unknown) {
     );
     return activity;
   });
+}
+
+function independentActors(capture: Actors) {
+  const { director, council } = capture.project;
+  assert(
+    director && Array.isArray(council) && council.length,
+    'Project Director and independent council need explicit bindings',
+  );
+  const bound = new Set([validateBinding(capture, director)]);
+  for (const member of council) {
+    const scope = validateBinding(capture, member);
+    assert(!bound.has(scope), 'Duplicate independent council binding: ' + scope);
+    assert(
+      member.requiresResults === undefined || typeof member.requiresResults === 'boolean',
+      'Invalid council evidence requirement',
+    );
+    bound.add(scope);
+  }
+  return bound;
 }

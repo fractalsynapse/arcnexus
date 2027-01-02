@@ -213,7 +213,11 @@ function checks(
     );
   const requested = value
     .map((entry, index) => checkRequest(entry, index, allowed, hostChecks))
-    .filter((operation) => operation !== undefined);
+    .filter((operation) => operation !== undefined)
+    .filter((check, index, all) => {
+      const prior = all[index - 1];
+      return check.expected !== 'pass' || prior?.expected !== 'pass' || prior.id !== check.id;
+    });
   if (!correction) return requested;
   if (!allowed.includes(correction.id))
     throw new StewardResponseError(

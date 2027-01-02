@@ -25,10 +25,7 @@ test('the actual steward correction request explicitly sequences accepted unfini
   assert(scenario.requests.at(-1)!.request.options.tools.some(({ name }) => name === 'shell'));
   assert.partialDeepStrictEqual(assignment.correction, { required: 'pass' });
   assert(!Object.hasOwn(assignment, 'instructions'));
-  assert.match(
-    scenario.requests.at(-1)!.request.input,
-    /needed change to a public contract owned by another\s+component/,
-  );
+  assert.match(scenario.requests.at(-1)!.request.input, /needed foreign public contract change/);
 });
 
 test('accepted foreign handoff retains the owned checkpoint and consumes the complete supplier result', async (t) => {
@@ -44,7 +41,13 @@ test('accepted foreign handoff retains the owned checkpoint and consumes the com
   assert.equal(outcome.question, question);
   assert.deepEqual(scenario.task.history().findLast((event) => 'plan' in event)?.plan, plan);
   scenario.assertRetained();
-  scenario.schedule(outcome);
+  const origin = scenario.schedule(outcome);
+  assert.equal(origin.failedCheck?.owner, requester.owner);
+  assert.equal(origin.failedCheck?.status, 23);
+  assert.equal(
+    scenario.task.pendingCheck({ owner: supplier.owner, activity: 'implementation' }),
+    undefined,
+  );
   const evidence = await scenario.supply();
   scenario.mode = 'resume';
   assert.equal((await scenario.run()).kind, 'completed');
@@ -171,3 +174,20 @@ function renderedAssignment(scenario: ForeignHandoffScenario): Record<string, un
   const task = input.slice(input.indexOf('Goal:'), input.indexOf('\n\n## Activity'));
   return (parse(task) as { assignment: Record<string, unknown> }).assignment;
 }
+
+test('prepare a linked supplier from captured source alongside the requester without granting writes', async (t) => {
+  const linked = { ...supplier, checkpointFrom: requester.id };
+  const scenario = new ForeignHandoffScenario(t, { ...plan, milestones: [requester, linked] });
+  await scenario.run();
+  const preparations = () =>
+    scenario.task
+      .observations<{ supplierPreparation?: { id: string; revision: string; checks: string[] } }>()
+      .flatMap((e) => e.supplierPreparation ?? []);
+  const [prepared] = preparations();
+  assert.equal(prepared?.id, supplier.id);
+  assert.equal(prepared?.revision, scenario.task.capture.source.revision);
+  assert.deepEqual(prepared?.checks, ['npm test']);
+  scenario.mode = 'acknowledge';
+  await scenario.run();
+  assert.equal(preparations().length, 1);
+});

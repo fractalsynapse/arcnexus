@@ -1,5 +1,6 @@
+import { hostLifetime } from './host-lifetime.js';
 import { readFileSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { Context } from 'cordis';
 import { Client } from 'pg';
 import { z } from 'zod';
@@ -11,7 +12,10 @@ import {
   type RepositoryMergeBinding,
 } from '../../../packages/collaboration/src/index.js';
 import { commandsPlugin } from '../../../packages/commands/src/index.js';
-import { WorkflowRequests } from '../../../packages/coordination/src/index.js';
+import {
+  agentAdmissionPlugin,
+  WorkflowRequests,
+} from '../../../packages/coordination/src/index.js';
 import {
   appServerHarnessPlugin,
   managedCodexWorker,
@@ -20,7 +24,11 @@ import {
 import { openManagedCodex } from './managed-codex.js';
 import { verifyCheckSandbox } from '../../../packages/execution/src/index.js';
 import { readSecret } from '../../../packages/platform/src/index.js';
-import { hostedReady, runtimeImageSchema } from '../../../packages/foundation/src/runtime-image.js';
+import {
+  hostedReady,
+  runtimeImageSchema,
+  isolatedAttemptSchema,
+} from '../../../packages/foundation/src/runtime-image.js';
 import { teamPlugin } from '../../../packages/team/src/index.js';
 import { verifyPlatformDatabase } from '../../db/src/index.js';
 import { hostedToolsPlugin, hostedHostPlugin, serveHostedRequests } from './index.js';
@@ -32,6 +40,8 @@ const path = z.string().refine(isAbsolute);
 const assignmentSchema = z.strictObject({
   remote: z.string().refine((value) => canonicalProjectRemote(value) === value),
   directory: path,
+  localExploration: z.literal(true).optional(),
+  isolatedAttempt: isolatedAttemptSchema.optional(),
   storage: path,
   runtime: runtimeImageSchema,
   githubAppId: z.string().min(1).optional(),
@@ -72,10 +82,13 @@ async function main() {
   const binding = trustedManagedBinding();
   const managed = await openManagedCodex(binding, assignment.directory);
   try {
+    const capacity = new Context();
+    await capacity.use(agentAdmissionPlugin(assignment));
     const harness = appServerHarnessPlugin(
       managed.connection,
       binding.environment,
       managedCodexWorker.tools,
+      capacity.agentAdmission,
     );
     await serve(assignment, harness, managed.connection.signal);
   } finally {
@@ -110,25 +123,8 @@ async function hostContext(
   managed: ReturnType<typeof appServerHarnessPlugin>,
 ) {
   const context = await hostServices(database, assignment, managed);
-  const { remote, storage, worker, runtime, connectionString, request, publisher } = assignment;
-  const exclusivePublication = Boolean(
-    publisher && !assignment.parallel && (await requests.protectsExclusivePublication(assignment)),
-  );
-  await context.use(
-    hostedHostPlugin(storage, {
-      project: remote,
-      worker,
-      runtime,
-      connectionString,
-      harness: 'app-server',
-      ...((assignment.parallel || exclusivePublication) && { request }),
-      exclusivePublication,
-      github: configureHostGit(assignment.directory, remote, Boolean(assignment.githubAppId)),
-      ...stagingPublisherBinding(assignment, exclusivePublication),
-      workCheckpoint: publisher?.work,
-      testStackSocket: process.env.ARC_HOST_TEST_STACK_SOCKET,
-    }),
-  );
+  await mountAssignment(context, assignment, requests);
+  const { publisher } = assignment;
   await context.use(commandsPlugin);
   return { commands: context.commands, publisher };
 }
@@ -155,21 +151,16 @@ async function serve(
 ) {
   const database = new Client({ connectionString: assignment.connectionString });
   await database.connect();
-  const controller = new AbortController();
-  const stop = () => controller.abort(new Error('Hosted worker stopping'));
-  process.once('SIGTERM', stop);
-  process.once('SIGINT', stop);
+  const lifetime = hostLifetime(managed);
   try {
     await verifyPlatformDatabase(database);
     const requests = new WorkflowRequests(database);
     // Docker starts a new init only after the previous init for this assigned container stopped.
     if (process.pid === 1)
       await requests.recover(assignment, (worker) => worker === assignment.worker);
-    const signal = AbortSignal.any([managed, controller.signal]);
-    await runHostLoop(database, assignment, requests, harness, signal);
+    await runHostLoop(database, assignment, requests, harness, lifetime.signal);
   } finally {
-    process.off('SIGINT', stop);
-    process.off('SIGTERM', stop);
+    lifetime.close();
     await database.end();
   }
 }
@@ -185,7 +176,51 @@ async function runHostLoop(
   const { commands, publisher } = await hostContext(database, assignment, requests, harness);
   const contributorPublication = Boolean(publisher && assignment.parallel);
   console.log(hostedReady);
-  await serveHostedRequests(requests, commands, { ...assignment, contributorPublication }, signal);
+  await serveHostedRequests(
+    requests,
+    commands,
+    {
+      ...assignment,
+      contributorPublication,
+      yieldTarget: () => {
+        try {
+          const target = z
+            .uuid()
+            .safeParse(readFileSync(join(assignment.storage, 'yield-for'), 'utf8'));
+          return target.success ? target.data : undefined;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        }
+      },
+    },
+    signal,
+  );
 }
 
 await main();
+
+async function mountAssignment(
+  context: Context,
+  assignment: HostAssignment,
+  requests: WorkflowRequests,
+) {
+  const { remote, storage, worker, runtime, connectionString, request, publisher } = assignment;
+  const exclusivePublication = Boolean(
+    publisher && !assignment.parallel && (await requests.protectsExclusivePublication(assignment)),
+  );
+  await context.use(
+    hostedHostPlugin(storage, {
+      project: remote,
+      worker,
+      runtime,
+      connectionString,
+      harness: 'app-server',
+      ...((assignment.parallel || exclusivePublication) && { request }),
+      exclusivePublication,
+      github: configureHostGit(assignment.directory, remote, Boolean(assignment.githubAppId)),
+      ...stagingPublisherBinding(assignment, exclusivePublication),
+      workCheckpoint: publisher?.work,
+      assignedReceipt: request,
+    }),
+  );
+}

@@ -1,3 +1,4 @@
+import { concurrencySettings } from '../../catalog/src/concurrency.js';
 import type { Context } from 'cordis';
 import { z } from 'zod';
 import {
@@ -6,6 +7,7 @@ import {
   type Capture,
 } from '../../architecture/src/index.js';
 import { dataOperation, type DataScope } from '../../data/src/index.js';
+import { notifyProjectSettingsChanged } from './settings-events.js';
 
 type ResolveCapture = (scope: DataScope) => Promise<Capture | undefined>;
 
@@ -32,6 +34,7 @@ function settingsOperations(catalog: Context['catalog'], capture: ResolveCapture
     return project;
   };
   return {
+    ...admissionSettings(catalog),
     read: dataOperation(z.strictObject({}), documentationSettings, async (scope) => {
       const project = await open(scope);
       const saved = await catalog.documentationDirectories(scope.principal, scope.project);
@@ -51,5 +54,26 @@ function settingsOperations(catalog: Context['catalog'], capture: ResolveCapture
       );
       return { revision: settings.revision, directories };
     }),
+  };
+}
+
+function admissionSettings(catalog: Context['catalog']) {
+  return {
+    concurrency: dataOperation(z.strictObject({}), concurrencySettings, (scope) =>
+      catalog.agentConcurrency(scope.principal, scope.project),
+    ),
+    setConcurrency: dataOperation(
+      concurrencySettings,
+      concurrencySettings,
+      async (scope, { agentConcurrency }) => {
+        const saved = await catalog.agentConcurrency(
+          scope.principal,
+          scope.project,
+          agentConcurrency,
+        );
+        notifyProjectSettingsChanged();
+        return saved;
+      },
+    ),
   };
 }

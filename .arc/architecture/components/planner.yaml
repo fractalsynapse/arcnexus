@@ -18,7 +18,25 @@ owns:
   - .arc/goals
   - .arc/objectives
   - .arc/research/planner
+dependencies:
+  provides: [objective-mapping]
+  requires:
+    - capability: activity-authority
+  build: [architecture]
+  validation: [workflow]
 activityFlow:
+  include: [documentation, refactoring, correction, amendment]
+  verification:
+    after: review
+    regression: required
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -26,7 +44,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -61,14 +79,15 @@ activities:
     instructions: |-
       Explain objective recommendation and goal-only alignment separately, including their
       decision authority and continuation state.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -77,23 +96,16 @@ activities:
       Exercise both modes, retained answers, repeated requests, changed proposals,
       independent rejection and an unchanged inventory. Verify links and original human
       wording.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-    standards: [investigation, agent-operating-protocol]
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -102,21 +114,15 @@ activities:
       Keep objective and goal identity stable through checked edits and recovery. Reuse
       resolved research bindings. Preserve no-change evidence and route each change through
       its applicable gate.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
-    standards: [investigation, agent-operating-protocol]
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -125,26 +131,21 @@ activities:
       Check every changed measure against the original intent, predecessor and observable
       result. Require only active holds and distinguish goal-only review from objective
       approval.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-verification-protocol, agent-routing-protocol]
   planning:
     role: planner
     profile: gpt-sol
     conversation: planning
     instructions: |-
-      Assess the supplied human objective or map the standing inventory as directed by the assigned mode. Read relevant captured documentation, the objective index, complete goal inventory, actual implementation and applicable prior findings. A synthetic internal phase description is not human input and must never be persisted as an objective.
-
-      Compare and rate existing goals against direction and implementation, identifying conflicts, overlap, missing measures and useful omissions. Goals contain aspirations and abstract or concrete success measures, with no component owners, prescribed team, execution results or evidence fields. Preserve the human's original submitted words separately from proposed refinements. Explain the relationship between every proposed objective and its goals, including removals and unresolved ambiguity.
-
-      Return the exact host-supplied Planner response shape with summary, ratings, comparison, changes, links and sources. Use complete content for proposed files and the defined deletion representation; do not add a guessed kind discriminator. A justified no-change assessment still analyzes the actual inventory. Ask a focused clarification when human intent is needed, retaining the complete answer across restart.
-
-      Return proposals through the host. The host retains the exact objective decision and delivers eligible guide changes through checked edits, independent review and verified staging. When captured sources and retained reports leave a named uncertainty that could change the planning decision, use request-research with the complete question and intended decision, then end the activation. Resume with the complete report as evidence, not approval. Captured-document recommendation discovery remains restricted to its host-supplied read-only tools.
+      Apply the assigned planning mode. Use the host-supplied response shape for that mode, complete proposed-file content or the supported deletion value, and no guessed kind discriminator. A justified no-change assessment still analyzes the actual inventory. For a named external uncertainty that could change the decision, use arc-research request and resume with the complete report as evidence; captured-document recommendation discovery uses only the host-supplied read-only tools.
     environment: host
     shell:
       include: [source, inquiry]
@@ -152,4 +153,4 @@ activities:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-routing-protocol]

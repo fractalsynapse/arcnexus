@@ -1,3 +1,4 @@
+import { fixtureBash } from '../../../architecture/tests/fixtures/activity.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,7 +25,12 @@ export class CheckCacheFixture {
   private generation = 0;
 
   /** Keep source, worktree and journal storage separate, as production does. */
-  constructor(t: TestContext, probe?: string) {
+  constructor(
+    t: TestContext,
+    probe?: string,
+    private readonly variants: string[] = [],
+    private readonly replay = false,
+  ) {
     mkdirSync(this.source);
     git(this.source, 'init', '-q');
     writeFileSync(join(this.source, 'fixture.txt'), 'original');
@@ -80,24 +86,22 @@ export class CheckCacheFixture {
 
   /** Capture explicit fixture authority separately from writer and worktree lifecycle. */
   private capture() {
-    const activity = {
-      ...requestActivity,
-      shell: { commands: ['node', 'arc-edit'] },
-      verification: [fixtureCommand],
-    };
-    const authority = requestAuthority({
-      id: 'owner',
-      owns: ['fixture.txt', 'probe.cjs'],
-      activityFlow: { sequence: ['testing', 'implementation'], requested: [] },
-      activities: {
-        implementation: activity,
-        testing: {
-          ...activity,
-          verification: [fixtureCommand],
-          shell: { ...activity.shell, optionalChecks: [fixtureRegression] },
-        },
+    const authority = requestAuthority(
+      {
+        id: 'owner',
+        owns: ['fixture.txt', 'probe.cjs', 'tests', 'src', 'packages/example'],
+        activityFlow: this.replay
+          ? {
+              sequence: ['testing', 'implementation', 'review'],
+              requested: [],
+              verification: { after: 'review', commands: [fixtureRegression] },
+            }
+          : activityFlow,
+        activities: this.checkActivities(),
       },
-    });
+      {},
+      { bash: fixtureBash(), ownerProbes: { 'npm run probe': 'npm run probe -- {owner}' } },
+    );
     return {
       ...authority,
       source: {
@@ -108,8 +112,32 @@ export class CheckCacheFixture {
     };
   }
 
+  /** Give both check phases their captured commands and the distinct optional tool. */
+  private checkActivities() {
+    const activity = {
+      ...requestActivity,
+      shell: { commands: ['node', 'arc-edit'] },
+      verification: this.replay ? [] : [fixtureCommand],
+    };
+    return {
+      implementation: {
+        ...activity,
+        shell: { commands: [...activity.shell.commands, 'npm run probe'] },
+        verification: this.replay ? [] : [fixtureCommand, ...this.variants],
+      },
+      ...(this.replay && { review: requestActivity }),
+      testing: {
+        ...activity,
+        shell: {
+          optionalChecks: this.variants.length ? this.variants : [fixtureRegression],
+          commands: [...activity.shell.commands, 'arc-expect'],
+        },
+      },
+    };
+  }
+
   /** Commit fixture inputs with a fixed local identity and no global Git configuration. */
-  private commit(directory: string) {
+  commit(directory: string) {
     git(directory, 'add', '-A');
     git(
       directory,
@@ -123,3 +151,15 @@ export class CheckCacheFixture {
     );
   }
 }
+
+const activityFlow = {
+  sequence: ['testing', 'implementation'],
+  requested: [],
+  sequences: {
+    review: {
+      contractOnly: true,
+      purpose: 'Verify a protected proposal',
+      sequence: ['implementation'],
+    },
+  },
+};

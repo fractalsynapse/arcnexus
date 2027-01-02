@@ -1,3 +1,4 @@
+import { checkout, storage } from '../../src/host-runtime.js';
 import {
   activityTask,
   setup,
@@ -25,6 +26,8 @@ import {
 import {
   AppServerConnection,
   AppServerHarness,
+  appServerThreadParameters,
+  appServerThreadIdentity,
   managedCodexWorker as endpoint,
   type AppServerPort,
 } from '../../../../packages/execution/src/app-server.js';
@@ -57,7 +60,7 @@ async function withWorkers(context: TestContext, run: (fixture: LiveFixture) => 
   context.after(() => rmSync(work, { recursive: true, force: true }));
   await withCodexAccount(executable, accountHome, async (account) => {
     assert.equal(await account.mode(), 'chatgpt', 'Sign in once through the launcher first');
-    const bridge = new ManagedWorkers(account.connection);
+    const bridge = new ManagedWorkers(account.connection, accountHome);
     try {
       await run({ account, bridge, work, image, model });
     } finally {
@@ -116,7 +119,7 @@ async function prepareWorker(
   const { workspace, marker } = fixtureWorkspace(parent, id);
   const { lease, relay } = await registerEnvironment(context, bridge, image, id, workspace);
   const { entered, release, url } = await prepareWorkerTools(context, id, lease.tools);
-  const port = assertToolConnection(account.connection, relay, ['data', 'shell']);
+  const port = assertToolConnection(account.connection, relay, projectNames);
   return () => {
     const controller = new AbortController();
     const reply = new AppServerHarness(port, lease.environment).activate({
@@ -151,28 +154,29 @@ async function registerEnvironment(
   image: string,
   id: string,
   workspace: string,
+  receipt?: { request: string; remote: string },
 ) {
-  const lease = await bridge.allocate(id, '/workspace', '/workspace');
+  const lease = await bridge.allocate(id, checkout, join(storage, id), receipt);
   const container = await startExecutor(image, workspace, lease.digest);
   context.after(() => docker('stop', container));
   await docker('exec', container, 'sh', '-c', 'test ! -e ~/.codex/auth.json');
-  await lease.attach(container);
   const socket = createConnection(join(lease.control, endpoint.listener));
   context.after(() => socket.destroy());
   const relay = new AppServerConnection(socket, socket);
+  await lease.attach(container);
   await relay.request('worker/ready', {});
   return { lease, relay };
 }
 
 function startExecutor(image: string, workspace: string, digest: string) {
-  const volume = 'type=bind,src=' + workspace + ',dst=/workspace,readonly';
+  const volume = 'type=bind,src=' + workspace + ',dst=' + checkout + ',readonly';
   const runtime = [
     '--publish',
     '127.0.0.1::' + endpoint.executorPort,
     '--mount',
     volume,
     '--workdir',
-    '/workspace',
+    checkout,
   ];
   const executor = [
     'exec-server',
@@ -235,6 +239,7 @@ function qualificationPrompt(model: string, input: string): AgentInspection {
   };
 }
 
+const projectNames = projectToolBindings.map((tool) => tool.name).sort();
 function assertToolConnection(
   server: AppServerPort,
   relay: AppServerPort,
@@ -313,7 +318,7 @@ async function projectTurn(
   mkdirSync(workspace);
   const { lease, relay } = await registerEnvironment(t, bridge, image, id, workspace);
   const threads = new Set<unknown>();
-  const port = assertToolConnection(account.connection, relay, ['data', 'shell'], threads);
+  const port = assertToolConnection(account.connection, relay, projectNames, threads);
   const harness = new AppServerHarness(port, lease.environment, lease.tools);
   const { service, directory, left, task } = await projectEndpoint(f);
   assert.equal(service.inspect(f.selection, task).request.options.model, model);
@@ -364,7 +369,7 @@ async function narrowedTurn(
       const response = z
         .object({ content: z.array(z.object({ text: z.string() })) })
         .parse(event.result);
-      assert.deepEqual(JSON.parse(response.content[0]!.text).parsers, []);
+      assert.deepEqual(JSON.parse(response.content[1]!.text).parsers, []);
       observed.add(name);
     },
   );
@@ -382,4 +387,66 @@ async function projectEndpoint({ owner, host, selection }: Fixture) {
   await context.use(hostedToolsPlugin(host, { ...owner, directory }));
   const task = { ...activityTask(owner.request, projectPrompt), outputSchema: markerSchema };
   return { service: context.hostedTools, task, directory, left };
+}
+
+test(
+  'EX-45 real managed thread restores a private endpoint after account process replacement without inference',
+  { skip: !configured },
+  async (t) => {
+    const receipt = { remote: 'continuity-probe', request: randomUUID() };
+    const key = randomBytes(32).toString('hex');
+    let expected: string | undefined;
+    for (const id of ['first', 'replacement']) {
+      await withWorkers(t, async ({ account, bridge, work, image, model }) => {
+        const { workspace, marker } = fixtureWorkspace(work, id);
+        const { lease, relay } = await registerEnvironment(
+          t,
+          bridge,
+          image,
+          id,
+          workspace,
+          receipt,
+        );
+        expected = await restoredMarker({ lease, relay }, account, model, marker, key, expected);
+      });
+    }
+  },
+);
+
+async function restoredMarker(
+  { lease, relay }: Awaited<ReturnType<typeof registerEnvironment>>,
+  account: CodexAccount,
+  model: string,
+  marker: string,
+  key: string,
+  expected?: string,
+) {
+  const tools = new LocalMcp(
+    async () => ({ marker }),
+    () => {},
+  );
+  try {
+    const url = await tools.start(lease.tools);
+    const result = await relay.request('thread/start', {
+      ...appServerThreadParameters(lease.environment, checkout, model, 'disabled', url),
+      continuity: { key, expected },
+    });
+    const threadId = appServerThreadIdentity.parse(result).thread.id;
+    if (expected) assert.equal(threadId, expected);
+    await confirmMarker(account, threadId, marker);
+    await relay.request('thread/unsubscribe', { threadId });
+    return threadId;
+  } finally {
+    await tools.close();
+  }
+}
+
+async function confirmMarker(account: CodexAccount, threadId: string, marker: string) {
+  const proof = await account.connection.request('mcpServer/tool/call', {
+    threadId,
+    server: 'arcnexus',
+    tool: 'service',
+    arguments: { action: 'index' },
+  });
+  assert(JSON.stringify(proof).includes(marker));
 }

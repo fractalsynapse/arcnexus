@@ -108,6 +108,7 @@ test('Architect retains broad coverage and exact follow-up evidence on a no-chan
         mode: 'general',
         revision: parent.capture.source.revision,
         componentCount: 1,
+        dispositions: { architecture: ['observe'] },
         coverage,
         findings,
       },
@@ -334,7 +335,7 @@ test('Architect File checks before presenting an authored draft for approval', a
       revision,
       content: 'id: assessor\ninstructions: [Assess the proposed scope.]\n',
     }),
-    /Required operation node nested\/command\.mjs success failed/,
+    /Required command node nested\/command\.mjs success failed/,
   );
   assert(!task.observations<any>().some((event) => event.architectureProposal));
 });

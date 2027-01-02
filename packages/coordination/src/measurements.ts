@@ -1,3 +1,5 @@
+import { ExecutionGraph } from './execution-graph.js';
+import { AssignmentMeasurements } from './assignment-measurements.js';
 import { profilePricing } from '../../architecture/src/index.js';
 import type { JournalEvent } from './index.js';
 
@@ -41,7 +43,11 @@ type Transition = {
   output: Usage['output_tokens'];
 };
 
+type Counters = Partial<Record<UsageField, number>>;
 interface Activation {
+  pending?: Counters;
+  latest?: Counters;
+  thread?: { id: string; ordinal: number };
   conversation?: string;
   transition?: Transition;
   run: number;
@@ -67,6 +73,9 @@ interface NativeRecord {
       model?: string;
       previousModel?: string;
       ordinal?: number;
+      threadId?: string;
+      usageBasis?: string;
+      total?: Record<string, unknown>;
       firstInference?: { inputTokens?: unknown; cachedInputTokens?: unknown };
       usage?: Partial<Record<UsageField, unknown>>;
     };
@@ -81,8 +90,12 @@ type MeasuredAttempt = { run: number; startedAt: number; lastAt: number; ended: 
 
 /** Derive live or replayed accounting from canonical events without another persistent store or budget. */
 export class RunMeasurements {
+  private readonly assignments = new AssignmentMeasurements();
+  private readonly graph = new ExecutionGraph();
   private readonly transitions = new Map<string, Transition>();
   private readonly profiles = new Map<string, Profile>();
+  private readonly observed = new Map<string, Counters>();
+  private readonly counters = new Map<string, Partial<Record<UsageField, number>>>();
   private readonly active = new Map<string, Activation>();
   private sequence?: bigint;
   private startedAt: number | null = null;
@@ -102,8 +115,13 @@ export class RunMeasurements {
     const at = frame.timestamp === null ? null : Date.parse(frame.timestamp);
     const record = frame.observation as NativeRecord | null;
     this.measureWall(frame, at, record);
+    this.assignments.accept(frame, at);
+    if (record && frame.parent === undefined)
+      this.graph.accept(frame.observation as Parameters<ExecutionGraph['accept']>[0]);
     if (record?.nativeInvocation) this.historicalUnmeasuredActivations++;
     if (record?.nativeStarted) this.start(record.nativeStarted, at, frame.run);
+    if (record?.nativeEvent?.event?.type === 'thread/tokenUsage/updated')
+      this.sample(record.nativeEvent);
     if (record?.nativeEvent?.event?.type === 'turn.completed' && this.usage(record.nativeEvent))
       this.report?.(frame, totalUsage([...this.profiles.values()].map(({ usage }) => usage)));
     if (record?.nativeEvent?.event?.type === 'thread.model') this.transition(record.nativeEvent);
@@ -143,6 +161,8 @@ export class RunMeasurements {
       0,
     );
     return {
+      taskGraph: this.graph.snapshot(),
+      assignments: this.assignments.snapshot(this.endedAt ?? now),
       wallElapsedMs: this.startedAt === null ? null : (this.endedAt ?? now) - this.startedAt,
       processingElapsedMs: this.processingElapsed(now),
       nativeElapsedMs: profiles.some((profile) => profile.elapsedMs === null)
@@ -221,6 +241,7 @@ export class RunMeasurements {
       active.profile.model !== event.model
     )
       return;
+    if (event.threadId) active.thread = { id: event.threadId, ordinal: event.ordinal };
     const model = event.model,
       previousModel = event.previousModel ?? null,
       conversation = active.conversation ?? null;
@@ -241,12 +262,73 @@ export class RunMeasurements {
     active.transition = entry;
   }
 
+  /** Old App Server conversations began at ordinal one with a cumulative report on resume.
+   * Later ordinals already carried deltas. Current Hosts mark turn increments explicitly. */
+  private increment(active: Activation, event: NonNullable<NativeRecord['nativeEvent']>['event']) {
+    const usage = event?.usage,
+      thread = active.thread;
+    if (!usage || !thread || event.usageBasis === 'turn') return usage;
+    const totals = this.counters.get(thread.id) ?? {};
+    const result = { ...usage };
+    for (const field of usageFields) {
+      const n = usage[field];
+      if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) continue;
+      const previous = totals[field] ?? 0;
+      if (thread.ordinal === 1) {
+        result[field] = n >= previous ? n - previous : undefined;
+        totals[field] = n;
+      } else totals[field] = previous + n;
+    }
+    this.counters.set(thread.id, totals);
+    return result;
+  }
+
+  /** Keep only the latest uncommitted sample. Older Hosts recorded thread totals alone. */
+  private sample({ activation, event }: NonNullable<NativeRecord['nativeEvent']>) {
+    const active = this.active.get(activation);
+    if (!event?.threadId || !active?.thread || active.thread.id !== event.threadId || !event.total)
+      return;
+    const prior = this.observed.get(event.threadId);
+    const latest: Counters = {},
+      pending: Counters = {};
+    for (const field of usageFields) {
+      const value =
+        event.total[field.replace(/_(.)/g, (_, letter: string) => letter.toUpperCase())];
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) continue;
+      latest[field] = value;
+      const previous = prior?.[field];
+      const delta = event.usage
+        ? event.usage[field]
+        : previous !== undefined
+          ? value - previous
+          : undefined;
+      if (typeof delta === 'number' && Number.isSafeInteger(delta) && delta >= 0)
+        pending[field] = delta;
+    }
+    active.latest = latest;
+    active.pending = pending;
+  }
+
+  /** A disconnect can close an activation without a turn completion notification. */
+  private settle(activation: string, active: Activation) {
+    if (active.pending)
+      this.usage({
+        activation,
+        kind: 'interruption',
+        event: { usage: active.pending, usageBasis: 'turn' },
+      });
+  }
+
   /** Account for each reported category independently; cached and reasoning subsets are never added twice. */
   private usage(event: NonNullable<NativeRecord['nativeEvent']>) {
     const active = this.active.get(event.activation);
     if (!active) return;
+    if (active.thread && active.latest) this.observed.set(active.thread.id, active.latest);
+    delete active.pending;
+    delete active.latest;
     active.usageObserved = true;
-    const { firstInference, usage } = event.event ?? {};
+    const { firstInference } = event.event ?? {};
+    const usage = this.increment(active, event.event!);
     for (const entry of [active.profile, active.transition]) {
       if (!entry) continue;
       countCache(
@@ -265,6 +347,7 @@ export class RunMeasurements {
   private finish(end: NonNullable<NativeRecord['nativeFinished']>) {
     const active = this.active.get(end.activation);
     if (!active) return;
+    this.settle(end.activation, active);
     if (active.transition) {
       active.transition.finished++;
       active.transition.durationMs += end.durationMs;
@@ -281,6 +364,7 @@ export class RunMeasurements {
   private interrupt(run: number) {
     for (const [id, active] of this.active) {
       if (active.run !== run) continue;
+      this.settle(id, active);
       active.profile.incompleteActivations++;
       if (!active.usageObserved) active.profile.activationsWithoutUsage++;
       this.active.delete(id);

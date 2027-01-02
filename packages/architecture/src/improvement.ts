@@ -70,6 +70,12 @@ export const requiredImprovementAssessment = improvementAssessment.extend({
 });
 
 export const improvementRecord = improvementAssessment.extend({
+  dispositions: z
+    .record(
+      assessmentComponent,
+      z.array(z.enum(['improve', 'investigate', 'escalate', 'observe', 'retain', 'unassessed'])),
+    )
+    .optional(),
   mode: z.enum(['general', 'focused']),
   revision: text,
   componentCount: z.number().int().nonnegative(),

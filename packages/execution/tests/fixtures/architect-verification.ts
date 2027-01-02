@@ -87,7 +87,12 @@ export class ArchitectVerificationFixture extends ProductionCheckFixture {
   }
 
   /** Retain exact controlled check failures; these characterize caller handling, not confinement. */
-  controlled(t: TestContext, task: HostTask, status: number) {
+  controlled(
+    t: TestContext,
+    task: HostTask,
+    status: number,
+    prerequisite?: Pick<CheckResult, 'prerequisite' | 'reason'>,
+  ) {
     t.mock.method(task, 'check', async (...[id, _signal, scope]: Parameters<HostTask['check']>) => {
       const log = task.store(
         'controlled-audit.log',
@@ -101,6 +106,7 @@ export class ArchitectVerificationFixture extends ProductionCheckFixture {
         args: ['nested/command.mjs', 'success'],
         cwd: task.worktree!,
         durationMs: 0,
+        ...prerequisite,
       };
       task.note({ check: result, scope });
       return result;

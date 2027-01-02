@@ -1,3 +1,4 @@
+import { activityActor } from '../../architecture/src/index.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -28,13 +29,34 @@ export async function withTaskConversations<T>(run: () => Promise<T>) {
   }
 }
 
+const verification = new AsyncLocalStorage<(checking: boolean) => void>();
+
+/** Only the post-review Host path can lend its dispatch position. The agent lease is independent. */
+export async function duringVerification<T>(work: () => Promise<T>) {
+  const notify = verification.getStore();
+  notify?.(true);
+  try {
+    return await work();
+  } finally {
+    notify?.(false);
+  }
+}
+
 type Assignment = { id: string; owner: string };
 
+export function currentAssignment() {
+  return current.getStore()?.assignment?.id;
+}
+
 /** Limit cross-activity continuity to one execution of the named milestone. */
-export function withStewardContribution<T>(assignment: Assignment, run: () => Promise<T>) {
-  return named.getStore()
-    ? scopedTurns(run, assignment)
-    : withTaskConversations(() => scopedTurns(run, assignment));
+export function withStewardContribution<T>(
+  assignment: Assignment,
+  run: () => Promise<T>,
+  checking?: (active: boolean) => void,
+) {
+  const execute = () => scopedTurns(run, assignment);
+  const start = () => (named.getStore() ? execute() : withTaskConversations(execute));
+  return checking ? verification.run(checking, start) : start();
 }
 
 /** Keep the managed thread only within one caller's validation loop, never across dispatch. */
@@ -74,10 +96,18 @@ function selectGroup(task: TurnTask, view: View, input: TaskContext) {
   const source = reflection
     ? (input.assignment as { origin?: { activity: string } })?.origin?.activity
     : view.activity;
-  const independent = task.capture.project.verifier;
-  const reviewer = independent?.component === view.component && independent.activity === source;
+  const reviewer =
+    !!source &&
+    activityActor(task.capture.project, { component: view.component, activity: source }) ===
+      'reviewer';
   const candidate = reviewer ? (input.assignment as { candidate?: unknown })?.candidate : undefined;
-  const key = JSON.stringify([view.component, milestone, reviewer, candidate, view.conversation]);
+  const key = JSON.stringify([
+    view.component,
+    view.actor === 'director' ? undefined : milestone,
+    reviewer ? source : undefined,
+    candidate,
+    view.conversation,
+  ]);
   let group = groups.get(key);
   if (!group) {
     group = new CorrectionTurns(undefined, true);

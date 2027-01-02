@@ -111,6 +111,8 @@ const persist: WorkflowRequests['submit'] = async (_caller, id, request, revisio
   outcome: null,
   version: '0',
   parallel: false,
+  priority: 'background',
+  waitReason: 'capacity',
 });
 
 test('retain historical Architect and strategy requests without admitting or retrying them', async (t) => {

@@ -199,6 +199,10 @@ See [DB archive and restore](../db/README.md) to rehearse platform recovery.
 
 ## Fenced Git staging publisher
 
+Hosted Git dispatch uses the live platform's control connection. A history
+query on the panel connection must not delay work checkpoint confirmation.
+The publisher still checks the retained request, worker and exact Git intent before writing.
+
 Set `ARC_STAGING_PUBLISHER_CONFIG_FILE` in API to a trusted configuration file.
 Use `kind: "github"` with `remote`, `target: "staging"`, `publisherApp`,
 `appKeyFile`, and `workerTokenFile`. Install the App on the bound

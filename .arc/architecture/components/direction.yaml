@@ -15,7 +15,26 @@ owns:
   - packages/direction
   - .arc/plans
   - .arc/research/direction
+dependencies:
+  provides: [execution-strategy]
+  requires:
+    - capability: resource-ownership
+    - capability: activity-authority
+  build: [team, architecture]
+  validation: [workflow]
 activityFlow:
+  include: [documentation, refactoring, correction, amendment]
+  verification:
+    after: review
+    regression: required
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -23,7 +42,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -57,14 +76,15 @@ activities:
     instructions: |-
       Explain initial planning, escalation, independent rejection, confirmed staging
       correction and Release-admitted incident routes. Keep ordinary repairs local.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -73,63 +93,11 @@ activities:
       Exercise repeated and late supplier requests, replacement checkpoints, original caller
       resumption and strategy-only planning. Reject duplicate milestones and selection of
       private activities.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
-    data:
-      resources:
-        - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-    standards:
-      - investigation
-      - readable-typescript
-      - agent-operating-protocol
-  implementation:
-    role: systems-engineer
-    profile: gpt-sol
-    conversation: engineering
-    instructions: |-
-      Resolve eligible owners through Team. Link accepted supplier evidence or insert
-      missing public work before its dependent. Preserve stable identities and revalidate
-      changed inputs against the plan state that governed each request.
-    environment: host
-    shell:
-      include: [source, changes, archiving, quality, escalation]
-    data:
-      resources:
-        - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
-    standards:
-      - investigation
-      - readable-typescript
-      - agent-operating-protocol
-  review:
-    role: self-reviewer
-    profile: gpt-sol
-    conversation: engineering
-    instructions: |-
-      Check the critical dependency path, supplier reuse and return to the original caller.
-      Verify that plan-only execution dispatches no steward and local repair does not invoke
-      planning.
-    environment: host
-    shell:
-      include: [source, coordination, escalation]
     data:
       resources:
         - execution_evidence
@@ -138,6 +106,54 @@ activities:
       - investigation
       - readable-typescript
       - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
+  implementation:
+    role: systems-engineer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Resolve eligible owners through Team. Link accepted supplier evidence or insert
+      missing public work before its dependent. Preserve stable identities and revalidate
+      changed inputs against the plan state that governed each request.
+    service: [tests, postgres]
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
+  review:
+    role: self-reviewer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Check the critical dependency path, supplier reuse and return to the original caller.
+      Verify that plan-only execution dispatches no steward and local repair does not invoke
+      planning.
+    service: { observe: [tests, postgres] }
+    environment: host
+    shell:
+      include: [source, coordination, escalation, quality]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
   planning:
     role: director
     profile: gpt-sol
@@ -145,15 +161,15 @@ activities:
     instructions: |-
       For an approved missing capability, use the committed workspace and the original need and acceptance to create the engineering assignments. Resolve owners through Team, order suppliers before consumers and preserve each applicable protected-file approval. Honor the exact bound assignments when resuming an older approved batch.
 
-      Ground the plan in owner strategies and comparable assignments, activities, verification and turn_usage. Use the investigation standard to choose the computation. Compare critical-path effort through review and publication, supplier turnaround, required verification and previously reusable evidence. Prefer a declared integrated contribution when its prerequisites and full acceptance are settled. Record decisive tradeoffs in assignment intent and constraints. Unknown durations stay unknown. The Host alone validates exact check reuse.
+      Ground the plan in owner strategies and comparable assignments, activities, verification and turn_usage. Compare critical-path effort through review and publication, supplier turnaround, required verification and previously reusable evidence. Record decisive tradeoffs in assignment intent and constraints. Unknown durations stay unknown. The Host alone validates exact check reuse.
 
-      For PostgreSQL upgrades, check the existing DB app predecessor setup and Database fixture before scheduling any fixture work. Keep migration changes with Database. Separate a real missing capability from the consumer's use of the existing service.
+      For PostgreSQL upgrades, check the existing DB app predecessor setup and Database fixture before scheduling any fixture work. Keep schema changes and continuity evidence with the domain owner. Request Database only for missing shared infrastructure. Separate a real missing capability from the consumer's use of the existing service.
 
-      Bind every measure to an observable result and identify its responsible boundary. Include necessary services, migration registration and verification dependencies. Under standingGoal, assess each measure at the supplied revision. Cite exact source excerpts and any applicable verified run, including the operation or reviewed criterion that demonstrates the behavior. When requiresRun is true, cite the matching verified run. Plan uncovered checks if source or a passing suite leaves a measure unproven.
+      Bind every measure to an observable result and identify its responsible boundary. Include necessary services, migration registration and verification dependencies. When proof depends on test selection or a fixture, identify the assertion, applicable captured Testing command and required inputs in assignment intent. If no applicable command exists, record the missing capability. Testing confirms the binding and observes the assertion. Under standingGoal, assess each measure at the supplied revision. Cite exact source excerpts and any applicable verified run, including the operation or reviewed criterion that demonstrates the behavior. When requiresRun is true, cite the matching verified run. Plan uncovered checks if source or a passing suite leaves a measure unproven.
 
       Follow the response schema for this invocation. For a historical milestone with steps, include the remaining steps from its cursor, marking inactive steps with an empty checklist and an inapplicable reason. New assignments use intent and dependsOn wherever offered. Keep independent review and publication out of engineering criteria. For an inbox question, request a complete read-only answer from the specified owner.
 
-      On plan-repair, correct the diagnostic using the rejected response in retained evidence and the original feedback. Preserve all accepted dependencies and resume at the supplied position. For a failed supplier check use its exit and log to define the correction before the paused requester resumes. Preserve original criterion IDs and descriptions on rejection. Use an authorized question only for unresolved intent or authority.
+      On plan-repair, correct the diagnostic using the rejected response in retained evidence and the original feedback. Preserve all accepted dependencies and resume at the supplied position. For a failed supplier check use its exit and log to define the correction before the paused requester resumes. Preserve original criterion IDs and descriptions on rejection.
     environment: host
     shell:
       include: [source, history, inquiry]
@@ -179,4 +195,4 @@ activities:
         - turn_usage
         - verification
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-routing-protocol]

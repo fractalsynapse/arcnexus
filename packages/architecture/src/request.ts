@@ -5,8 +5,17 @@ import { stringify } from 'yaml';
 import type { resolveActivity } from './activity.js';
 import { activityGuidance } from './activity-guidance.js';
 import { catalogRoot, definitionPath, type Capture } from './catalog.js';
-import { researchIndex, researchReportSchema } from './research.js';
+import { researchIndex, researchInbox, reportSchema, type ResearchStage } from './research.js';
 export interface TaskContext {
+  lifecycle?: readonly ResearchStage[];
+  investigation?: {
+    workspaceRevision: string | null;
+    taskID?: string;
+    recordedRevision?: string | null;
+    requestedPredecessor?: string;
+    comparison?: 'match' | 'mismatch' | 'unknown';
+    admissions?: readonly { taskID: string; revision: string; reference: string }[];
+  };
   assignment?: unknown;
   goal?: string;
   milestone?: unknown;
@@ -16,6 +25,7 @@ export interface TaskContext {
   capturedDocumentation?: Record<string, unknown>;
   outputSchema?: Record<string, unknown>;
   readOnly?: boolean;
+  protectedDraft?: boolean;
 }
 
 export function activityContext(
@@ -31,7 +41,13 @@ export function activityContext(
       Boolean(lookup(component.id, 'research')) &&
       (name === 'research' || operations.some(({ tool }) => tool === 'research')),
     guidance: activityGuidance(
-      { capture, requester: component.id, actor, requestedActivity: lookup },
+      {
+        capture,
+        requester: component.id,
+        actor,
+        role: selected.activity.role,
+        requestedActivity: lookup,
+      },
       operations,
     ),
     scope: capabilityScope(actor, component.owns, operations),
@@ -70,10 +86,10 @@ function modelOptions(
   { profile, sharedReadOnly }: RequestContext['references'],
   worktree: string,
   report: boolean,
-  { capturedDocumentation, outputSchema: responseSchema, readOnly }: TaskContext,
+  { capturedDocumentation, outputSchema: responseSchema, readOnly, lifecycle }: TaskContext,
 ) {
   const outputSchema =
-    capturedDocumentation ?? responseSchema ?? (report ? researchReportSchema : undefined);
+    capturedDocumentation ?? responseSchema ?? (report ? reportSchema(lifecycle) : undefined);
   return {
     model: modelCapability(profile.model)?.model ?? profile.model,
     modelReasoningEffort: profile.reasoning,
@@ -142,7 +158,7 @@ function sharedContext({ capture, selected }: RequestContext) {
     actor: [
       section('Actor and project', `${catalogRoot}/project.yaml`, {
         actor: selected.actor,
-        revision: capture.source.revision,
+        instructionAuthority: { revision: capture.source.revision },
         project: capture.project.id,
       }),
     ],
@@ -168,15 +184,33 @@ function sharedContext({ capture, selected }: RequestContext) {
 function supportingSources({ capture, selected, research }: RequestContext) {
   const { component, actor } = selected;
   const sections: string[] = [];
-  if (research) {
-    const index = researchIndex(capture, component.id);
-    sections.push(section('Research inbox', index.directory, index));
-  }
+  if (research) sections.push(researchSection(capture, component.id));
   if (actor === 'director') {
+    const profiles = Object.entries(capture.components).flatMap(([id, member]) =>
+      member.dependencies ? [[id, member.dependencies]] : [],
+    );
+    if (profiles.length)
+      sections.push(
+        section(
+          'Component dependencies',
+          catalogRoot + '/components/',
+          JSON.stringify(Object.fromEntries(profiles)),
+        ),
+      );
     const path = capture.project.planTemplate;
     sections.push(`## Plan template\n${document(path, capture.source.read(path))}`);
   }
   return sections;
+}
+
+/** Show retained reports and mark earlier revisions without rewriting their evidence. */
+function researchSection(capture: Capture, component: string) {
+  const index = researchIndex(capture, component);
+  const inbox = researchInbox(index);
+  const note = inbox.historical
+    ? ' — reports marked historical were recorded under an earlier revision; revalidate command and capability references under the current captured authority; complete reports remain at their paths'
+    : '';
+  return section('Research inbox', `${index.directory}${note}`, inbox.index);
 }
 
 /** Show the selected component's instructions and where it gets its authority. */
@@ -261,6 +295,8 @@ function resolveTask(task: TaskContext) {
     acceptance: task.acceptance ?? '<acceptance>',
     evidence: task.evidence ?? '<evidence>',
     worktree: task.worktree ?? '<worktree>',
+    ...(task.investigation && { investigation: task.investigation }),
+    ...(task.lifecycle?.length ? { lifecycle: task.lifecycle } : {}),
   };
   for (const name of Object.keys(context) as (keyof typeof context)[]) {
     if (task[name] === undefined) placeholders.push(`<${name}>`);
@@ -298,24 +334,41 @@ function contractReferences(capture: Capture) {
 function componentIndex(capture: Capture, current: string) {
   const acceptsAssignments: string[] = [];
   const otherComponents: string[] = [];
-  const summaries = new Map<string, string>();
-  const contributions = new Map<string, unknown>();
-  for (const { id, summary, activityFlow } of team.list<Capture['components'][string]>(
-    capture.components,
-  )) {
+  const grouped = new Map<string, string[]>();
+  for (const { id, activityFlow } of team.list<Capture['components'][string]>(capture.components)) {
     if (id === current) continue;
     const members = activityFlow?.sequence.length ? acceptsAssignments : otherComponents;
     members.push(id);
-    if (summary !== undefined) summaries.set(id, summary);
-    if (activityFlow?.sequences) contributions.set(id, activityFlow.sequences);
+    for (const [name, flow] of Object.entries(activityFlow?.sequences ?? {})) {
+      const key = JSON.stringify({ name, ...flow });
+      const owners = grouped.get(key) ?? [];
+      owners.push(id);
+      grouped.set(key, owners);
+    }
   }
   return {
     source: definitionPath('components', '<id>'),
     acceptsAssignments,
-    otherComponents,
-    ...(summaries.size && { summaries: Object.fromEntries(summaries) }),
-    ...(contributions.size && { contributions: Object.fromEntries(contributions) }),
+    ...(otherComponents.length && { otherComponents }),
+    ...(grouped.size && {
+      contributionOwnerDefault: 'acceptsAssignments',
+      contributions: contributionIndex(grouped, acceptsAssignments),
+    }),
   };
+}
+
+/** List explicit owners only when they differ from the accepting-owner default. */
+function contributionIndex(
+  grouped: ReadonlyMap<string, readonly string[]>,
+  acceptsAssignments: readonly string[],
+) {
+  const accepting = new Set(acceptsAssignments);
+  return Array.from(grouped, ([entry, owners]) => {
+    const flow = JSON.parse(entry) as { name: string } & Record<string, unknown>;
+    const defaultOwners =
+      owners.length === acceptsAssignments.length && owners.every((owner) => accepting.has(owner));
+    return { ...flow, ...(defaultOwners ? {} : { owners }) };
+  });
 }
 
 /** Preserve nested machine schemas as compact JSON rather than deeply indented YAML. */

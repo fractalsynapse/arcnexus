@@ -1,11 +1,14 @@
 import { isAbsolute, normalize } from 'node:path';
 import { z } from 'zod';
 import {
+  bareRepositoryPath,
   canonicalProjectRemote,
   stagingPublisherPath,
 } from '../../../packages/collaboration/src/index.js';
-import { imageDigest } from '../../../packages/foundation/src/runtime-image.js';
-import { testStackConfig } from './test-stack-compose.js';
+import {
+  isolatedAttemptSchema,
+  imageDigest,
+} from '../../../packages/foundation/src/runtime-image.js';
 
 const local = z
   .string()
@@ -35,10 +38,10 @@ const host = z.strictObject({
   revision,
   checkout: local,
   source: local.optional(),
+  localExploration: z.literal(true).optional(),
   storage: local,
   appServer: z.literal(true).optional(),
   database: local,
-  testStack: testStackConfig.optional(),
   network: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*_data$/),
   egress: z
     .string()
@@ -71,17 +74,41 @@ const host = z.strictObject({
 export const hostNoticeSchema = host.pick({ project: true, revision: true }).extend({
   id: z.uuid(),
   state: z.enum(['queued', 'running']).optional(),
+  priority: z.enum(['focused', 'background']).optional(),
+  ordinal: z.string().regex(/^\d+$/).optional(),
+  yieldable: z.boolean().optional(),
   parallel: z.boolean().optional(),
+  agentConcurrency: z.number().int().positive().optional(),
   stagingRecovery: z.literal(true).optional(),
 });
 
 export type HostNotice = z.output<typeof hostNoticeSchema>;
 
-export const hostAssignmentSchema = host.extend({
-  request: z.uuid(),
-  parallel: z.boolean().optional(),
-  stagingRecovery: z.literal(true).optional(),
-});
+export const hostAssignmentSchema = host
+  .extend({
+    request: z.uuid(),
+    parallel: z.boolean().optional(),
+    agentConcurrency: z.number().int().positive().optional(),
+    stagingRecovery: z.literal(true).optional(),
+    isolatedAttempt: isolatedAttemptSchema.optional(),
+  })
+  .refine(
+    (c) =>
+      !c.isolatedAttempt ||
+      (c.localExploration && c.request === c.isolatedAttempt.receipt && !c.stagingRecovery),
+    'Trial requires an isolated receipt',
+  )
+  .refine(
+    (config) =>
+      !config.localExploration ||
+      Boolean(
+        config.source &&
+        bareRepositoryPath(config.remote) &&
+        !config.github &&
+        config.stagingPublisher,
+      ),
+    'Local exploration requires a private bare repository and publisher',
+  );
 
 export type HostAssignment = z.output<typeof hostAssignmentSchema>;
 
@@ -93,3 +120,26 @@ export const stagedHostSchema = host.omit({ revision: true }).extend({
 
 export const configuredHostSchema = z.union([host, stagedHostSchema]);
 export type ConfiguredHost = z.output<typeof configuredHostSchema>;
+
+const legacyHostFields = [
+  'testStack',
+  'testStackSocket',
+  'postgresqlImage',
+  'assembly',
+  'assemblyWorker',
+  'fixture',
+  'predecessor',
+  'privateSocket',
+] as const;
+
+/** Reject removed isolation configuration with an explicit migration error. */
+export function parseConfiguredHosts(value: unknown) {
+  for (const entry of Array.isArray(value) ? value : [value])
+    if (entry && typeof entry === 'object')
+      for (const field of legacyHostFields)
+        if (Object.hasOwn(entry, field))
+          throw new Error(
+            `Legacy host.${field} is no longer supported; remove it and configure development Compose in the project.`,
+          );
+  return z.array(configuredHostSchema).parse(value);
+}

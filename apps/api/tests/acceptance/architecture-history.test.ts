@@ -64,7 +64,7 @@ test(
       failed: 2,
       expectedFailures: 1,
       reused: 1,
-      unavailable: 2,
+      unavailable: 1,
       elapsedMs: 15,
     });
     assert.deepEqual(row.evidence.failedCheck, citation(2));
@@ -88,7 +88,6 @@ async function recordSurveyChecks(record: ReturnType<typeof improvementWriter>) 
   await record(3, { check, scope });
   await record(4, { check, scope, reusedFrom: 'previous' });
   await record(5, { check: { ...check, diagnostic: 'fixture missing' }, scope });
-  await record(6, { check: { ...check, providerFailure: 'offline' }, scope });
   await record(7, { check: { ...check, status: 'not-applicable' }, scope });
   const reason = 'The fixture requires the predecessor even in ordinary CI.';
   await record(8, {

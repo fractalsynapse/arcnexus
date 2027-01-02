@@ -1,3 +1,4 @@
+import { assignedNode } from './milestone-workspace.js';
 import { existsSync } from 'node:fs';
 import type { Plan } from '../../direction/src/index.js';
 import type { ActivityCheckpoint, ActivityRepair } from '../../workflow/src/index.js';
@@ -21,7 +22,7 @@ export function retainedTesting(task: HostTask, scope: StewardScope, id?: string
   const events = task.observations<Event>();
   const current = events.findLast(({ plan }) => plan)?.plan;
   const position = events.findLast(({ position }) => position)?.position;
-  const milestone = current?.milestones[position?.completed ?? 0];
+  const milestone = assignedNode(current, position?.completed);
   if (!milestone || milestone.owner !== scope.owner) return;
   const repair = events.findLast(({ repair }) => repair?.milestone === milestone.id)?.repair;
   const completed = implemented(task, events, milestone.id, scope.owner, id);

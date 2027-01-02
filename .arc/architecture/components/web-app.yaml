@@ -13,7 +13,25 @@ constraints:
   - failure: A workspace reimplements a component already owned by UI.
 owns:
   - apps/web
+dependencies:
+  provides: [operator-interface]
+  requires:
+    - capability: browser-controls
+    - capability: operator-api
+  build: [ui]
 activityFlow:
+  include: [documentation, refactoring, correction]
+  verification:
+    after: review
+    regression: required
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -21,7 +39,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -55,14 +73,15 @@ activities:
     instructions: |-
       Describe the visible journey, user decision, loading and failure states and expected
       behavior after changing selection or reconnecting.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -71,23 +90,16 @@ activities:
       Run the built application with distinct sample identities. Exercise desktop, mobile
       and keyboard paths, historical read-only state and late replies. Shared requests
       remain live until the last display detaches.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-    standards: [investigation, readable-typescript, agent-operating-protocol]
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -96,21 +108,15 @@ activities:
       Compose public UI entries. Bind data to the current selection, ignore stale responses
       and dispose obsolete subscriptions without cancelling work. Keep drafts scoped to
       their original target.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
-    standards: [investigation, readable-typescript, agent-operating-protocol]
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -119,11 +125,12 @@ activities:
       Check actual rendered behavior, responsive layout, selection stability and
       authenticated evidence playback where applicable. Verify that detaching one display
       leaves other consumers active.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, readable-typescript, agent-operating-protocol]
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-verification-protocol, agent-routing-protocol]

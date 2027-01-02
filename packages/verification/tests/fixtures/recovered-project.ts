@@ -37,7 +37,10 @@ export class RecoveredProject {
   private generation = 0;
 
   /** Commit explicit authority and checked source separately before opening the first assessment. */
-  constructor(context: TestContext) {
+  constructor(
+    context: TestContext,
+    private readonly options: { services?: string[]; check?: string } = {},
+  ) {
     mkdirSync(this.root);
     this.git(this.root, 'init', '-b', 'staging');
     this.git(this.root, 'config', 'user.name', 'Verification fixture');
@@ -142,19 +145,22 @@ export class RecoveredProject {
   /** Resolve source, owner, profile, role and commands through Architecture.capture. */
   private configure() {
     this.project(['node original-tag']);
+    if (this.options.check) this.write('probe.cjs', this.options.check);
     this.write('registry.yaml', { contracts: [] });
     this.write('plan.md', '# Fixture ordered plan\n');
     this.write('baseline.txt', 'Original staging bytes\n');
+    const probes = this.options.check ? ['probe.cjs'] : [];
     this.write('.arc/architecture/components/work.yaml', {
       id: 'work',
       activityFlow: { sequence: ['implementation'], requested: [] },
       purpose: 'Own the checked contribution',
-      owns: ['checked.txt', 'baseline.txt'],
+      owns: ['.gitattributes', 'checked.txt', 'baseline.txt', ...probes],
       activities: {
         implementation: {
           ...this.actor(),
           instructions: 'Implement',
-          shell: { commands: ['arc-edit'] },
+          shell: { commands: ['arc-edit', 'node'] },
+          verification: this.options.check ? ['node probe.cjs'] : [],
         },
         planning: { ...this.actor(), instructions: 'Plan the work' },
       },
@@ -211,10 +217,15 @@ export class RecoveredProject {
       contractRegistry: 'registry.yaml',
       planTemplate: 'plan.md',
       director: { component: 'work', activity: 'planning' },
-      verifier: { component: 'auditor', activity: 'assessment' },
+      council: [{ component: 'auditor', activity: 'assessment', requiresResults: true }],
       capabilities: {
         environments: {
-          host: { bash: '5.2.15(1)-release', commands: ['node', 'arc-edit'], scripts: [] },
+          host: {
+            services: this.options.services,
+            bash: '5.2.15(1)-release',
+            commands: ['node', 'arc-edit'],
+            scripts: [],
+          },
         },
         resources: [],
         groups: {},
@@ -230,6 +241,7 @@ export class RecoveredProject {
     const task = new HostTask(
       {
         capture: base,
+        ...(this.options.check && { runtime: { image: 'fixture', base: 'test' } }),
         common: join(this.root, '.git'),
         executable: '',
         base: 'staging',

@@ -1,3 +1,4 @@
+import { AgentActivityHold } from '../../../agent/src/index.js';
 import {
   requestActivity,
   requestAuthority,
@@ -51,6 +52,7 @@ class CheckScenario {
   failed = true;
   merged = 0;
   opened = 0;
+  replacement?: string | null;
 
   /** Commit a real accepted branch while keeping all tests away from hosted GitHub. */
   constructor(private readonly t: TestContext) {
@@ -144,6 +146,17 @@ class CheckScenario {
   }
 
   /** Return an existing PR and make any accidental duplicate or merge observable. */
+  private async remoteHead(branch: string) {
+    if (branch === 'staging') return this.authority;
+    const saved = this.task
+      .observations<{ checkpoint?: { head: string } }>()
+      .findLast((e) => e.checkpoint)?.checkpoint;
+    if (this.replacement !== undefined && saved && saved.head !== this.head)
+      return this.replacement ?? undefined;
+    return this.head;
+  }
+
+  /** Observe review facts independently of branch publication and CI. */
   private provider() {
     return {
       publication: async () => ({
@@ -153,7 +166,7 @@ class CheckScenario {
         head: this.head,
         commit: null,
       }),
-      remoteHead: async (branch: string) => (branch === 'staging' ? this.authority : this.head),
+      remoteHead: this.remoteHead.bind(this),
       verify: async () => {
         if (this.failed) throw this.failure();
       },
@@ -198,6 +211,7 @@ class CheckScenario {
       criteria: ['behavior'],
       evidence: candidate.evidence,
     };
+    this.task.note({ councilDecision: { members: this.task.capture.project.council, verdict } });
     this.task.record({ candidate, verdict });
     const publisher = await this.publisher;
     await assert.rejects(
@@ -262,28 +276,36 @@ class CheckScenario {
   }
 }
 
-test('an observed accepted open PR can reconstruct its checkpoint on advanced staging', async (t) => {
-  const scenario = new CheckScenario(t);
-  await scenario.failPublication();
-  const checkpoint = scenario.head;
-  scenario.reopen('base');
-  assert.equal(
-    await resume(scenario.task, scenario.signal, () => {}, await scenario.publisher),
-    undefined,
+for (const resumeFirst of [true, false])
+  test(
+    'an observed accepted open PR can reconstruct its checkpoint on advanced staging, resume=' +
+      resumeFirst,
+    async (t) => {
+      const scenario = new CheckScenario(t);
+      await scenario.failPublication();
+      const checkpoint = scenario.head;
+      scenario.reopen('base');
+      if (resumeFirst)
+        assert.equal(
+          await resume(scenario.task, scenario.signal, () => {}, await scenario.publisher),
+          undefined,
+        );
+      scenario.task.worktree = undefined;
+      scenario.git('checkout', 'staging');
+      const execution = new Execution({} as Architecture, scenario.coordination, scenario.storage);
+      await execution.prepare(scenario.task, '7', scenario.signal);
+      assert.ok(scenario.task.worktree);
+      assert.equal(readFileSync(join(scenario.task.worktree, 'baseline'), 'utf8'), 'candidate\n');
+      assert.equal(readFileSync(join(scenario.task.worktree, 'fresh'), 'utf8'), 'base\n');
+      const local = scenario.git('rev-parse', '7-task');
+      assert.equal(scenario.head, checkpoint);
+      assert.equal(scenario.git('merge-base', local, checkpoint), checkpoint);
+      assert.equal(scenario.git('merge-base', local, scenario.authority), scenario.authority);
+      assert.equal(scenario.opened, 0);
+      assert.equal(scenario.merged, 0);
+      scenario.task.cleanup();
+    },
   );
-  scenario.task.worktree = undefined;
-  scenario.git('checkout', 'staging');
-  const execution = new Execution({} as Architecture, scenario.coordination, scenario.storage);
-  await execution.prepare(scenario.task, '7', scenario.signal);
-  assert.ok(scenario.task.worktree);
-  assert.equal(readFileSync(join(scenario.task.worktree, 'baseline'), 'utf8'), 'candidate\n');
-  assert.equal(readFileSync(join(scenario.task.worktree, 'fresh'), 'utf8'), 'base\n');
-  assert.equal(scenario.git('merge-base', scenario.head, checkpoint), checkpoint);
-  assert.equal(scenario.git('merge-base', scenario.head, scenario.authority), scenario.authority);
-  assert.equal(scenario.opened, 0);
-  assert.equal(scenario.merged, 0);
-  scenario.task.cleanup();
-});
 
 test('Delivery retains complete CI diagnostics for the actual assembled candidate', async (t) => {
   const scenario = new CheckScenario(t);
@@ -400,3 +422,27 @@ function publicationPlan(): Plan {
     ],
   };
 }
+
+for (const missing of [true, false])
+  test('recovery retains a changed review branch, missing=' + missing, async (t) => {
+    const scenario = new CheckScenario(t);
+    await scenario.failPublication();
+    scenario.reopen('base');
+    scenario.task.worktree = undefined;
+    scenario.git('checkout', 'staging');
+    scenario.replacement = missing ? null : scenario.authority;
+    const execution = new Execution({} as Architecture, scenario.coordination, scenario.storage);
+    await assert.rejects(
+      execution.prepare(scenario.task, '7', scenario.signal),
+      (error: unknown) => {
+        assert(error instanceof AgentActivityHold);
+        assert(error.evidence.length);
+        assert.deepEqual(JSON.parse(readFileSync(error.evidence[0]!, 'utf8')), {
+          branch: '7-task',
+          expected: scenario.head,
+          observed: scenario.replacement,
+        });
+        return true;
+      },
+    );
+  });

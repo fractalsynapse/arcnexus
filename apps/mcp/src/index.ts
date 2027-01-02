@@ -254,7 +254,8 @@ async function call(data: Data, scope: DataScope, params: CallToolRequest['param
       content: [{ type: 'text' as const, text: JSON.stringify(result) }],
       structuredContent: result as Record<string, unknown>,
     };
-  } catch {
+  } catch (error) {
+    console.error('MCP operation failed:', error);
     return {
       isError: true,
       content: [{ type: 'text' as const, text: 'Requested project data is unavailable.' }],

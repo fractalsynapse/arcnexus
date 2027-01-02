@@ -4,23 +4,27 @@ Stage: **locked**. See the [registry](../../docs/interface/registry.yaml) for au
 
 ## Obligations
 
-Run each activity's captured required verification commands before advancing.
+Run formal contribution checks only after the selected sequence's self-review.
+Preserve the original checkpoint and criterion before implementation. Replay
+the new, owned test inputs on that checkpoint in isolation, then require the
+candidate to pass. A requested development probe is optional and cannot
+waive a mandatory requirement. Standalone checks retain their captured scope.
 An unexpected failure returns to the accountable activity through Workflow.
 Resolve expected-red and deliberate negative tests against their recorded expected
 results.
 
-Complete the captured acceptance checklist on the assembled task candidate before
-invoking the independent Reviewer. A failed required check records the command,
-observed result and exact evidence and prevents Reviewer activation and delivery.
-Workflow routes a failure with an attributable owner to the earliest affected
-activity in that owner's accepted milestone. Use Direction when the failure needs
-cross-owner work or a revised plan. Missing, skipped or unavailable required
-evidence creates a named hold. Preserve the run identity and applicable evidence
-through correction.
-
-Once the checklist passes, obtain one independent read-only verdict for the
-engineering criteria and the original goal. A valid final independent rejection
-sends its failed criteria and evidence through Direction.
+Start the captured acceptance checklist alongside the independent council on
+the same assembled tree. A member requiring results waits for the checklist.
+Other members may assess independent evidence while checks run, requesting
+completed evidence before deciding a check-dependent finding. Retain every
+conclusion and collect deterministic results before returning to Direction.
+Unanimous acceptance of the same candidate and successful applicable checks
+are both necessary. Bind each opinion to its actual evidence and the combined
+verdict to all final inputs. Retain all rejected criteria with accountable
+owners. A failed required command retains the exact observation and blocks
+delivery. Route attributable failures locally and cross-owner failures through
+Direction. Missing, skipped or unavailable evidence creates a named hold.
+Preserve the run identity and applicable evidence through correction.
 
 Bind the verdict to the candidate, captured acceptance, checks and environment.
 Reuse evidence only when those inputs match. The reviewer receives the complete
@@ -48,17 +52,17 @@ finding while retaining the candidate and unchanged check evidence.
 
 | ID | Observation |
 | --- | --- |
-| VI-1 | An eligible candidate produces one applicable passing checklist and one independent verdict. Check evidence is reused only while its inputs and environment match. |
+| VI-1 | The Host joins a complete passing checklist and unanimous independent council verdicts for the exact candidate. Reuse evidence only while its inputs and environment match. |
 | VI-2 | A verdict that cites no acceptance id, or cites one the plan does not contain, is rejected as invalid. |
 | VI-3 | A required check reported `skipped` or `unavailable` leaves the candidate unaccepted and the run blocked with the reason. |
-| VI-3a | An ordinary failed required candidate check retains its exact evidence and returns to Workflow for correction without starting the Reviewer or publication. A corrected candidate obtains independent review only after its applicable checklist passes. |
+| VI-3a | A failed required candidate check retains its evidence and prevents publication regardless of concurrent approvals. A results-dependent assessment awaits applicable evidence. |
 | VI-4 | A bundle is assembled in full at any size, with artefacts carried by reference and read on demand; the recorded measures name its bytes, item count and largest contributors, and no paging loop is entered. |
 | VI-4b | When an external harness cannot accept an input, the check is recorded `unavailable` with the measured byte count and cause; the content is never trimmed to make it fit and the candidate is not accepted. |
 | VI-5 | A changed candidate digest makes the previous verdict inapplicable. Identical inputs and environment recover the same recorded verdict. |
 | VI-6 | Reuse a steward observation for the exact required command only with equivalent captured inputs, environment and expected outcome. A diagnostic subset, changed command or changed input digest requires fresh verification. |
 | VI-7 | Verification cannot edit the candidate: an attempted write is refused by the checked-edit path, and no verification stage grants itself write authority. |
 | VI-8 | The reviewer runs under the reviewer profile with read-only scope, and is never the steward who authored the change. |
-| VI-9 | An expected-red regression and a deliberate negative test are recorded as verification that passed, and do not end a clean-cycle sequence. |
+| VI-9 | After self-review the Host replays the predicted public assertion against the unchanged pre-implementation code with only validated owner tests overlaid. Require matching criterion, status and failure evidence and a passing candidate. An unrelated failure, missing prerequisite or unexpected pass cannot count. Preserve deliberate negative tests and confirmed expected failures as successful evidence. |
 | VI-10 | A valid rejected verdict names each failing acceptance id and its accountable owner. Direction revises pending corrective work while preserving original acceptance. A malformed verdict returns to the same Reviewer for repair before any plan revision. |
 | VI-12 | A verification regression consumes the actual assembled record shape and fails when that shape is wrong, even if an alternate fixture would have passed. |
 | VI-13 | The reviewer reads within its captured read scope. Widening that scope is an authority decision for the architect, never a size decision taken by verification. |

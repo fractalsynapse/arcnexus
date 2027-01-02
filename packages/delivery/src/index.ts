@@ -1,6 +1,8 @@
+export { integrateContribution, hostContribution } from './contribution.js';
 import { DeliveryRecords, gitDraft, verifiedReview } from './collaboration-records.js';
 import type { Context } from 'cordis';
 import {
+  verifyIsolation,
   boundContributor,
   hostTask,
   type HostTask,
@@ -18,15 +20,21 @@ import {
   StagingBaseMoved,
   StagingProviderUnavailable,
 } from './staging-integration.js';
-import { observePublication, prepareReview, type Publication } from './publication.js';
+import { deleteLandingBranch } from './branch-deletion.js';
+import type { HostedStagingPublisher } from './hosted-publisher.js';
+export type { HostedStagingPublisher } from './hosted-publisher.js';
+import {
+  publishReplacement,
+  observePublication,
+  prepareReview,
+  type Publication,
+} from './publication.js';
 import {
   GitHubCheckFailure,
   type CollaborationServices,
   githubChecksProvider,
   bareRepositoryPath,
   nativeChecksProvider,
-  type GitPublicationResult,
-  type RepositoryMergeDispatch,
   type ReviewClosureState,
   type StagingCIPolicy,
 } from '../../collaboration/src/index.js';
@@ -40,35 +48,28 @@ import {
   acceptedIdentity,
   currentAcceptance,
   validateRetainedAcceptance,
+  requireCouncil,
   type PublicationHistory,
 } from './acceptance.js';
 import { ProtectedChecks } from './protected-checks.js';
 import { StagingCheckFailure } from './landed-failure.js';
 import { repreparePolicyHold } from './staging-recovery.js';
 import { correctiveReview, retainedCorrection, stagedCorrection } from './staging-correction.js';
-
 export {
   gitDeliveryPlugin,
   gitDeliveryWithMerge,
   type GitPublicationJournal,
 } from './git-delivery.js';
-export { prepareReview, type Publication } from './publication.js';
-export { StagingBaseMoved } from './staging-integration.js';
-export { PublicationCheckFailure } from './check-failure.js';
+export { prepareReview, type Publication, StagingBaseMoved, PublicationCheckFailure };
 export {
   StagingCheckFailure,
   type FailedStagingCheck,
   type StagingFailureLanding,
 } from './landed-failure.js';
-
-export type HostedStagingPublisher = (
-  input: Omit<RepositoryMergeDispatch, 'receipt' | 'worker'>,
-  signal: AbortSignal,
-) => Promise<GitPublicationResult>;
-
 export interface HostedGitDelivery {
   git: Context['gitDelivery'];
   dispatch: HostedStagingPublisher;
+  retireTaskBranch?: HostedStagingPublisher['retire'];
   review?: CollaborationServices['reviewProvider'];
   checks?: CollaborationServices['checksProvider'];
 }
@@ -86,7 +87,10 @@ export async function integrate(
     throw new Error('Delivery requires an accepting verdict for this candidate');
   const task = hostTask(session);
   try {
-    return await deliver(task, preparePublication(task, candidate, verdict), signal, publisher);
+    const publication = preparePublication(task, candidate, verdict);
+    task.note({ publication });
+    await publishReplacement(task, publication, signal);
+    return await deliver(task, publication, signal, publisher);
   } catch (error) {
     return publicationFailure(task, signal, error);
   }
@@ -102,7 +106,7 @@ function preparePublication(
   const imported = boundContributor(task);
   const correction = stagedCorrection(task);
   const { branch, issue, head } = task.commit(candidate);
-  const publication = {
+  return {
     target: task.config.base,
     ...(imported && { contributor: { pr: imported.pr, issue: imported.issue } }),
     branch,
@@ -113,8 +117,6 @@ function preparePublication(
     parent: task.config.capture.source.revision,
     ...correction,
   };
-  task.note({ publication });
-  return publication;
 }
 
 /** Retry the retained publication through normal admission without reactivating stewards. */
@@ -125,10 +127,9 @@ export async function resume(
   publisher?: HostedGitDelivery,
 ): Promise<TaskOutcome | undefined> {
   const task = hostTask(session);
-  const retained = task.retainedPublication();
-  if (!retained) return task.config.fresh ? undefined : staleAdmission(task);
-  const publication = recover(task, retained);
-  if (!publication) return undefined;
+  const prior = recover(task);
+  if (!prior) return prior === null && !task.config.fresh ? staleAdmission(task) : undefined;
+  const { publication, events, verdict } = prior;
   if (!publisher || !task.journal.parallelPublication) return unavailable(task, signal);
   try {
     if (await repreparePolicyHold(task, publication, signal)) return;
@@ -137,6 +138,8 @@ export async function resume(
     if (recovered) return recovered;
     if (await refreshUnmerged(task, publication, signal, publisher))
       return task.config.fresh ? undefined : staleAdmission(task);
+    // Only observation and reconciliation may rely on a pre-council verdict.
+    requireCouncil(events, verdict, task.capture.project.council);
   } catch (error) {
     if (error instanceof StagingCheckFailure) throw error;
     return publicationFailure(task, signal, retainProviderFailure(task, publication, error));
@@ -222,10 +225,9 @@ async function canPrepare(task: HostTask, publication: Publication, observedHead
 }
 
 /** Recover the journaled publication without substituting current acceptance for its history. */
-function recover(
-  task: HostTask,
-  retained: NonNullable<ReturnType<HostTask['retainedPublication']>>,
-): Publication | undefined {
+function recover(task: HostTask) {
+  const retained = task.retainedPublication();
+  if (!retained) return null;
   const events = retained.events as PublicationHistory[];
   const publication = events.findLast((event) => event.publication)?.publication;
   if (!publication) return undefined;
@@ -238,8 +240,7 @@ function recover(
     )
   )
     throw new Error('The retained publication has no matching accepted candidate');
-  validateRetainedAcceptance(publication, events);
-  return publication;
+  return { publication, events, verdict: validateRetainedAcceptance(publication, events) };
 }
 
 /** Require the original imported PR binding or the normal generated issue branch. */
@@ -266,6 +267,8 @@ async function deliver(
   try {
     const checks = await stagingChecks(task, publication, signal, publisher);
     const pr = await checkedReview(task, publication, signal, checks.external, publisher);
+    signal.throwIfAborted();
+    if (task.config.localExploration) verifyIsolation(task);
     task.note({ gitReview: { head: publication.head, parent: publication.parent, pr } });
     const commit = await publisher.git.land(
       task.journal,
@@ -346,6 +349,7 @@ async function finishGitPublication(
   await checks.verify(pr, commit);
   const workRecorded = await publishTaskProgress(task, signal, undefined, publication.issue);
   await recordVerifiedReview(task, publication, pr, commit, signal, publisher);
+  await deleteLandingBranch(task, publication, publisher, signal);
   if (!workRecorded) {
     signal.throwIfAborted();
     throw new StagingProviderUnavailable(

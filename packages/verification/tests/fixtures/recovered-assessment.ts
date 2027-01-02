@@ -17,7 +17,7 @@ import {
 
 type Request = Omit<TaskContext, 'goal' | 'worktree'>;
 type CheckResult = Awaited<ReturnType<HostTask['check']>>;
-export type CheckState = Pick<CheckResult, 'status' | 'diagnostic' | 'providerFailure'>;
+export type CheckState = Pick<CheckResult, 'status' | 'diagnostic'>;
 
 /** Control external responses while retaining production assembly, gate, resolver and journal behavior. */
 export class RecoveredAssessment extends RecoveredProject {
@@ -138,7 +138,7 @@ export class RecoveredAssessment extends RecoveredProject {
       this.task,
       'activate',
       async (_agent: Agent, selection: ActivitySelection, data: Request) => {
-        assert.deepEqual(selection, this.task.capture.project.verifier);
+        assert.deepEqual(selection, this.task.capture.project.council[0]);
         this.requests.push(structuredClone(data));
         if (this.pause) {
           this.task.note(verificationContext(this.task, selection, data));
@@ -154,6 +154,7 @@ export class RecoveredAssessment extends RecoveredProject {
     const assignment = data.assignment as { accepted: Record<string, unknown> };
     return {
       ...assignment.accepted,
+      feedback: 'Preserve the historical baseline independently.',
       kind: 'accepted',
       criteria: this.plan.milestones.flatMap(({ criteria }) => criteria.map(({ id }) => id)),
       evidence: [...this.task.evidence],

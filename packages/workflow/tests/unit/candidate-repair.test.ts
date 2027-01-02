@@ -198,7 +198,6 @@ class CandidateRepairScenario {
     if (this.failProvider)
       return {
         kind: 'blocked',
-        providerFailure: 'test-stack',
         reason: 'Compose startup failed: test network unavailable',
         evidence: ['provider.log'],
       };
@@ -366,7 +365,7 @@ test('provider failure can resume verification without repeating owner assignmen
   const scenario = new CandidateRepairScenario(false);
   scenario.failProvider = true;
   const failed = await scenario.run();
-  assert(failed.kind === 'failed');
+  assert(failed.kind === 'blocked');
   assert.match(failed.reason, /Compose startup failed/);
   assert.deepEqual(scenario.calls, firstPass);
   scenario.failProvider = false;

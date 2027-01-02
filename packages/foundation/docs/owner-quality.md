@@ -17,10 +17,10 @@ Discovery and tool configuration execute inside the existing confined check
 process, rather than evaluating candidate configuration in the trusted host. The
 runner records its complete selected scope in the check log. Execution validates
 the observed selection against captured Team ownership and reports an empty
-selection as inapplicable only for a declared owner-quality operation. An owner's
+selection as inapplicable only for a declared owner-quality check. An owner's
 missing test suite does not suppress formatting, lint, types or build checks.
 
-Activity requirements refer to operation bindings through the existing
+Activity requirements declare verification commands through the existing
 `verification` field. Testing retains an intended red observation separately from
 checks that must pass at that point; Implementation requires passing applicable
 checks. These declarations remain proposals until their exact architecture batch

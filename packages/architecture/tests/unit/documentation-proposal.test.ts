@@ -8,7 +8,7 @@ export const suite = { owner: 'architecture', level: 'unit', tags: ['regression'
 
 const revision = 'a'.repeat(40);
 const remote = 'https://example.com/project.git';
-const catalog = `id: project\nremote: ${remote}\ncontractRegistry: contracts.yaml\nplanTemplate: handbook/overview.md\ndirector: {component: architecture, activity: plan}\nverifier: {component: architecture, activity: review}\ncapabilities: {environments: {host: {bash: '5.2.15(1)-release', commands: [existing-check], scripts: []}}, groups: {}, resources: []}\nchecks:\n  environment: host\n  acceptance:\n  - existing-check\n`;
+const catalog = `id: project\nremote: ${remote}\ncontractRegistry: contracts.yaml\nplanTemplate: handbook/overview.md\ndirector: {component: architecture, activity: plan}\ncouncil: [{component: architecture, activity: review}]\ncapabilities: {environments: {host: {bash: '5.2.15(1)-release', commands: [existing-check], scripts: []}}, groups: {}, resources: []}\nchecks:\n  environment: host\n  acceptance:\n  - existing-check\n`;
 const component = '.arc/architecture/components/architecture.yaml';
 const role = '.arc/architecture/roles/steward.yaml';
 const profile = '.arc/architecture/execution-profiles/model.yaml';

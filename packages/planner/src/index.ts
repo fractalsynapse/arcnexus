@@ -11,7 +11,6 @@ import {
   saveCheckpoint,
   type CheckedEdit,
   verifiedGoalRun,
-  type VerifiedGoalRun,
 } from '../../execution/src/index.js';
 import type { TaskInput, TaskObserver, TaskSession } from '../../workflow/src/index.js';
 import { splitMarkdown } from '../../foundation/src/markdown-document.js';
@@ -21,6 +20,7 @@ import type { GuideDraft } from './guide-draft.js';
 import { guideDraftBrief, guideDraftOutcome } from './draft-outcome.js';
 import { ObjectiveRecommendations } from './objective-recommendation.js';
 import { generatePlannerResponse, validatePlannerResponse } from './model-response.js';
+import { plannerOutputSchema } from './output-schema.js';
 import { objectiveChangeMessages, type ObjectiveDraft } from './objective-review.js';
 import { plannerActivity as selection, plannerAssignment, plannerSelection } from './assignment.js';
 import { decodeProposal, type Proposal } from './proposal.js';
@@ -62,6 +62,7 @@ interface RetainedEdits {
 interface Alignment {
   mode: Mode;
   approved: ObjectiveDraft[];
+  discovery?: string;
   findings?: readonly Rejection[];
   progress: TaskObserver['progress'];
   signal: AbortSignal;
@@ -123,6 +124,7 @@ export class Planner {
     return this.align(task, {
       mode,
       approved: recommendations?.selected ?? [],
+      discovery: task.config.focusedRecommendation ? recommendations?.batch.summary : undefined,
       findings,
       progress,
       signal,
@@ -131,9 +133,9 @@ export class Planner {
 
   /** Feed exact human intent into normal goal alignment and checked delivery. */
   private async align(task: HostTask, input: Alignment) {
-    const { mode, approved, findings, progress, signal } = input;
+    const { mode, findings, progress, signal } = input;
     const previous = findings ? appliedEdits(task) : undefined;
-    const data = assignment(task, mode, verifiedGoalRun(task), findings, approved);
+    const data = assignment(task, input);
     const { proposal, report } = await this.proposal(task, data, signal, previous);
     progress({
       phase: 'planning',
@@ -147,11 +149,11 @@ export class Planner {
     )
       return planned(task, 'The objective change was declined.', [report]);
     edits.push(
-      ...approved.flatMap(({ path, before, content }) =>
+      ...input.approved.flatMap(({ path, before, content }) =>
         previous?.get(path) === content ? [] : [{ path, before, content }],
       ),
     );
-    if (edits.length) recordWorkBrief(task, planningBrief(proposal, approved));
+    if (edits.length) recordWorkBrief(task, planningBrief(proposal, input.approved));
     return retainEdits(task, edits, report, proposal.summary);
   }
 
@@ -217,7 +219,11 @@ export class Planner {
     const ids = [...guideIndex(task.capture, 'goals', previous).keys()];
     const selected = plannerSelection(task.capture);
     return generatePlannerResponse(task, signal, async (diagnostic) => {
-      const input = { ...data, assignment: { ...data.assignment, diagnostic } };
+      const input = {
+        ...data,
+        outputSchema: plannerOutputSchema,
+        assignment: { ...data.assignment, diagnostic },
+      };
       const reply = await task.activate(this.agent, selected, input, signal);
       const result = validatePlannerResponse(() =>
         decodeProposal(
@@ -226,6 +232,7 @@ export class Planner {
           ids,
           data.assignment.mode === 'human objective',
           data.assignment.verifiedRun,
+          data.assignment.discovery !== undefined,
         ),
       );
       await requireActivityVerification(task, selected, signal, 'repair');
@@ -332,22 +339,24 @@ function retainEdits(task: HostTask, edits: GoalPatch[], report: string, summary
 }
 
 /** Derive complete Planner activity input once so dialogue resumes at the same position. */
-function assignment(
-  task: TaskSession,
-  mode: Mode,
-  run?: VerifiedGoalRun,
-  findings?: readonly Rejection[],
-  approvedObjectives: ObjectiveDraft[] = [],
-) {
+function assignment(task: HostTask, { mode, findings, approved, discovery }: Alignment) {
+  const focused = discovery !== undefined;
   return {
-    goal:
-      mode === 'recommendation' ? 'Align standing goals with the project’s objectives.' : undefined,
+    goal: focused
+      ? task.goal
+      : mode === 'recommendation'
+        ? 'Align standing goals with the project’s objectives.'
+        : undefined,
     assignment: {
-      ...plannerAssignment(task, mode === 'objective', run, approvedObjectives),
+      ...plannerAssignment(task, mode === 'objective', verifiedGoalRun(task), approved, focused),
+      discovery,
       review: findings,
     },
-    milestone:
-      mode === 'objective' ? 'Map the focused objective' : 'Assess the standing goal inventory',
+    milestone: focused
+      ? 'Align goals within the requested focus'
+      : mode === 'objective'
+        ? 'Map the focused objective'
+        : 'Assess the standing goal inventory',
     acceptance: [],
     evidence: findings?.flatMap(({ evidence }) => evidence) ?? [],
   };
@@ -439,7 +448,7 @@ function deliveryPlan(
       description: `Compare the exact changes to ${paths} with ${report}${objective ? ' and any retained objective decision' : ''}.`,
     },
   ];
-  const steps = guideDeliverySteps(id);
+  const steps = guideDeliverySteps(task.capture, selection.component, id);
   return { focus, milestones: [{ id, owner: selection.component, criteria, steps }] };
 }
 
@@ -455,18 +464,28 @@ function guideChanges(task: TaskSession, edits: readonly GoalPatch[]) {
 }
 
 /** Use the ordinary checked-edit and release activities for Markdown-only delivery. */
-function guideDeliverySteps(id: string) {
+function guideDeliverySteps(
+  capture: import('../../architecture/src/index.js').Capture,
+  owner: string,
+  id: string,
+) {
   return activities.map((activity) => {
-    if (activity !== 'documentation' && activity !== 'release')
+    if (
+      activity !== 'documentation' &&
+      activity !== 'release' &&
+      !capture.components[owner]?.activities?.[activity]
+    )
       return {
         activity,
-        inapplicable: 'The change is confined to reviewed Markdown records',
+        inapplicable: `The ${owner} component has no ${activity} activity`,
         checklist: [],
       };
     const expected =
       activity === 'documentation'
         ? 'Exact checked Markdown file contents'
-        : 'Verified staging integration';
+        : activity === 'release'
+          ? 'Verified staging integration'
+          : `Reviewed ${activity} disposition retaining the exact Markdown records and explaining any absent code change`;
     return { activity, checklist: [{ id: activity, criteria: [id], expected }] };
   });
 }

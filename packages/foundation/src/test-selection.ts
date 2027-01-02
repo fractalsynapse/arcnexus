@@ -4,6 +4,7 @@ import type ts from 'typescript';
 
 export interface TestFilter {
   tags?: readonly string[];
+  excludedTags?: readonly string[];
   levels?: readonly string[];
   paths?: readonly string[];
 }
@@ -12,6 +13,7 @@ export interface TestFilter {
 export class TestSelection implements TestFilter {
   owner?: string;
   readonly tags: string[] = [];
+  readonly excludedTags: string[] = [];
   readonly levels: string[] = [];
   readonly paths: string[] = [];
   native?: boolean;
@@ -26,7 +28,14 @@ export class TestSelection implements TestFilter {
         this.owner = argument;
       } else {
         assert(
-          ['--tag', '--level', '--path', '--native', '--require-complete'].includes(argument),
+          [
+            '--tag',
+            '--exclude-tag',
+            '--level',
+            '--path',
+            '--native',
+            '--require-complete',
+          ].includes(argument),
           `Unknown test option: ${argument}`,
         );
         const value = args[++index];
@@ -50,6 +59,7 @@ export class TestSelection implements TestFilter {
   /** Keep named selectors explicit and preserve the caller's repeated tag/level alternatives. */
   private option(option: string, value: string) {
     if (option === '--tag') this.tags.push(value);
+    if (option === '--exclude-tag') this.excludedTags.push(value);
     if (option === '--path') this.paths.push(value);
     if (option === '--level') {
       assert(['unit', 'integration', 'acceptance'].includes(value), `Unknown test level: ${value}`);
@@ -71,6 +81,7 @@ export function matchesTestFilter(
   suite: { file: string; level: string; tags: string[] },
   filter: TestFilter,
 ) {
+  if (filter.excludedTags?.some((tag) => suite.tags.includes(tag))) return false;
   if (filter.levels?.length && !filter.levels.includes(suite.level)) return false;
   if (filter.tags?.length && !suite.tags.some((tag) => filter.tags!.includes(tag))) return false;
   const source = suite.file.replace(/^dist\//, '').replace(/\.js$/, '.ts');

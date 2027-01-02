@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import nativeTest from 'node:test';
+import { HostTask } from '../../../execution/src/index.js';
 import type { TaskEvent } from '../../../workflow/src/index.js';
 import {
   PreparedRecoveryFixture,
@@ -8,7 +9,7 @@ import {
   prepared,
   withIntegrationLease,
 } from '../fixtures/prepared-publication.js';
-import { PublicationProvider } from '../fixtures/publication-provider.js';
+import { beforeCouncil, PublicationProvider } from '../fixtures/publication-provider.js';
 
 export const suite = {
   owner: 'delivery',
@@ -16,7 +17,6 @@ export const suite = {
   tags: ['native', 'regression'],
 } as const;
 
-// These callers launch real HostTask.check sandboxes from the trusted Host boundary.
 // The ordinary confined suite cannot launch nested namespaces; its skips provide no native proof.
 const test = process.env.ARCNEXUS_NATIVE_TESTS === '1' ? nativeTest : nativeTest.skip;
 
@@ -51,6 +51,24 @@ function preserved(
   assert.equal(fixture.git('merge-base', '7-task', original.checkpoint), original.checkpoint);
 }
 
+/** Model a retained landing from the predecessor, whose journal predates council events. */
+function predecessor(t: import('node:test').TestContext) {
+  const retained = HostTask.prototype.retainedPublication;
+  t.mock.method(HostTask.prototype, 'retainedPublication', function (this: HostTask) {
+    const prior = retained.call(this);
+    return (
+      prior && {
+        ...prior,
+        events: prior.events.filter(
+          (e) =>
+            !Object.hasOwn(e as object, 'councilDecision') &&
+            !Object.hasOwn(e as object, 'councilStarted'),
+        ),
+      }
+    );
+  });
+}
+
 for (const effect of ['push', 'open', 'merge'] as const) {
   test('lost ' + effect + ' response resumes final delivery with one issue and PR', async (t) => {
     const fixture = new PreparedRecoveryFixture(t);
@@ -67,6 +85,7 @@ for (const effect of ['push', 'open', 'merge'] as const) {
     );
     const merged = effect === 'merge' ? provider.pull?.commit : undefined;
     if (merged) fixture.advance('after-merge.txt', 'Later independent staging work\n');
+    if (merged) predecessor(t);
     const offset = provider.calls.length;
     const recovered = await fixture.run();
     assert.equal(recovered.kind, 'merged', JSON.stringify(recovered));
@@ -88,12 +107,15 @@ test('outdated open PR is reconciled to fresh recovered acceptance and the same 
   const original = await prepared(fixture);
   provider.lose = 'open';
   assert.equal((await fixture.run()).kind, 'failed');
+  predecessor(t);
   const prior = structuredClone(provider.pull);
   const reviewed = fixture.reviews.length;
   const { staging } = fixture.advance();
   const offset = provider.calls.length;
+  const decided = beforeCouncil(t, provider, offset);
   const result = await fixture.run();
   assert.equal(result.kind, 'merged', JSON.stringify(result));
+  decided();
   assert(result.kind === 'merged');
   recoveredMerge(fixture, provider, prior?.url, reviewed, result.commit, staging);
   assert.equal(provider.calls[offset], 'observe PR 7-task');
@@ -179,12 +201,15 @@ for (const lostPush of [false, true]) {
     const lease = withIntegrationLease(fixture);
     const original = await prepared(fixture);
     let staging: string | undefined;
+    let decided: (() => void) | undefined;
     provider.onVerify = () => {
       if (staging) return;
       staging = fixture.advanceImplementation();
+      decided = beforeCouncil(t, provider, provider.calls.length);
       if (lostPush) provider.lose = 'push';
     };
     const first = await fixture.run();
+    decided?.();
     const result = lostPush ? await resumeCheckpointPush(fixture, provider, first) : first;
     assert(result.kind === 'merged' && staging, JSON.stringify(result));
     assert.equal(provider.opened, 1);
@@ -226,6 +251,7 @@ for (const scenario of ['conflict', 'owner-check', 'unchanged'] as const) {
         fixture.repairCheckedFile(task, checked + sibling + 'owner repaired\n');
     };
     provider.onVerify = () => {
+      if (!staging) beforeCouncil(t, provider, provider.calls.length);
       staging ??=
         scenario === 'owner-check'
           ? fixture.advanceImplementation()
@@ -358,7 +384,7 @@ function historicalMerge(
   assert.equal(recovered, merged);
   assert.notEqual(fixture.git('rev-parse', 'staging'), merged);
   assert.equal(fixture.git('merge-base', merged, 'staging'), merged);
-  assert.deepEqual(provider.calls.slice(offset), ['confirm ' + merged]);
+  assert.deepEqual(provider.calls.slice(offset), ['confirm ' + merged, 'delete 7-task']);
 }
 
 /** Require the current prerequisite to retain the observed PR and complete diagnostic artifact. */

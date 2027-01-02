@@ -121,6 +121,10 @@ test('ARC-30 invalid checks identify the project field before any activation', (
 test('ARC-30 working-tree ownership is independent of project verification syntax', (t) => {
   const project = new OwnershipProject(t);
   const { project: base } = architecture.captureAuthority(project.root, prepare(project));
+  for (const amendment of [[], ['unavailable']]) {
+    project.yaml(root + 'project.yaml', { ...base, checks: { ...base.checks, amendment } });
+    assert.throws(() => architecture.validateSpecification(project.root), /amendment/);
+  }
   const checks = { ...base.checks, guide: ['npm test'] };
   project.yaml(root + 'project.yaml', { ...base, checks });
   project.write('outside.txt', 'unowned');
@@ -131,7 +135,7 @@ test('ARC-30 working-tree ownership is independent of project verification synta
   assert.throws(() => architecture.checkOwnership(project.root), /origin/);
 });
 
-for (const actor of ['director', 'verifier'] as const) {
+for (const actor of ['director', 'council'] as const) {
   test('ARC-13 ' + actor + ' cannot receive steward capabilities through a bound activity', (t) => {
     const project = new OwnershipProject(t);
     const allowed = ['cat', 'arc-question', 'arc-research request', 'npm test'];
@@ -139,7 +143,8 @@ for (const actor of ['director', 'verifier'] as const) {
     const commands = [...allowed, ...restricted];
     const revision = prepare(project, { commands, services: ['tests'] });
     const base = architecture.captureAuthority(project.root, revision);
-    const { component, activity } = base.project[actor];
+    const { component, activity } =
+      actor === 'director' ? base.project.director : base.project.council[0]!;
     const original = base.components[component]!;
     const capture = (commands: string[], service?: string) => {
       const verification = [service ? { command: 'npm test', service } : 'npm test'];
@@ -227,12 +232,12 @@ const task = {
 function assertRequest(view: ActivityInspection, revision: string) {
   assert.match(
     view.continuation!.after(view.continuation!),
-    /"currentCapabilities":\["shell","data"\]/,
+    /"currentCapabilities":\["shell","data","service"\]/,
   );
   const options = view.request.options;
   assert.deepEqual(
     options.tools.map((t) => t.name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
   assert.equal(options.model, 'gpt-6.2-sol');
   assert.equal(options.modelReasoningEffort, 'medium');
@@ -254,14 +259,7 @@ function assertRequest(view: ActivityInspection, revision: string) {
 
 test('ARC-13 agent inspection and activation share captured grants without inheriting a previous activity', async (t) => {
   const project = new OwnershipProject(t);
-  const revision = prepare(project, {
-    commands: ['npm test', 'arc-edit', 'cat'],
-    verification: ['npm test -- {owner}'],
-    resources: ['activities'],
-  });
-  const authority = architecture.captureAuthority(project.root, revision);
-  const agent = new Agent(architecture);
-  const selection = { component: 'beta', activity: 'maintenance' };
+  const { revision, authority, agent, selection } = maintenance(project);
   project.write(root + 'components/beta.yaml', 'invalid');
   const view = agent.inspectActivity(authority, selection, task);
   assertRequest(view, revision);
@@ -360,7 +358,12 @@ test('ARC-18 defaults leave empty activities, documentation and Host verificatio
   const project = new OwnershipProject(t);
   const original = architecture.captureAuthority(
     project.root,
-    prepare(project, { commands: ['cat'], resources: ['activities'] }),
+    prepare(project, {
+      commands: ['cat'],
+      resources: ['activities'],
+      services: ['cache'],
+      diagnostics: { cache: ['node --version'] },
+    }),
   );
   const { capabilities } = original.project;
   const host = capabilities.environments.host!;
@@ -375,6 +378,118 @@ test('ARC-18 defaults leave empty activities, documentation and Host verificatio
   assert.deepEqual(inspect().shell.commands, [...basic.commands, 'cat']);
   assert.deepEqual(inspect(true).shell.commands, ['cat']);
   assert.deepEqual(inspect(true).resources, []);
+  assert.equal(inspect(true).services, undefined);
+  assert.deepEqual(inspect().services?.cache, ['node --version']);
   assert.deepEqual(next.inspect('alpha', 'testing').grants.shell.commands, []);
   assert.deepEqual(next.inspectChecks('acceptance'), original.inspectChecks('acceptance'));
+});
+
+function maintenance(project: OwnershipProject) {
+  const revision = prepare(project, {
+    services: ['monitor'],
+    diagnostics: { monitor: ['node --version'] },
+    commands: ['npm test', 'arc-edit', 'cat'],
+    verification: ['npm test -- {owner}'],
+    resources: ['activities'],
+  });
+  const authority = architecture.captureAuthority(project.root, revision);
+  const agent = new Agent(architecture);
+  const selection = { component: 'beta', activity: 'maintenance' };
+  return { revision, authority, agent, selection };
+}
+
+test('ARC-13 protected drafting grants only the owner’s existing document commands', async (t) => {
+  const { authority, agent, selection } = maintenance(new OwnershipProject(t));
+  const draft = { ...task, readOnly: true, protectedDraft: true };
+  const view = await agent.activateActivity(authority, selection, draft, async (v) => v, t.signal);
+  assert.deepEqual(view, agent.inspectActivity(authority, selection, draft));
+  const grants = view.request.input.split('## Activity grants\n')[1]!;
+  assert.match(grants, /"commands":\["cat"\]/);
+  assert.doesNotMatch(grants, /arc-edit|npm test|"activities"|monitor/);
+  assert.throws(
+    () => agent.inspectActivity(authority, selection, { ...draft, readOnly: false }),
+    /read.only/,
+  );
+});
+
+test('ARC-25 formal sequence checks follow the terminal review without granting it model tools', (t) => {
+  const repo = new OwnershipProject(t);
+  const owner = pairedAuthority(repo).components.beta!;
+  const verification = {
+    after: 'documentation',
+    commands: ['npm test -- {owner}'],
+  };
+  function bind(flow: object) {
+    repo.yaml(root + 'components/beta.yaml', {
+      ...owner,
+      activityFlow: { ...owner.activityFlow, ...flow },
+    });
+    return architecture.captureAuthority(repo.root, commit(repo));
+  }
+  const approved = bind({ verification });
+  const inspect = (name: string) => approved.inspectVerification('beta', name).grants.shell;
+  assert.equal(inspect('maintenance').optionalChecks, undefined);
+  assert.deepEqual(inspect('maintenance').verification, []);
+  assert.deepEqual(inspect('documentation').verification, ['npm test -- beta']);
+  const reviewer = approved.inspect('beta', 'documentation').grants.shell;
+  assert.deepEqual(reviewer.commands, []);
+  assert.deepEqual(reviewer.verification, []);
+  const alternate = { purpose: 'Short repair', sequence: ['maintenance'] };
+  assert.throws(() => bind({ verification, sequences: { repair: alternate } }), /terminal/);
+  const change = (v: object) => () => bind({ verification: { ...verification, ...v } });
+  assert.throws(change({ after: 'maintenance' }), /terminal/);
+  assert.throws(change({ commands: ['inaccessible'] }), /inaccessible/);
+  assert.throws(change({ regression: 'required' }), /Testing/);
+});
+
+function pairedAuthority(repo: OwnershipProject) {
+  return architecture.captureAuthority(
+    repo.root,
+    prepare(repo, { commands: ['npm test'], paired: true }),
+  );
+}
+
+test('ARC-31 referenced contribution families resolve against owner activities and cannot replace the gate', (t) => {
+  const repo = new OwnershipProject(t);
+  const initial = pairedAuthority(repo);
+  const beta = initial.components.beta!;
+  const reconcile = { purpose: 'Reconcile a report', sequence: ['maintenance', 'documentation'] };
+  const activityFlow = {
+    ...beta.activityFlow,
+    include: ['reconcile'],
+    verification: { after: 'documentation', commands: ['npm test -- {owner}'] },
+  };
+  const save = (flow: object) =>
+    repo.yaml(root + 'components/beta.yaml', { ...beta, activityFlow: flow });
+  save(activityFlow);
+  const read = () => architecture.captureAuthority(repo.root, commit(repo));
+  assert.throws(read, /Unknown contribution family/);
+  function withFamily(sequence: string[]) {
+    repo.yaml(root + 'project.yaml', {
+      ...initial.project,
+      contributionFamilies: { reconcile: { ...reconcile, sequence } },
+    });
+    return read();
+  }
+  const resolved = withFamily(reconcile.sequence);
+  assert.deepEqual(resolved.components.beta!.activityFlow.sequences?.reconcile, reconcile);
+  assert(!resolved.components.alpha!.activityFlow.sequences?.reconcile);
+  assert.throws(() => withFamily(['maintenance']), /terminal/);
+  assert.throws(() => withFamily(['foreign', 'documentation']), /Unavailable/);
+  save({ ...activityFlow, sequences: { reconcile } });
+  assert.throws(read, /Duplicate contribution/);
+});
+
+test('ARC-19 reject missing and duplicate council membership and Director overlap', (t) => {
+  const repo = new OwnershipProject(t);
+  const { project } = pairedAuthority(repo);
+  const select = (council: unknown) => () => {
+    repo.yaml(root + 'project.yaml', { ...project, council });
+    return architecture.captureAuthority(repo.root, commit(repo));
+  };
+  const member = { component: 'alpha', activity: 'testing' };
+  assert.throws(select([]), /council/i);
+  assert.throws(select([member, member]), /Duplicate independent/);
+  assert.throws(select([project.director]), /Duplicate independent/);
+  assert.throws(select([member, { ...member, activity: 'missing' }]), /unavailable/);
 });

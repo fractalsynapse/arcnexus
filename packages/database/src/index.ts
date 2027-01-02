@@ -1,5 +1,6 @@
 export {
-  executionRelations,
+  roleLock,
+  restrictReaders,
   lockRuntimeRoles,
   grantAnalystHost,
   restrictRestoredReaders,
@@ -7,8 +8,9 @@ export {
 import type { Context } from 'cordis';
 import type { Client } from 'pg';
 import { textDigest } from '../../foundation/src/index.js';
-import { migrations } from './series.js';
-import { nativeMergeReceiptMigration } from './staging.js';
+import { assembleMigrations, type MigrationContribution, type Migration } from './series.js';
+export type { MigrationContribution } from './series.js';
+export { migrationFingerprints, bootstrapFingerprint } from './history.js';
 
 export { isolatedPostgresPlugin, isolatedPostgresUrl } from './isolated-postgres.js';
 
@@ -27,8 +29,6 @@ export function withDatabaseSession<T>(client: Client, work: () => Promise<T>) {
   );
   return result;
 }
-
-type Migration = Readonly<{ id: string; sql: string }>;
 
 declare module 'cordis' {
   interface Context {
@@ -84,9 +84,17 @@ class MigrationEngine {
 
 /** Applies and verifies the full canonical PostgreSQL series for setup and readiness. */
 class DatabaseMigrations extends MigrationEngine {
+  /** Use one validated snapshot for both setup and readiness. */
+  constructor(
+    connection: Client,
+    readonly migrations: readonly Migration[],
+  ) {
+    super(connection);
+  }
+
   /** Apply the complete canonical series, including all pending entries. */
   override apply(): Promise<void> {
-    return super.apply(migrations);
+    return super.apply(this.migrations);
   }
 
   /** Fail readiness for a missing or divergent ledger entry without writing. */
@@ -95,7 +103,7 @@ class DatabaseMigrations extends MigrationEngine {
       'SELECT id, digest FROM arcnexus_platform.migrations',
     );
     const applied = new Map(rows.map(({ id, digest }) => [id, digest]));
-    for (const { id, sql } of migrations) {
+    for (const { id, sql } of this.migrations) {
       if (applied.get(id) !== textDigest(sql))
         throw new Error('Platform migration unavailable: ' + id);
     }
@@ -104,23 +112,34 @@ class DatabaseMigrations extends MigrationEngine {
 
 /** Installs historical migration states on a caller-managed test database. */
 class DatabaseMigrationFixture extends MigrationEngine {
-  readonly migrations = migrations;
-  readonly nativeMergeReceiptMigration = nativeMergeReceiptMigration;
+  /** Use the exact composition under test, including the deployed prefix. */
+  constructor(
+    connection: Client,
+    readonly migrations: readonly Migration[],
+  ) {
+    super(connection);
+  }
+
+  /** Isolate this historical checkpoint for native-receipt upgrade coverage. */
+  get nativeMergeReceiptMigration() {
+    return this.migrations.find((entry) => entry.id === 'coordination/native-merge-receipt')!;
+  }
 
   /** Apply the canonical prefix ending just before the named migration. */
   async applyBefore(id: string): Promise<void> {
-    const stop = migrations.findIndex((entry) => entry.id === id);
+    const stop = this.migrations.findIndex((entry) => entry.id === id);
     if (stop < 0) throw new Error('Unknown upgrade migration: ' + id);
-    await this.apply(migrations.slice(0, stop));
+    await this.apply(this.migrations.slice(0, stop));
   }
 }
 
 /** Bind the migration service to a caller-managed PostgreSQL connection. */
-export function databasePlugin(connection: Client) {
+export function databasePlugin(connection: Client, domains: readonly MigrationContribution[]) {
+  const migrations = assembleMigrations(domains);
   return {
     /** Publish the canonical apply and verify operations. */
     apply(context: Context) {
-      context.provide('database', new DatabaseMigrations(connection));
+      context.provide('database', new DatabaseMigrations(connection, migrations));
     },
   };
 }
@@ -128,9 +147,13 @@ export function databasePlugin(connection: Client) {
 /** Bind historical fixture operations to a test PostgreSQL connection. */
 export function databaseMigrationFixturePlugin(connection: Client) {
   return {
+    inject: ['database'],
     /** Publish prefix and explicit-entry apply for historical tests. */
     apply(context: Context) {
-      context.provide('databaseMigrationFixture', new DatabaseMigrationFixture(connection));
+      context.provide(
+        'databaseMigrationFixture',
+        new DatabaseMigrationFixture(connection, context.database.migrations),
+      );
     },
   };
 }

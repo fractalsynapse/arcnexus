@@ -1,7 +1,7 @@
 # Execution
 
-Execution activates scoped stewards, applies checked edits and supervises declared
-operations in one task worktree. Its public obligations are in the
+Execution activates scoped stewards, applies checked edits and supervises captured
+shell, Data and service grants in one task worktree. Its public obligations are in the
 [locked contract](contract.md).
 
 ## Verified delivery in Reflection
@@ -27,14 +27,17 @@ observations for #615. It links the accepted Coordination contribution and the
 existing goal, HostTask and activation boundaries; behavioral qualification
 remains separate.
 
-## Activity-scoped operation recovery
+## Activity-scoped grant and edit recovery
 
-Use the [verified local MCP operations guide](docs/mcp-operations.md) to check one
-file at a time, retain successful receipts and correct refusals.
+Execution exposes the current activity's captured grants through the three local
+MCP tools `shell`, `data` and `service`, and applies checked edits through
+`arc-edit`. See the [Shell contract](../shell/contract.md#obligations),
+[Data contract](../data/contract.md#obligations),
+[Architecture contract](../architecture/contract.md#obligations) and
+[quality reference](../../docs/foundation/quality.md) for current behavior; the
+old [verified local MCP operations guide](docs/mcp-operations.md) is historical.
 
-The [operation and recovery proposal](https://github.com/fractalsynapse/arcnexus/issues/562)
-routes project operations through the current activity's local MCP tools. The
-execution provider independently controls its built-in web access. A refused
+The execution provider independently controls its built-in web access. A refused
 checked edit tells the requesting steward which path was refused and who owns
 it. A refusal grants no authority. The steward can correct its request or
 request a contribution through the existing Direction path.
@@ -51,8 +54,8 @@ independent review a protected reference to the original answer, together with
 its requesting component, activity and question. The evidence stays in task
 storage and is reused across attempts.
 
-Inspect exposes the captured operation IDs and tool descriptions for the selected
-activity. Each `checked-edit` call handles one file and returns its before and
+Inspect exposes the selected activity's captured grants and the local MCP tool
+descriptions. Each `arc-edit` call handles one file and returns its before and
 after digests. Later refusals leave those receipts and checkpoints available.
 Remote branch publication still advances through the regular activity checkpoint.
 
@@ -74,20 +77,20 @@ new test execution is claimed.
 
 ## Local activity repair
 
-Mapped MCP checks return their observed result before the caller continues.
+Checks invoked through the local MCP tools return their observed result before the caller continues.
 A completed response cannot hide a failed check recorded during that activation;
 the host reconciles unresolved observations before advancing the milestone.
 
 Reuse requires a recorded input identity matching the current clean checkpoint,
-captured operation and confined environment. Validate cancellation, confinement
+captured command and confined environment. Validate cancellation, confinement
 and arguments before consulting earlier results. Older observations without that
 identity remain evidence and are rerun. Setup events alone do not invalidate an
 unchanged checkpoint, and a new worktree path does not change its contents.
 
-Reuse includes failed numeric observations. Repeating a mapped check against the
+Reuse includes failed numeric observations. Repeating a check against the
 same validated inputs returns its latest actual failure and original log, rather
 than launching the expensive command again. It remains pending and cannot be
-discharged by an older success. A changed checkpoint, authority, operation,
+discharged by an older success. A changed checkpoint, authority, command,
 expectation, configuration or environment requires fresh evidence; missing input
 provenance or a missing log prevents reuse. Cancellation and confinement are
 validated first. This is the same observation cache, not another retry path (#643).
@@ -98,7 +101,7 @@ Repair context distinguishes the active activity from an earlier rewind target.
 Completed Testing with an expected failure is valid red evidence for
 Implementation to correct, rather than a reason to restart Testing.
 
-An unexpected check result returns its operation ID, original expectation, exact
+An unexpected check result returns its observed check operation ID, original expectation, exact
 exit status and immutable log to the same accountable activity. The original
 milestone and engineering criteria stay unchanged. The host reruns the unresolved
 check even when the next response requests no checks. A distinct failure can
@@ -114,6 +117,21 @@ and criteria to the caller before acknowledgement. A genuinely new request
 for that owner identifies its distinct outcome. The Host preserves that
 outcome in the reason sent to Direction. Replaying an acknowledged handoff
 does not impose a new requirement on its original request.
+
+For a declared `checkpointFrom` dependency the Host gathers the supplier's
+owned Git blob identities and check list during producer work. The supplier gets
+a `supplierBaseline` reference only for the same revision and assignment. This
+inventory conveys no edit rights. The Host still verifies the actual confirmed
+producer checkpoint before activation. A matching predicted failure may appear
+as `producerRegression` with the original command and log digest. It describes
+the consumer's public behavior. The supplier must prove its own behavior.
+
+The last completed activity summary follows the durable cursor in
+`lastCheckpoint`. A rewind removes summaries beyond that cursor. Each activity
+keeps its own tool grants and required checks. A managed mandatory check may
+declare `parallelWith` naming the immediately preceding local command. Both
+finish before the next group starts, and failure handling follows declaration
+order. Managed observations still require a fresh provider execution.
 
 Checked supplier contributions also change the task's check inputs. After that
 contribution, a remaining failure returns to the original caller for local repair;
@@ -155,7 +173,7 @@ and independent assembled verification remain required before claiming delivery.
 
 A model's assertion that a capability is unavailable does not establish a host
 prerequisite. Return that unsupported `blocked` response and its exact reason to
-the same caller for investigation through mapped tools, optional research or
+the same caller for investigation through the captured tools, optional research or
 explicit supplier escalation. Rephrasing the assertion without checked progress
 must not create an endless retry. Actual host-observed failures and unanswered
 high-level guide questions retain their normal holds.
@@ -189,7 +207,7 @@ host's assembled verification. Its [abrupt-interruption intent](docs/prepared-ch
 also defines the receipt-before-cleanup subprocess boundary, observation before
 retry, pending check evidence and successor resumption required for #708.
 
-An acknowledged MCP edit is secured before its receipt is returned. Cancellation
+An acknowledged checked edit is secured before its receipt is returned. Cancellation
 and ordinary termination retain checked work and remove the task-owned worktree.
 Restart reconciles the branch, remote checkpoint and abandoned worktree before
 resuming the first unfinished activity. The confirmed commit identifies the
@@ -259,7 +277,7 @@ prediction to expected-pass. The journal retains the original request and result
 records their correction link, and keeps a required current passing recheck even
 across interruption. This neither invents initial red nor approves a criterion.
 An actual failure of a required-pass check cannot become expected-red. Captured
-criteria, ownership, operations and independent assembled verification remain
+criteria, ownership, grants and independent assembled verification remain
 unchanged. Use the same caller repair for Testing and Implementation; no phase
 exception or separate recovery lifecycle is needed.
 
@@ -286,7 +304,7 @@ observation. Previously valid repair transitions still replay normally (#653).
 Steward requests reference a complete immutable evidence index in existing task
 storage instead of repeating every historical artifact path. Current assignments
 still carry exact pending diagnostics, complete answers, research and acceptance.
-Mapped reads can follow the index to any retained observation; index artifacts do
+Permitted reads can follow the index to any retained observation; index artifacts do
 not recursively index themselves. Returning callers add newly observed artifacts
 while preserving their explicit inputs and complete inbox answers. Initial explicit
 activation context remains unchanged for inspection/harness parity (#650).
@@ -298,16 +316,16 @@ checkpoint, active correction, and the reference, so historical evidence lists
 do not accumulate in repeated activations (#822).
 
 Unfinished assigned work is not an unavailable prerequisite. Continue the current
-activity's mapped operations until its checklist is met, request optional research
+activity's captured grants until its checklist is met, request optional research
 for missing knowledge, or explicitly escalate a distinct ownership contribution.
 A progress report must not end the activity as blocked merely because work remains.
 
 ## Recovering acknowledged deletions
 
-A mapped read of an absent project file may identify its latest acknowledged
+A permitted read of an absent project file may identify its latest acknowledged
 checked deletion. The host reads that checkpoint's exact parent blob, verifies
 the recorded before digest and retains the source as an immutable task artifact.
-The operation still reports that the live file is absent, names the historical
+The command still reports that the live file is absent, names the historical
 artifact and states that a restoration requires a new owned checked edit with
 `expected: null`. It never substitutes historical text for current contents or
 restores source automatically. Unknown paths, uncheckpointed deletions and
@@ -323,7 +341,7 @@ owner and criteria; it adds no Director call or new milestone. Review and Releas
 are not editable rewind targets (#656).
 
 Model-directed rewinds select an earlier applicable editable activity. The current
-activity is already running: it must continue its mapped work rather than return
+activity is already running: it must continue its captured work rather than return
 a self-repair progress report. That redundant response returns an exact diagnostic
 to the same caller through existing response validation. Host-generated recovery
 from an actual failed check can still revisit the current activity (#657).
@@ -336,24 +354,34 @@ requests rejected only by removed limits resume normally (#658, #659).
 
 ## Compose test operations
 
-A project can map its test runner to the existing check tool. Declare a
-`testStack` action of `exec` and a `serviceParameter` naming a captured
-string parameter. Bind that parameter to a Compose service for the
-activities that need the stack. An empty service value keeps an ordinary
-command in the Host check overlay. The `up`, `status`, `logs` and `down`
-actions let an activity start or refresh its stack, inspect running services,
-collect logs, and reset it. Bind a `restart` action to the captured
-service parameter to restart one service and wait for readiness. Grant the corresponding operation IDs explicitly
-on each activity. Probe commands are ordinary captured `exec` operations with
-fixed executable and arguments.
+A project can route a declared check to a managed development Compose service by
+adding `service: <name>` to the check declaration in `activityFlow.verification`
+or the project checks; for example `npm run test:hosted-delivery --` on `tests`.
+The command runs in that service inside the milestone's development Compose
+project; ordinary local checks continue in the Host's networkless check overlay.
+Each milestone owns one Compose project derived from its durable scope, worktree
+and captured specification, with isolated networks, volumes and dynamically
+assigned loopback endpoints. Starting, restarting, rebuilding or stopping one
+project leaves sibling milestones untouched.
 
-The provider observes the same task and its checked candidate. The provider resolves changed image builds before Compose
-reconciles running services for an `exec` or `restart`. Checks record the candidate
-snapshot, approved image identities, actual command exit, and retained
-transcript. Stack results are fresh observations because service state can
-change independently of source. A provider, readiness, or command-launch
-failure produces no behavioral exit. An activity cannot supply its own
-shell program or another receipt's stack ID.
+The activity's `service` grant (a list for scoped control or a read-only
+observation) exposes the `service` local MCP tool for the named services only.
+Inspections, exact listed diagnostics and permitted restart/rebuild operations
+are bound to the active milestone project; unknown services, arbitrary commands,
+project switches, manifest changes and Docker control fail before dispatch.
+`restart` and `rebuild` rerun the service's declared start migrations and wait
+for health before returning. Startup failure removes only that project's
+resources so a retry does not inherit stale state.
+
+The provider observes the same task and its checked candidate. It resolves
+changed image builds before Compose reconciles running services for a service
+check or restart. Checks record the candidate snapshot, approved image
+identities, actual command exit and retained transcript. Compose results are
+fresh observations because service state can change independently of source. A
+provider, readiness or command-launch failure produces no behavioral exit. An
+activity cannot supply its own shell program, another project's identity or a
+removed legacy provider configuration; such configuration is rejected with an
+explicit migration error.
 
 ## Shared conversation inputs
 

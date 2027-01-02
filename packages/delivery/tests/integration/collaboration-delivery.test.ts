@@ -38,13 +38,21 @@ test(
   },
 );
 
-function assertRecordPresentation(proof: ReturnType<typeof publishedRecords>) {
+function acceptedAssignment(proof: ReturnType<typeof publishedRecords>) {
   assert.match(proof.issue!, /## Scope and ownership/);
-  assert.match(proof.issue!, /Keep the original requirement/);
-  assert.match(proof.issue!, /Retain the original issue and acceptance/);
-  assert.match(proof.issue!, /work.*implementation/i);
-  assert.match(proof.issue!, /Preserve checked bytes and exact answers/);
-  assert.match(proof.issue!, /ArcNexus run #\d+ · recovery-report\.md/);
+  assert.match(proof.issue!, /Scope is pending Direction/);
+  const accepted = proof.progress.filter((text) => text.includes('Assignment accepted.'));
+  assert.equal(accepted.length, 1, JSON.stringify(proof.progress));
+  const update = accepted[0]!;
+  assert.match(update, /Keep the original requirement/);
+  assert.match(update, /Retain the original issue and acceptance/);
+  assert.match(update, /work.*implementation/i);
+  assert.match(update, /Preserve checked bytes and exact answers/);
+  assert.match(update, /ArcNexus run #\d+ · recovery-report\.md/);
+}
+
+function assertRecordPresentation(proof: ReturnType<typeof publishedRecords>) {
+  acceptedAssignment(proof);
   assert.match(proof.checkpoint, /checked\.txt/);
   assert(proof.progress.every((text) => !/^#+ /m.test(text)));
   assert.match(proof.review!, /^Part of #7\n/);
@@ -86,6 +94,49 @@ function publishedRecords(
     resume: (JSON.parse(readFileSync(request, 'utf8')) as { input: string }).input,
   };
 }
+
+test(
+  'successful auto-merge retires the task branch and records closure checkpoint and metrics',
+  native,
+  async (t) => {
+    const fixture = new PreparedRecoveryFixture(t);
+    const provider = new PublicationProvider(fixture, t);
+    await prepared(fixture);
+    const result = await fixture.run();
+    assert(result.kind === 'merged', JSON.stringify(result));
+    assert.deepEqual(provider.deletedBranches, ['7-task']);
+    const events = (fixture.observed.at(-1) ?? []) as Array<{
+      taskBranchDeleted?: { branch?: string };
+      closure?: { checkpoint?: string; metrics?: unknown };
+    }>;
+    assert.equal(
+      events.findLast((event) => event.taskBranchDeleted)?.taskBranchDeleted?.branch,
+      '7-task',
+    );
+    const closure = events.findLast((event) => event.closure)?.closure;
+    assert.equal(closure?.checkpoint, result.commit);
+    assert.equal('metrics' in (closure ?? {}), true);
+    const retried = await fixture.run();
+    assert(retried.kind === 'merged', JSON.stringify(retried));
+    assert.deepEqual(provider.deletedBranches, ['7-task']);
+  },
+);
+
+test(
+  'a guarded merge failure preserves the candidate and task branch without deleting it',
+  native,
+  async (t) => {
+    const fixture = new PreparedRecoveryFixture(t);
+    const provider = new PublicationProvider(fixture, t);
+    await prepared(fixture);
+    provider.moveDuringVerify = true;
+    const result = await fixture.run();
+    assert.equal(result.kind, 'blocked', JSON.stringify(result));
+    assert.equal(provider.merged, 0);
+    assert.deepEqual(provider.deletedBranches, []);
+    assert(provider.head);
+  },
+);
 
 test(
   'provider check transitions refresh one review with idempotent templated facts',

@@ -45,7 +45,7 @@ Proceed with the hosted-only amendment; preserve standalone SQLite sequencing an
 
 ## Planner interpretation
 
-Propose one hosted execution goal and a narrow amendment to database-recovery. The recorded clarification settles hosted-only scope, preserves standalone SQLite sequencing and sequential children, and requires exact contract changes through Architect. It does not approve unseen protected bytes. Existing recovery and delivery goals remain applicable. No applicable verified execution observations were established in this assessment.
+The architect's 2026-12-27 amendment supersedes the original sequential-child restriction for independent milestones inside hosted Runs. Keep activities sequential within each milestone, preserve dependent goal order and keep standalone SQLite sequencing. Coordination owns its migration and continuity proof. Demonstrate supplier return separately on a genuine cross-owner dependency. Keep cross-receipt priority in #809 and exact contract changes with Architect. The original submission and answer above are historical evidence. It does not approve unseen protected bytes. Existing recovery and delivery goals remain applicable. No applicable verified execution observations were established in this assessment.
 
 - Source · [packages/coordination/contract.md](https://github.com/fractalsynapse/arcnexus/blob/904fddc8317c3922445a4fd625354ec627711f56/packages/coordination/contract.md)
 

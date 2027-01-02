@@ -109,14 +109,14 @@ export class InspectionServer implements AppServerPort {
       threadId: 'inspection-thread',
       input: [{ type: 'text', text: view.request.input, text_elements: [] }],
       effort: options.modelReasoningEffort,
-      outputSchema: options.outputSchema,
+      ...(options.outputSchema && { outputSchema: options.outputSchema }),
     });
     assert.deepEqual(this.listings[index], {
       tools: options.tools.map(({ handler: _handler, ...tool }) => tool),
     });
     for (const refusal of this.refusals[index]) {
       assert.equal(refusal.isError, true);
-      assert(refusal.content[0].text.length);
+      assert(refusal.content[1].text.length);
     }
     assert.doesNotMatch(
       view.request.input,

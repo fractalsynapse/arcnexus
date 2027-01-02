@@ -2,7 +2,11 @@ import { z } from 'zod';
 import { humanQuestionDetails } from '../../architecture/src/browser.js';
 import { runtimeImageSchema } from '../../foundation/src/runtime-image.js';
 import { workflowReview } from '../../coordination/src/workflow-review.js';
-import { receiptState, workflowRunLane } from '../../coordination/src/workflow-run-lane.js';
+import {
+  receiptState,
+  workflowRunLane,
+  pendingCheck,
+} from '../../coordination/src/workflow-run-lane.js';
 import { recordedRequest, workflowRequest } from './request.js';
 
 const receiptVersion = z.string().regex(/^\d+$/);
@@ -26,11 +30,17 @@ export const workflowReceipt = z.strictObject({
   outcome: z.unknown(),
   version: receiptVersion.optional(),
   parallel: z.boolean().optional(),
+  pendingCheck,
+  priority: z.enum(['focused', 'background']).optional(),
+  waitReason: z.enum(['capacity', 'approval', 'publication', 'dependency']).nullable().optional(),
   reconcilable: z.boolean().optional(),
   retryable: z.boolean().optional(),
 });
 
-export const workflowSubmission = workflowSelection.extend({ request: workflowRequest });
+export const workflowSubmission = workflowSelection.extend({
+  request: workflowRequest,
+  dependsOn: z.array(z.uuid()).optional(),
+});
 export const architectureResumeSelection = z.strictObject({ execution: z.string().min(1) });
 export const architectureResumeRoute = '/architect/{execution}/resume';
 export const architectureResumePath = (execution: string) =>

@@ -104,3 +104,22 @@ test('explicit native selection cannot report success when native execution is d
   const enabled = new SelectionScenario().parse(['--tag', 'native', '--native', 'true']);
   assert.equal(enabled.environment({}).ARCNEXUS_NATIVE_TESTS, '1');
 });
+
+test('complementary runner selections cover the owner exactly once', () => {
+  const select = (args: string[]) => {
+    const selection = new foundation.TestSelection(['foundation', ...args]);
+    return foundation
+      .testInventory(selection.owner, selection)
+      .map(({ file }) => file)
+      .sort();
+  };
+  const included = select(['--tag', 'selection']);
+  const other = select(['--exclude-tag', 'selection']);
+  assert(included.length && other.length);
+  assert.deepEqual([...included, ...other].sort(), select([]));
+  assert.throws(
+    () => select(['--tag', 'selection', '--exclude-tag', 'selection']),
+    /No built test suites/,
+  );
+  assert.throws(() => select(['--exclude-tag']));
+});

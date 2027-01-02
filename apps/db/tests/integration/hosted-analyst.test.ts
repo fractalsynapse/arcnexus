@@ -1,3 +1,4 @@
+import { hostedProjectCoordination, Journal } from '../../../../packages/coordination/src/index.js';
 import { analyticalDatabase } from '../fixtures/analyst.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -14,10 +15,14 @@ export const suite = {
 } as const;
 const pg = { skip: !isolatedPostgresUrl };
 
-async function bind({ host, owner, selection }: Fixture, override: Partial<Fixture['owner']> = {}) {
+async function bind(
+  { host, owner, selection }: Fixture,
+  override: Partial<Fixture['owner']> = {},
+  review?: string,
+) {
   const context = new Context();
   await context.use(app.hostedAnalystPlugin(host, { ...owner, ...override }));
-  return context.hostedAnalyst.bind(selection);
+  return context.hostedAnalyst.bind(selection, review);
 }
 
 test(
@@ -216,3 +221,71 @@ test('DB-1 an evidence-only reader derives execution from the live claim', pg, a
     await cleanup(f);
   }
 });
+
+async function delivery(f: Fixture, connectionString: string) {
+  const { owner, database, requests } = f;
+  await requests.claim(owner);
+  const root = hostedProjectCoordination({
+    project: owner.remote,
+    worker: owner.worker,
+    request: owner.request,
+    connectionString,
+    exclusivePublication: true,
+  }).admit(owner.remote, 'Architect');
+  assert(root instanceof Journal);
+  await requests.bind(owner, owner.request, root.taskID);
+  const child = root.child('Delivery', 'architecture:delivery');
+  assert(child instanceof Journal);
+  await database.query(
+    `INSERT INTO arcnexus_coordination.artifacts(project,reference,execution,digest,contents,text_content)
+ SELECT $1,id,id,'digest','contents',true FROM unnest($2::text[]) id`,
+    [owner.remote, [root.taskID, child.taskID, 'sibling']],
+  );
+  return { root, child };
+}
+test(
+  'a delivery reviewer reads the claimed approval and its own active evidence only',
+  pg,
+  async (t) => {
+    const resources = ['execution_evidence'];
+    const shared = await analyticalDatabase(t);
+    const f = await setup(t, { commands: [], resources }, shared, true);
+    const { root, child } = await delivery(f, shared.isolatedPostgres.url);
+    try {
+      await verifyDelivery(f, root, child);
+    } finally {
+      root.close();
+      await cleanup(f);
+      await f.database.end();
+    }
+  },
+);
+async function verifyDelivery(f: Fixture, root: Journal, child: Journal) {
+  const { owner } = f;
+  const resources = ['execution_evidence'];
+  const unrelated = await bind(f, {}, 'sibling');
+  await assert.rejects(
+    unrelated.openAnalyst(owner.remote, resources, unrelated.scope.execution),
+    /claim/,
+  );
+  const review = await bind(f, {}, child.taskID);
+  const open = () => review.openAnalyst(owner.remote, resources, review.scope.execution);
+  const lease = await open();
+  try {
+    const { rows } = await lease.client.query(
+      'SELECT execution FROM arcnexus_analytics.execution_evidence ORDER BY execution',
+    );
+    assert.deepEqual(
+      rows,
+      [root.taskID, child.taskID].sort().map((execution) => ({ execution })),
+    );
+    child.finish({ kind: 'satisfied' });
+    assert.equal(
+      (await lease.client.query('SELECT * FROM arcnexus_analytics.execution_evidence')).rowCount,
+      1,
+    );
+  } finally {
+    await lease.close();
+  }
+  await assert.rejects(open(), /claim/);
+}

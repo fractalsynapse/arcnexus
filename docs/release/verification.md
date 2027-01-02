@@ -33,7 +33,7 @@ history. An earlier answer remains task input; it does not renew approval for a
 different candidate or capture.
 
 Before continuation, the host observes current staging and captures its new base,
-approved ownership, available operations and applicable acceptance. Reconcile that
+approved ownership, captured grants and applicable acceptance. Reconcile that
 acceptance with the original requirements. A necessary boundary or acceptance
 change requires architectural authority through the existing approval route,
 with the exact decision and evidence retained. Candidate edits cannot authorize
@@ -58,7 +58,7 @@ when any required identity changes, even when tree bytes or criterion IDs match.
 Run newly required checks and refresh affected checks against current resolved
 inputs, then obtain fresh independent review of the recovered final candidate and
 its captured acceptance. Unchanged scoped observations may be reused only when
-their relevant inputs, bindings and environment still match. Missing, skipped,
+their relevant inputs, grants and environment still match. Missing, skipped,
 unavailable or failed required evidence prevents acceptance. Preserve historical
 checks and verdicts with their actual identities.
 
@@ -70,13 +70,13 @@ PR or merge response, or when an open PR predates staging movement, inspect the
 provider's PR and issue-branch facts before retrying effects. Unavailable facts
 do not establish absence.
 
-| Observed state | Continuation |
-| --- | --- |
-| Matching open PR and expected issue-branch head | Reuse its actual URL and observe the accepted head's required gates. |
-| Open PR for the earlier retained candidate | Reconcile its head against checkpoint and publication history, recover through Execution and Verification, then continue the same PR with fresh acceptance. |
-| Confirmed matching prior merge | Verify the historical publication and confirm its actual merge tree on staging; report that merge without another push, PR or merge. It does not approve additional recovered work. |
-| Unexpected branch, head or target; closed unmerged PR; conflicting merge | Refuse further effects and retain the conflicting identities and diagnostic for resolution. |
-| Required provider fact or external prerequisite unavailable | Retain the work, complete evidence, named prerequisite and required next action; claim no delivery success. |
+| Observed state                                                           | Continuation                                                                                                                                                                        |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Matching open PR and expected issue-branch head                          | Reuse its actual URL and observe the accepted head's required gates.                                                                                                                |
+| Open PR for the earlier retained candidate                               | Reconcile its head against checkpoint and publication history, recover through Execution and Verification, then continue the same PR with fresh acceptance.                         |
+| Confirmed matching prior merge                                           | Verify the historical publication and confirm its actual merge tree on staging; report that merge without another push, PR or merge. It does not approve additional recovered work. |
+| Unexpected branch, head or target; closed unmerged PR; conflicting merge | Refuse further effects and retain the conflicting identities and diagnostic for resolution.                                                                                         |
+| Required provider fact or external prerequisite unavailable              | Retain the work, complete evidence, named prerequisite and required next action; claim no delivery success.                                                                         |
 
 A genuine human decision retains its exact question and answer at the existing
 gate. External prerequisites retain their own evidence and required action.
@@ -111,11 +111,11 @@ another staging advance after outdated-PR reassessment, and unavailable branch
 facts after successful PR lookup. Earlier correction intent and observations,
 including issue #701, remain historical evidence.
 
-| Accountable contribution | Current observation and scope |
-| --- | --- |
-| [Execution](../../packages/execution/docs/prepared-checkpoint-recovery.md#executed-prepared-recovery-characterization-run-145) | `145-392-mcp-observation.json`, log `145-391-owner-tests.log`: 252 passes, no failures, 16 skips. Public recovery cases preserve exact answers and receipts, capture current authority, refuse changed ownership and retain conflict diagnostics. Final acceptance and delivery ports are controlled. |
-| [Verification](../../packages/verification/README.md#executed-public-characterization-run-145) | Later observation `145-799-mcp-observation.json`, log `145-798-owner-tests.log`: 18 passes, no failures or skips. Identity refusal, current evidence selection and complete assessment inputs pass through the public gate; check processes and Reviewer responses are controlled, and history is seeded. |
-| [Delivery](../../packages/delivery/docs/check-recovery.md#executed-production-service-characterization) | `145-1172-mcp-observation.json`, log `145-1171-owner-tests.log`: 49 passes, no failures or skips. Real Git and reopened Coordination state exercise lost responses, outdated-PR reuse, historical merge confirmation, conflicting or unavailable facts and repeated staging movement. Provider effects, check results and Reviewer responses are controlled. |
+| Accountable contribution                                                                                                       | Current observation and scope                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Execution](../../packages/execution/docs/prepared-checkpoint-recovery.md#executed-prepared-recovery-characterization-run-145) | `145-392-mcp-observation.json`, log `145-391-owner-tests.log`: 252 passes, no failures, 16 skips. Public recovery cases preserve exact answers and receipts, capture current authority, refuse changed ownership and retain conflict diagnostics. Final acceptance and delivery ports are controlled.                                                        |
+| [Verification](../../packages/verification/README.md#executed-public-characterization-run-145)                                 | Later observation `145-799-mcp-observation.json`, log `145-798-owner-tests.log`: 18 passes, no failures or skips. Identity refusal, current evidence selection and complete assessment inputs pass through the public gate; check processes and Reviewer responses are controlled, and history is seeded.                                                    |
+| [Delivery](../../packages/delivery/docs/check-recovery.md#executed-production-service-characterization)                        | `145-1172-mcp-observation.json`, log `145-1171-owner-tests.log`: 49 passes, no failures or skips. Real Git and reopened Coordination state exercise lost responses, outdated-PR reuse, historical merge confirmation, conflicting or unavailable facts and repeated staging movement. Provider effects, check results and Reviewer responses are controlled. |
 
 Complete observations and logs remain outside source under invocation
 `ad4f08f02034c389b42ff853b024e7ca2c21db31cd8c725686755a8a0c517664`;

@@ -85,7 +85,7 @@ function actors() {
   const components = [
     component('work', 'Fixture steward', 'work', 'testing', activity('engineer', ['npm test'])),
     component('plan', 'Fixture director', '.arc', 'planning', activity('director')),
-    component('review', 'Fixture reviewer', 'review', 'assessment', activity('reviewer')),
+    component('review', 'Fixture reviewer', 'review', 'security', activity('reviewer')),
   ];
   return {
     ...family('components', components),
@@ -168,7 +168,7 @@ function policy(repository: string) {
       delivery: delivery(),
       bindings: '.git/bindings.yaml',
       director: { component: 'plan', activity: 'planning' },
-      verifier: { component: 'review', activity: 'assessment' },
+      council: [{ component: 'review', activity: 'security' }],
     },
   };
 }

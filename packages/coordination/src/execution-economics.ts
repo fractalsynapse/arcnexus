@@ -21,12 +21,15 @@ type Supplier = {
   returned?: Point;
   elapsedMs?: number | null;
 };
-type Check = Point & {
-  id: string;
-  durationMs?: number;
-  status: number | null | 'not-applicable';
-  comparableTo?: Point;
-};
+type Landing = { scope: 'staging' | 'production'; commit: string; authority: string };
+type LandedCheck = Omit<Landing, 'scope'> & { observation: Event };
+type Check = Point &
+  Partial<Landing> & {
+    id: string;
+    durationMs?: number;
+    status: number | null | 'not-applicable';
+    comparableTo?: Point;
+  };
 type Event = CandidateEdits & {
   editReceipt?: { before?: string; after?: string };
   activation?: { outcome?: { kind?: string } };
@@ -39,6 +42,8 @@ type Event = CandidateEdits & {
   projectRequest?: { kind: string; milestone?: string };
 
   scope?: { expected?: 'pass' | 'fail'; owner?: string; activity?: string };
+  stagingCheck?: LandedCheck;
+  productionCheck?: LandedCheck;
   check?: Check & {
     source?: string;
     images?: Record<string, string>;
@@ -145,6 +150,15 @@ class ExecutionPath {
     }
     if (event.outcome) this.outcome = { kind: event.outcome.kind, reason: event.outcome.reason };
     if (event.check) this.check(event, point);
+    else {
+      const landed = event.stagingCheck ?? event.productionCheck;
+      if (landed?.observation?.check)
+        this.check(landed.observation, point, {
+          scope: event.stagingCheck ? 'staging' : 'production',
+          commit: landed.commit,
+          authority: landed.authority,
+        });
+    }
   }
 
   /** Close supplier waits at the first return to their actual caller. */
@@ -172,29 +186,32 @@ class ExecutionPath {
   }
 
   /** Track real invocations independently of explicit reuse. */
-  private check(event: Event, point: Point) {
+  private check(event: Event, point: Point, landing?: Landing) {
+    const segment = landing ? undefined : this.current;
     const check = event.check!;
     if (event.reusedFrom) {
       this.reused++;
-      if (this.current) this.current.reused++;
+      if (segment) segment.reused++;
       return;
     }
-    if (event.scope?.expected === 'fail' && checkMatches(check, 'fail'))
+    if (!landing && event.scope?.expected === 'fail' && checkMatches(check, 'fail'))
       this.firstExpectedFailure ??= point;
     const { id, source, images, command, args, durationMs, status } = check;
-    const key =
+    const input =
       event.checkInput ??
       (source && images
         ? JSON.stringify([id, source, command, args, images, event.scope])
         : undefined);
+    const key = input && JSON.stringify([landing, input]);
     this.checks.push({
       ...point,
+      ...landing,
       id,
       durationMs,
       status,
       comparableTo: key ? this.matches.get(key) : undefined,
     });
-    this.current?.checks.push(this.checks.at(-1)!);
+    segment?.checks.push(this.checks.at(-1)!);
     if (key) this.matches.set(key, point);
   }
 

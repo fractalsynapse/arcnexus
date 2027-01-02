@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { AgentActivityHold } from '../../../agent/src/index.js';
-import type { Verdict } from '../../../verification/src/index.js';
+import { verdictResponseSchema, type Verdict } from '../../../verification/src/index.js';
 import { BindingScenario, identity, plan, type Assignment } from './binding-fixture.js';
 
 export const suite = { owner: 'reviewer', level: 'integration', tags: ['regression'] } as const;
@@ -11,13 +11,14 @@ const originalReport = 'Original report\nDistinct finding before recovery.\n';
 const originalAnswer = 'Preserve the original issue.\n  Keep this exact condition.\n';
 
 // Real caller: Verification supplies this binding. A template missing even one field must fail.
+const commitMessage = {
+  subject: 'Preserve verified review binding',
+  body: 'Keep the supplied acceptance identity.',
+};
+
 for (const kind of ['accepted', 'rejected'] as const) {
   test(`assess exposes unchanged verification in the assignment and ${kind} template`, async (t) => {
     const fixture = new BindingScenario(t);
-    const commitMessage = {
-      subject: 'Preserve verified review binding',
-      body: 'Keep the supplied acceptance identity.',
-    };
     const verdict = await fixture.run((assignment) => {
       assert.deepEqual(assignment.verification, identity);
       assert.deepEqual(assignment.accepted.verification, identity);
@@ -25,14 +26,20 @@ for (const kind of ['accepted', 'rejected'] as const) {
       return kind === 'accepted'
         ? {
             ...assignment.accepted,
+            feedback: 'Review unchanged',
             criteria: ['binding'],
             evidence: [fixture.evidence],
             commitMessage,
           }
-        : { ...assignment.rejected, findings: rejection(fixture).findings };
+        : {
+            ...assignment.rejected,
+            feedback: 'Review unchanged',
+            findings: rejection(fixture).findings,
+          };
     });
     assert.deepEqual(verdict, {
       ...fixture.verdict(kind),
+      feedback: 'Review unchanged',
       ...(kind === 'accepted' && { commitMessage }),
     });
     assert.equal(fixture.requests.length, 1);
@@ -43,6 +50,25 @@ for (const kind of ['accepted', 'rejected'] as const) {
     assert.deepEqual(await fixture.run(() => fixture.verdict(kind)), fixture.verdict(kind));
   });
 }
+
+test('RVR-1 council assessments receive the verdict response schema', async (t) => {
+  const fixture = new BindingScenario(t);
+  assert.deepEqual(
+    await fixture.run(() => fixture.verdict('accepted')),
+    fixture.verdict('accepted'),
+  );
+  assert.deepEqual(fixture.requests[0]?.outputSchema, verdictResponseSchema(false));
+  assert.doesNotMatch(JSON.stringify(fixture.requests[0]?.outputSchema), /research-report/);
+});
+
+test('RVR-1 pending council assessments allow awaiting check results', async (t) => {
+  const fixture = new BindingScenario(t);
+  assert.deepEqual(
+    await fixture.run(() => fixture.verdict('accepted'), true),
+    fixture.verdict('accepted'),
+  );
+  assert.deepEqual(fixture.requests[0]?.outputSchema, verdictResponseSchema(true));
+});
 
 function rejection(fixture: BindingScenario) {
   return fixture.verdict('rejected') as Extract<Verdict, { kind: 'rejected' }>;
@@ -215,3 +241,16 @@ function assertHistory(fixture: BindingScenario, original: string[]) {
     });
   }
 }
+
+test('RVR-1 a missing Architect assessment cannot be counted as an independent vote', async (t) => {
+  const fixture = new BindingScenario(t);
+  const response = await fixture.run((_assignment, attempt) => {
+    const verdict = fixture.verdict('accepted');
+    return {
+      ...verdict,
+      feedback: attempt === 1 ? '' : 'Keep evidence tied to the reviewed commit.',
+    };
+  });
+  assert.equal(response.kind, 'accepted');
+  assert.equal(fixture.requests.length, 2);
+});

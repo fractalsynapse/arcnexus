@@ -1,4 +1,6 @@
-import { taskRecords, workRecord } from '../../execution/src/index.js';
+import { capturedAssignments, priorStrategy, preserveIndependent } from './prior-strategy.js';
+import { workflowNames, workflowInputs } from '../../architecture/src/index.js';
+import { taskRecords, workRecord, integrationInputs } from '../../execution/src/index.js';
 import type { Agent } from '../../agent/src/index.js';
 import {
   GitHubIssueCreationFailure,
@@ -12,11 +14,13 @@ import {
   prepareContributor,
   requireActivityVerification,
   retainedEvidence,
+  escalationReplay,
   type HostTask,
 } from '../../execution/src/index.js';
 import type { TaskSession } from '../../workflow/src/index.js';
 import {
   assignmentPlanning,
+  dependencyReview,
   type Feedback,
   type Plan,
   type StandingGoalEvidence,
@@ -25,6 +29,7 @@ import type { RevisionRequest } from './response.js';
 import {
   decodeDirectorResponse,
   decodeRevisionResponse,
+  linkedRevision,
   DirectorResponseError,
 } from './response.js';
 
@@ -41,9 +46,30 @@ const milestoneIdentity = {
 
 const plannedAssignment = {
   ...milestoneIdentity,
+  behavior: {
+    before: 'Initial observable state including any unconsumed input',
+    action: 'Public operation including failure or recovery',
+    after: 'Observable result and negative control on the assembled candidate',
+    effects: [
+      {
+        capability:
+          'Declared capability whose behavior must change. Trace through the final writer before dispatch. Omit unchanged effects already proven at baseline.',
+        writer: 'Exact owning milestone id, either self or a direct dependency',
+        criterion: 'Acceptance id on that writer proving this effect',
+      },
+    ],
+  },
+  contract:
+    'optional exact registered contract file owned by this milestone when a change requires separate human approval before work; otherwise omit',
+  catalogPaths: [
+    'optional existing project or component YAML paths for a separate Architect-owned milestone. Use for exact catalog approval before dependent work. Omit for contracts and ordinary implementation.',
+  ],
+  checkpointFrom:
+    'optional paused requester milestone id on its linked supplier when both contributions must build together. The supplier works from the confirmed requester checkpoint and returns its verified result into that same worktree for joint integration. Omit the requester from dependsOn and schedule the requester first until it requests this supplier.',
   contribution: 'optional declared contribution name, omitted for the default sequence',
-  intent: 'observable work for this accountable owner',
-  dependsOn: ['earlier milestone id, or use an empty array'],
+  intent:
+    'Name the observable public outcome and its negative control. For a handoff identify the consumer regression, producer input, supplier result and real return check. Verify each completed prerequisite can pass independently before ordering it.',
+  dependsOn: ['required predecessor ID, or use an empty array for independent work'],
 };
 
 const historicalSteps = [
@@ -72,9 +98,17 @@ export async function direct(
   const revision = plan && feedback ? revisionRequest(task, plan, feedback) : undefined;
   const assigned = assignmentPlanning(task.capture);
   try {
+    signal.throwIfAborted();
+    const { resolved, prior } = resolvePlan(task, { plan, feedback, standing }, revision, assigned);
+    if (resolved) {
+      await requireActivityVerification(task, selection, signal);
+      return resolved;
+    }
     const input = directorInput(task, assigned, feedback, standing, revision, plan);
+    if (prior) Object.assign(input.assignment, { priorStrategy: prior });
     const reply = await task.activate(agent, selection, input, signal);
     const result = directorResult(reply, task, assigned, standing, plan, revision);
+    if (prior) preserveIndependent(prior, result);
     if ((result as { kind?: unknown } | null)?.kind !== 'question')
       await requireActivityVerification(task, selection, signal);
     return result;
@@ -97,6 +131,11 @@ function directorResult(
   return reply;
 }
 
+function supplierReview(plan?: Plan, finding?: Feedback) {
+  if (finding?.kind === 'supplier')
+    return { dependencyReview: dependencyReview(plan, finding.requester, finding.milestone) };
+}
+
 /** Preserve the assessment inputs and artifact references for the selected Director activity. */
 function directorInput(
   task: HostTask,
@@ -109,7 +148,11 @@ function directorInput(
   return {
     assignment: {
       ...actorAssignment(task, assigned, feedback, standing, revision),
-      ...(assigned && historicalPendingAssignments(plan, revision?.position.completed)),
+      ...(assigned && !revision && !standing && planningInputs(task)),
+      ...completedSupplier(task, plan, revision),
+      ...supplierReview(plan, revision?.finding),
+      ...escalationReplay(task, plan, revision?.finding),
+      ...(assigned && historicalPendingAssignments(plan, revision?.position)),
     },
     milestone: revision
       ? 'Pending plan revision'
@@ -121,11 +164,35 @@ function directorInput(
   };
 }
 
+/** Identify a previously accepted supplier and the caller's actual optional verification route. */
+function completedSupplier(task: HostTask, plan?: Plan, revision?: RevisionRequest) {
+  if (!plan || revision?.finding.kind !== 'supplier') return;
+  const { finding, position } = revision;
+  const supplier = plan.milestones
+    .filter((node, index) => position.accepted?.includes(node.id) ?? index < position.completed)
+    .find((m) => m.id === finding.milestone && m.owner === finding.owner);
+  const requester = plan.milestones.find((m) => m.id === finding.requester);
+  const activity = requester?.steps[position.activities[finding.requester] ?? 0]?.activity;
+  if (!supplier || !requester || !activity) return;
+  return {
+    completedSupplier: {
+      id: supplier.id,
+      owner: supplier.owner,
+      catalogPaths: supplier.catalogPaths,
+      link: 'Reuse the completed supplier by retaining the pending sequence when its contribution applies. Do not request an already assigned catalog path again.',
+      requesterRegression: regressionRoute(task, requester.owner, activity),
+    },
+  };
+}
+
 /** Guide only the pending grandfathered milestones through their recorded response shape. */
-function historicalPendingAssignments(plan: Plan | undefined, completed: number | undefined) {
+function historicalPendingAssignments(
+  plan: Plan | undefined,
+  position?: RevisionRequest['position'],
+) {
   const ids = plan?.milestones
-    .slice(completed)
-    .filter(({ intent }) => intent === undefined)
+    .slice(position?.completed)
+    .filter(({ intent, id }) => intent === undefined && !position?.accepted?.includes(id))
     .map(({ id }) => id);
   if (ids?.length)
     return {
@@ -166,9 +233,16 @@ function revisionRequest(task: HostTask, plan: Plan, feedback: Feedback): Revisi
 /** Send only pending activity cursors while retaining the complete position in host history. */
 function pendingPosition(plan: Plan, position?: RevisionRequest['position']) {
   const completed = position?.completed ?? 0;
-  const pending = new Set(plan.milestones.slice(completed).map(({ id }) => id));
+  const accepted = position?.accepted;
+  const pending = new Set(
+    plan.milestones
+      .slice(completed)
+      .filter((node) => !accepted?.includes(node.id))
+      .map(({ id }) => id),
+  );
   return {
     completed,
+    ...(accepted && accepted.length !== completed && { accepted }),
     activities: Object.fromEntries(
       Object.entries(position?.activities ?? {}).filter(([id]) => pending.has(id)),
     ),
@@ -226,7 +300,7 @@ function directorMilestones(assigned: boolean, revised: boolean) {
     ? {
         id: 'existing accepted milestone id',
         intent: 'optional revised intent',
-        dependsOn: ['retain accepted dependencies; add earlier prerequisites when needed'],
+        dependsOn: ['retain accepted dependencies; add only demonstrated prerequisites'],
       }
     : { id: 'existing accepted milestone id', steps: historicalSteps };
   const added = {
@@ -368,5 +442,57 @@ function actorAssignment(
     ...directorAssignment(assigned, feedback, standing, revision),
     architecture: architectureDirective(task),
     inbox: task.inbox,
+  };
+}
+
+function regressionRoute(task: HostTask, owner: string, activity: string) {
+  if (activity !== 'testing') return;
+  const { shell } = task.capture.inspectVerification(owner, activity).grants;
+  const commands = shell.optionalChecks?.filter((command) =>
+    shell.supervisedChecks?.includes(command),
+  );
+  if (!commands?.length || !shell.commands.includes(workflowNames.expect)) return;
+  return {
+    commands,
+    requiredClient: workflowNames.expect + ' --stdin',
+    usage: workflowInputs.expect.description,
+    dispatch:
+      'Direct shell execution is refused even with matching command text. Check the submitted invocation before inferring a missing grant or applicability rule.',
+  };
+}
+
+/** Prefer explicit assignments, then the verified strategy of a matching clean attempt. */
+function resolvePlan(
+  task: HostTask,
+  { plan, feedback, standing }: DirectorOptions,
+  revision: RevisionRequest | undefined,
+  assigned: boolean,
+) {
+  if (task.config.guide) return {};
+  if (plan && revision && feedback?.kind === 'supplier')
+    return { resolved: linkedRevision(task.capture, plan, revision) };
+  if (!assigned || plan || feedback || standing || task.inbox) return {};
+  const explicit = capturedAssignments(task);
+  if (explicit) return { resolved: explicit };
+  const prior = priorStrategy(task);
+  if (prior && !prior.invalidated.length) return { resolved: { kind: 'plan', plan: prior.plan } };
+  return { prior };
+}
+
+/** Keep the full import inventory in retained evidence, away from the recurring prompt. */
+function planningInputs(task: HostTask) {
+  const { revision, consumers, unbound } = integrationInputs(task.capture);
+  if (!consumers?.length && !unbound.length) return;
+  const reference = task.store(
+    'integration-inputs.json',
+    JSON.stringify({ revision, consumers, unbound }),
+  );
+  return {
+    integration: {
+      reference,
+      unbound,
+      coverage:
+        'Direct relative TypeScript import sites by owner and consumer. Confirm the affected symbols before scheduling a fixture supplier. Deployed but unbound checks need separate catalog review.',
+    },
   };
 }

@@ -11,11 +11,13 @@ import type {
 /** Project one invocation's existing event stream into transport-neutral live measurements. */
 export class RunObserver implements TaskObserver {
   private readonly projection = new RunMeasurements();
-  private readonly startedAt = new Date().toISOString();
+  readonly submittedAt: number;
   private admitted = false;
 
   /** Retain the caller's output and question handlers without a separate event store. */
-  constructor(private readonly caller: TaskObserver) {}
+  constructor(private readonly caller: TaskObserver) {
+    this.submittedAt = caller.submittedAt ?? Date.now();
+  }
 
   /** Reuse the foreground projection across sequential phases and goals. */
   static for(observer: TaskObserver) {
@@ -36,7 +38,7 @@ export class RunObserver implements TaskObserver {
     };
     if (this.admitted) return;
     this.admitted = true;
-    session.record({ invocation: { startedAt: this.startedAt } });
+    session.record({ invocation: { startedAt: new Date(this.submittedAt).toISOString() } });
   }
 
   /** Forward observations that occur outside an admitted journal. */
@@ -62,6 +64,11 @@ export class RunObserver implements TaskObserver {
   /** Let a durable adapter checkpoint the accepted round before the journal closes it. */
   async completeRound(outcome: RoundOutcome) {
     await this.caller.completeRound?.(outcome);
+  }
+
+  /** Ask the trusted transport whether focused work needs the current worker. */
+  shouldYield() {
+    return this.caller.shouldYield?.() ?? Promise.resolve(false);
   }
 
   /** Keep human interaction with the original foreground caller. */

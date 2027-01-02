@@ -4,13 +4,33 @@ purpose: |
   Capacity owns launcher identity, enrollment, admission and revocation. An enrolled or
   connected launcher cannot execute work until its admitted authority and runtime
   capabilities match the requested assignment. Launcher owns local resources.
+  Own PostgreSQL migrations and continuity for provider registration and capacity.
 objectives:
   - measure: A single-use enrollment code identifies one pending launcher and an operator can revoke its credential.
 constraints:
   - failure: A pending or revoked provider is authorized to start project work.
 owns:
   - packages/capacity
+dependencies:
+  provides: [provider-admission]
+  requires:
+    - capability: migration-engine
+  build: [database]
+  validation: [launcher-app]
+  services: [postgres]
 activityFlow:
+  include: [documentation, refactoring, correction, migration, infrastructure]
+  verification:
+    after: review
+    regression: required
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -18,7 +38,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -51,14 +71,15 @@ activities:
     instructions: |-
       Distinguish enrollment, pending approval, active capacity, disconnect and revocation.
       State when the operator must act.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -66,23 +87,16 @@ activities:
     instructions: |-
       Exercise one-use enrollment, competing claims, reconnect and revocation with durable
       state. Check refusal after a stale connection returns.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-    standards: [investigation, readable-typescript, agent-operating-protocol]
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -90,21 +104,15 @@ activities:
     instructions: |-
       Recheck the admitted identity and capabilities before dispatch. Reconcile existing
       assignments without treating presence as authority.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, editing, quality, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
-    standards: [investigation, readable-typescript, agent-operating-protocol]
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -112,11 +120,12 @@ activities:
     instructions: |-
       Trace reuse after revocation and distinguish stale presence from an available worker.
       Check that enrollment material stays private.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, readable-typescript, agent-operating-protocol]
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-verification-protocol, agent-routing-protocol]

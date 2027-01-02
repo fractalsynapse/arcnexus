@@ -27,7 +27,7 @@ export type ChangeReview = Pick<
   GitHub,
   'publication' | 'boundPublication' | 'contributorPullRequest' | 'pull' | 'documentPublication'
 > &
-  Partial<Pick<GitHub, 'workComment'>>;
+  Partial<Pick<GitHub, 'workComment' | 'deleteBranch'>>;
 
 export interface ChecksProvider {
   verifyCandidate: GitHub['verify'];

@@ -10,7 +10,7 @@ const project = {
   contractRegistry: 'registry.yaml',
   planTemplate: 'plan.md',
   director: { component: 'director', activity: 'planning' },
-  verifier: { component: 'reviewer', activity: 'review' },
+  council: [{ component: 'reviewer', activity: 'review' }],
   checks: { environment: 'host', acceptance: [] },
   capabilities: {
     environments: { host: { bash: fixtureBash(), commands, scripts: [] } },

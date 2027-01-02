@@ -12,7 +12,27 @@ constraints:
 owns:
   - packages/execution
   - .arc/research/execution
+dependencies:
+  provides: [checked-execution, execution-admission]
+  requires:
+    - capability: activation
+    - capability: authorized-shell
+    - capability: analytics
+  build: [agent, shell, data, service]
+  validation: [host-app, workflow]
 activityFlow:
+  include: [documentation, refactoring, correction, infrastructure, amendment]
+  verification:
+    after: review
+    regression: required
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - { command: "npm test -- {owner}", supervised: true, service: tests }
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -20,7 +40,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -52,16 +72,17 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Describe the actual provider boundary, workspace, operation scope, observation stream
+      Describe the actual provider boundary, workspace, captured grant scope, observation stream
       and restart position. State which effects need reconciliation.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -70,26 +91,22 @@ activities:
       Exercise real public activation and checked edits. Vary stale preimages, ownership,
       model and tool grants. Interrupt after acknowledgement and verify exact replay,
       cancellation, cleanup and isolation across assignments.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards:
       - investigation
       - readable-typescript
       - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -100,35 +117,10 @@ activities:
       complete provider observations and check exits. Secure the checkpoint before
       acknowledging work. Reconcile effects after interruption and release all owned
       processes and relays.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
-    data:
-      resources:
-        - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
-    standards:
-      - investigation
-      - readable-typescript
-      - agent-operating-protocol
-  review:
-    role: self-reviewer
-    profile: gpt-sol
-    conversation: engineering
-    instructions: |-
-      Match each edit and check to the accepted candidate and scope. Verify stale calls are
-      refused, checkpoints survive worker loss, prior results remain attributable and no
-      descendants outlive cancellation.
-    environment: host
-    shell:
-      include: [source, coordination, escalation]
     data:
       resources:
         - execution_evidence
@@ -137,3 +129,28 @@ activities:
       - investigation
       - readable-typescript
       - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
+  review:
+    role: self-reviewer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Match each edit and check to the accepted candidate and scope. Verify stale calls are
+      refused, checkpoints survive worker loss, prior results remain attributable and no
+      descendants outlive cancellation.
+    service: { observe: [tests, postgres] }
+    environment: host
+    shell:
+      include: [source, coordination, escalation, quality]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol

@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { stringify } from 'yaml';
 import { fileURLToPath } from 'node:url';
+import { retiredGuidanceFindings } from '../../src/index.js';
 
 export const suite = { owner: 'foundation', level: 'unit', tags: ['regression'] } as const;
 
@@ -32,6 +33,38 @@ test('the specification check rejects tracked JavaScript before validating the c
   assert.equal(result.error, undefined);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Use strict TypeScript \(\.ts\) for tracked code: bootstrap\.cjs/);
+});
+
+test('retired guidance is rejected in current guidance while historical records are preserved', () => {
+  const files: Record<string, string> = {
+    'docs/dev.md': 'Use selected operations.\n',
+    'docs/review.5.md': 'Use selected operations.\n',
+    'packages/reviewer/README.md': 'The independent verdict schema remains current.\n',
+  };
+  assert.deepEqual(
+    retiredGuidanceFindings(Object.keys(files), (path) => files[path]!),
+    ['Retired guidance wording at docs/dev.md:1: selected operations'],
+  );
+});
+
+test('the specification check refuses retired operation vocabulary in current guidance', (t) => {
+  const fixture = new SpecificationFixture(t);
+  fixture.write(
+    '.arc/architecture/roles/inspector.yaml',
+    stringify({ id: 'inspector', instructions: ['Use selected operations.'] }),
+  );
+  fixture.track();
+  const stderr = fixture.invalid();
+  assert.match(stderr, /Retired guidance wording at \.arc\/architecture\/roles\/inspector\.yaml/);
+  assert.match(stderr, /selected operations/);
+});
+
+test('the specification check preserves historical documents that retain retired vocabulary', (t) => {
+  const fixture = new SpecificationFixture(t);
+  fixture.write('docs/review.5.md', '# Historical review\n\nUse selected operations.\n');
+  fixture.track();
+  const result = fixture.run();
+  assert.equal(result.status, 0, result.stderr);
 });
 
 /** Supplies a tracked catalog and records all maintained bytes around real checker subprocesses. */
@@ -71,7 +104,7 @@ class SpecificationFixture {
         checks: { environment: 'host', acceptance: [] },
         contractRegistry: '.arc/contracts.yaml',
         director: { component: 'project', activity: 'inspect' },
-        verifier: { component: 'project', activity: 'inspect' },
+        council: [{ component: 'project', activity: 'independent' }],
       }),
     );
     this.write('.arc/architecture/roles/inspector.yaml', stringify({ id: 'inspector' }));
@@ -92,6 +125,9 @@ class SpecificationFixture {
       owns,
       activityFlow: { sequence: id === 'project' ? [] : ['inspect'], requested: [] },
       activities: {
+        ...(id === 'project' && {
+          independent: { ...inspect, profile: 'fixture', shell: { commands: [] } },
+        }),
         inspect:
           id === 'project'
             ? { ...inspect, profile: 'fixture', shell: { commands } }

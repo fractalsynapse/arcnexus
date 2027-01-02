@@ -160,11 +160,11 @@ export class ArchitectureFixture {
       },
       inspectVerification: authority.inspectVerification,
       contracts: [entry],
+      roles: authority.roles,
       components: {
         architecture: {
-          id: 'architecture',
-          owns: ['contract.md'],
-          activities: { review: { profile: 'profile' } },
+          ...authority.components.architecture!,
+          activities: { review: { ...requestActivity, profile: 'profile' } },
         },
       },
     } as unknown as Capture;

@@ -8,19 +8,20 @@ import { openProject, type ProjectSource } from './source.js';
 import { load, freeze, readProjectIdentity, readLocks } from './catalog.js';
 import { catalogDirectory } from './catalog-paths.js';
 import { actorBindings, validateMembership, validateOwnership } from './validation.js';
-import { id, definitionSchemas, activityCapabilities, serviceCheck } from './catalog-schema.js';
+import {
+  id,
+  definitionSchemas,
+  activityCapabilities,
+  contributionFamilies,
+} from './catalog-schema.js';
 import { validateGroups, checkTemplate, capabilityCatalog, resolveParsed } from './capabilities.js';
 const component = definitionSchemas.components;
-const commands = z.array(
-  z.union([
-    activityCapabilities.shape.verification.element,
-    serviceCheck.extend({ parallelWith: z.string().trim().nonempty() }),
-  ]),
-);
+const commands = activityCapabilities.shape.verification;
 const policies = z.strictObject({
   environment: id,
   acceptance: commands,
   guide: commands.nonempty().optional(),
+  amendment: commands.nonempty().optional(),
   staging: commands.optional(),
   production: commands.optional(),
 });
@@ -55,11 +56,34 @@ function scriptCatalog(authority: Authority) {
   return new Map(scripts.map((script) => [script.name, script]));
 }
 
+const timing = z
+  .strictObject({ targetMinutes: z.int().positive(), hardMinutes: z.int().positive() })
+  .refine(
+    (value) => value.targetMinutes <= value.hardMinutes,
+    'The milestone target must be within its deadline',
+  );
+const developmentCompose = z
+  .string()
+  .min(1)
+  .refine(
+    (path) =>
+      !path.startsWith('/') &&
+      path.split('/').every((segment) => segment.length > 0 && segment !== '.' && segment !== '..'),
+    'developmentCompose: expected a relative path without dot segments',
+  );
+const projectSchema = z.object({
+  capabilities: capabilityCatalog,
+  checks: policies,
+  requireBehavior: z.boolean().optional(),
+  milestoneTiming: timing.optional(),
+  contributionFamilies: contributionFamilies.optional(),
+  developmentCompose: developmentCompose.optional(),
+});
+
 function definitions(source: ProjectSource) {
   const identity = readProjectIdentity(source, source.remote);
   const contracts = readLocks(source, identity);
-  const schema = z.object({ capabilities: capabilityCatalog, checks: policies });
-  const project = freeze({ ...identity, ...schema.parse(identity) });
+  const project = freeze({ ...identity, ...projectSchema.parse(identity) });
   function family<T extends { id: string }>(name: string, schema: z.ZodType<T>) {
     return load<T>(source, name, (value) => {
       try {
@@ -69,11 +93,31 @@ function definitions(source: ProjectSource) {
       }
     });
   }
-  const components = family('components', component);
+  const components = family(
+    'components',
+    component.transform((entry) => withFamilies(entry, project.contributionFamilies)),
+  );
   const roles = family('roles', definitionSchemas.roles);
   const profiles = family('execution-profiles', definitionSchemas['execution-profiles']);
   const standards = family('standards', definitionSchemas.standards);
   return Object.freeze({ source, contracts, project, components, roles, profiles, standards });
+}
+
+function withFamilies(
+  entry: z.output<typeof component>,
+  families?: z.output<typeof contributionFamilies>,
+) {
+  const { activityFlow } = entry;
+  if (!activityFlow.include?.length) return entry;
+  const sequences = { ...activityFlow.sequences };
+  for (const name of activityFlow.include) {
+    const declared = families && Object.hasOwn(families, name) && families[name];
+    if (!declared) throw Error('Unknown contribution family ' + name);
+    if (name === 'default' || Object.hasOwn(sequences, name))
+      throw Error('Duplicate contribution ' + name);
+    sequences[name] = declared;
+  }
+  return component.parse({ ...entry, activityFlow: { ...activityFlow, sequences } });
 }
 
 type Policies = z.output<typeof policies>;
@@ -85,24 +129,13 @@ function boundScripts(grants: ReturnType<typeof resolveParsed>, catalog: Scripts
   return grants.shell.scripts.map((name) => catalog.get(name)!);
 }
 
-function stageGrants(
-  grants: ReturnType<typeof resolveParsed>,
-  catalog: Scripts,
-  entries: Policies['acceptance'],
-) {
-  const parallel = new Map<string, string>();
-  const { verification, checkServices } = grants.shell;
-  for (const [index, entry] of entries.entries()) {
-    if (typeof entry === 'string' || !('parallelWith' in entry)) continue;
-    const previous = verification[index - 1];
-    if (previous !== entry.parallelWith || Object.hasOwn(checkServices ?? {}, previous))
-      throw new Error('parallelWith requires the preceding local command: ' + entry.parallelWith);
-    parallel.set(verification[index]!, previous);
-  }
+function stageGrants(grants: ReturnType<typeof resolveParsed>, catalog: Scripts, stage: string) {
+  const { parallelWith } = grants.shell;
   return freeze({
     ...grants,
     scripts: boundScripts(grants, catalog),
-    ...(parallel.size ? { parallelWith: Object.fromEntries(parallel) } : {}),
+    ...(grants.shell.supervisedChecks ? { supervisedStage: stage } : {}),
+    ...(parallelWith ? { parallelWith } : {}),
   });
 }
 
@@ -123,6 +156,7 @@ function hostMapping(catalog: Catalog, entry: Mapping) {
     shell.include?.length ||
     shell.optionalChecks?.length ||
     shell.restartService ||
+    entry.service ||
     data.resources.length
   )
     throw new Error('Host activity cannot grant model tools');
@@ -147,10 +181,7 @@ function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies, sc
       if (exact.some((command) => /[{}]/.test(command))) throw new Error('Unbound project check');
       const commands = checkPrefixes(runtime, exact);
       const mapping = { environment, shell: { commands }, data: { resources: [] }, verification };
-      index.set(
-        stage,
-        stageGrants(resolveParsed(catalog, mapping, stage, false), scripts, verification),
-      );
+      index.set(stage, stageGrants(resolveParsed(catalog, mapping, stage, false), scripts, stage));
     } catch (cause) {
       throw new Error('checks.' + stage + ': ' + String(cause), { cause });
     }
@@ -177,21 +208,44 @@ const investigativeCommands = new Set([
   'jq',
   'bash',
   'printf',
+  'echo',
+  'grep',
+  'tr',
+  'paste',
+  'comm',
+  'cmp',
+  'diff',
+  'basename',
+  'dirname',
+  'realpath',
+  'readlink',
+  'stat',
+  'du',
+  'date',
+  'test',
+  'true',
+  'false',
+  'seq',
+  'tac',
+  'rev',
+  'fold',
 ]);
 
-export function readOnlyShell({
-  commands,
-  scripts,
-  verification,
-  optionalChecks,
-}: ReturnType<typeof resolveParsed>['shell']) {
+const inquiries = [workflowNames.question, workflowNames.research];
+export function readOnlyShell(
+  { commands, scripts, verification, optionalChecks }: ReturnType<typeof resolveParsed>['shell'],
+  assessment = false,
+) {
   return (
     !scripts.length &&
     !verification.length &&
     !optionalChecks?.length &&
     commands.every(
       (command) =>
-        investigativeCommands.has(command) || command === 'git log' || command === 'arc-sql',
+        investigativeCommands.has(command) ||
+        command === 'git log' ||
+        command === 'arc-sql' ||
+        (assessment && inquiries.includes(command)),
     )
   );
 }
@@ -200,7 +254,7 @@ function resolve(
   authority: Authority,
   owner: string,
   entry: Mapping,
-  readOnly: boolean,
+  readOnly: boolean | 'assessment',
   documents: boolean,
 ) {
   const { roles, profiles, standards, project } = authority;
@@ -211,21 +265,28 @@ function resolve(
     if (!Object.hasOwn(standards, name)) throw new Error('Unknown standard: ' + name);
   const mapping = entry.executor ? hostMapping(project.capabilities, entry) : entry;
   const grants = resolveParsed(project.capabilities, mapping, owner, !documents && !entry.executor);
-  if (readOnly && (entry.executor || !readOnlyShell(grants.shell)))
+  if (
+    (documents && grants.services) ||
+    (readOnly &&
+      (entry.executor ||
+        grants.services ||
+        !readOnlyShell(grants.shell, readOnly === 'assessment')))
+  )
     throw new Error('Requested and Reflection activities require read-only access');
   return freeze({ entry, grants });
 }
 
 /** Bind assessment restrictions to the exact project actor, independently of role labels. */
-function validateAssessment({ shell }: ReturnType<typeof resolveParsed>) {
+function validateAssessment({ shell, services }: ReturnType<typeof resolveParsed>) {
+  if (services) throw Error('Assessment cannot control development services');
   const clients = new Set(Object.values(workflowNames).map((name) => name.split(' ')[0]));
   clients.add('arc-stack');
-  const permitted = [workflowNames.question, workflowNames.research];
   for (const command of shell.commands) {
-    if (clients.has(command.split(' ')[0]) && !permitted.includes(command))
+    if (clients.has(command.split(' ')[0]) && !inquiries.includes(command))
       throw new Error('Unavailable assessment command: ' + command);
   }
-  if (shell.checkServices) throw new Error('Managed services unavailable for assessment');
+  if (shell.checkServices || shell.supervisedChecks)
+    throw new Error('Managed services unavailable for assessment');
 }
 
 function selection(
@@ -237,13 +298,16 @@ function selection(
   documents = false,
 ) {
   const flow = authority.components[owner]!.activityFlow;
-  const readOnly = flow.requested.includes(name) || flow.reflection === name;
+  const actor = activityActor(authority.project, { component: owner, activity: name });
+  const readOnly =
+    flow.requested.includes(name) && actor === 'reviewer'
+      ? 'assessment'
+      : flow.requested.includes(name) || flow.reflection === name;
   try {
     const result = resolve(authority, owner, entry, readOnly, documents);
     const shared = flow.reflection === name && authority.roles[entry.role]?.instructions;
     if (!entry.instructions.trim() && !(shared && shared.some((line) => line.trim())))
       throw new Error('Missing activity instructions');
-    const actor = activityActor(authority.project, { component: owner, activity: name });
     if (actor !== 'steward') validateAssessment(result.grants);
     return freeze({
       ...result,
@@ -259,10 +323,18 @@ function activities(authority: Authority, scripts: Scripts) {
   const bound = actorBindings(authority);
   const unused = new Set(Object.keys(authority.project.capabilities.applicability ?? {}));
   const index = new Map<string, ReturnType<typeof selection>>();
+  const gates = new Map<string, ReturnType<typeof selection>>();
   for (const { id, activities, activityFlow, purpose } of Object.values(authority.components)) {
     if (!Object.keys(activities).length) throw new Error('Missing activities: ' + id);
     if (!purpose.trim()) throw new Error('Missing purpose: ' + id);
-    validateMembership(id, activityFlow, activities, bound);
+    validateMembership(id, activityFlow, activities, bound, authority.project.council);
+    const gate = activityFlow.verification;
+    if (gate) {
+      const { after, commands } = gate;
+      for (const check of commands) unused.delete(checkTemplate(check));
+      const host = sequenceGate(activities[after]!, commands);
+      gates.set(id + '/' + after, selection(authority, scripts, id, after, host));
+    }
     for (const [name, entry] of Object.entries(activities)) {
       for (const check of [...entry.verification, ...(entry.shell.optionalChecks ?? [])])
         unused.delete(checkTemplate(check));
@@ -271,34 +343,79 @@ function activities(authority: Authority, scripts: Scripts) {
     }
   }
   if (unused.size) throw new Error('Unknown applicability commands: ' + [...unused].join(', '));
-  return lookups(authority, scripts, index);
+  return lookups(authority, scripts, index, gates);
+}
+
+function sequenceGate(entry: Mapping, verification: Mapping['verification']): Mapping {
+  if (entry.executor || entry.shell.optionalChecks?.length)
+    throw Error('Separate sequence self-review and check authority');
+  return {
+    ...entry,
+    executor: 'host',
+    shell: {},
+    service: undefined,
+    data: { resources: [] },
+    verification,
+  };
 }
 
 function lookups(
   authority: Authority,
   scripts: Scripts,
   index: Map<string, ReturnType<typeof selection>>,
+  gates: Map<string, ReturnType<typeof selection>>,
 ) {
+  const inspectVerification = (owner: string, name: string) =>
+    gates.get(owner + '/' + name) ?? model(owner, name);
   return { inspect, inspectVerification };
-  function inspectVerification(owner: string, name: string) {
+  function model(owner: string, name: string) {
     const selected = index.get(owner + '/' + name);
     if (!selected) throw new Error('Unknown activity: ' + owner + '/' + name);
     return selected;
   }
   function inspect(owner: string, name: string, documents = false) {
-    const selected = inspectVerification(owner, name);
+    const selected = model(owner, name);
     if (selected.entry.executor) throw new Error('Host-only activity: ' + owner + '/' + name);
     if (!documents) return selected;
-    const commands = selected.grants.shell.commands.filter((command) =>
-      documentCommands.has(command),
-    );
+    const commands = selected.grants.shell.commands.filter((c) => documentCommands.has(c));
+    const { service, ...draft } = selected.entry;
     const entry = {
-      ...selected.entry,
+      ...draft,
       shell: { commands },
       data: { resources: [] },
       verification: [],
     };
     return selection(authority, scripts, owner, name, entry, true);
+  }
+}
+
+/** Reject missing services, build inputs, consumers and providers at capture and preview. */
+function validateDependencies({ components, project }: Authority) {
+  const providers = team.providers(components);
+  for (const { id, dependencies: profile, activities, activityFlow } of Object.values(components)) {
+    if (!profile) continue;
+    for (const name of [...(profile.build ?? []), ...(profile.validation ?? [])]) {
+      if (!Object.hasOwn(components, name))
+        throw Error(id + ': unknown dependency component ' + name);
+      if (profile.validation?.includes(name) && !components[name]!.activityFlow.verification)
+        throw Error('Missing consumer verification for ' + name);
+    }
+    for (const { capability } of profile.requires ?? []) {
+      const provider = providers.get(capability);
+      if (!provider || (!provider.available && provider.owner === id))
+        throw Error(id + ': unavailable capability ' + capability);
+    }
+    const assignments = [
+      activityFlow.sequence,
+      ...Object.values(activityFlow.sequences ?? {}).map((s) => s.sequence),
+    ];
+    for (const service of profile.services ?? []) {
+      for (const name of new Set(assignments.flat())) {
+        const environment = activities[name]!.environment;
+        if (!project.capabilities.environments[environment]?.services?.includes(service))
+          throw Error(id + ': unavailable service ' + service + ' in ' + environment);
+      }
+    }
   }
 }
 
@@ -315,6 +432,7 @@ export function resolveAuthority(source: ProjectSource) {
     throw new Error('Legacy operations directory in capability catalog');
   const authority = definitions(source);
   validateOwnership(authority);
+  validateDependencies(authority);
   for (const { document } of Object.values(authority.standards))
     if (!source.files?.includes(document)) throw new Error('Unavailable standard: ' + document);
   const scripts = scriptCatalog(authority);

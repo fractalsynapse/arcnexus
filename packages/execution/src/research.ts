@@ -1,3 +1,4 @@
+import { returnedResearch } from './isolated-attempt.js';
 import { withResponseCorrections } from './correction-turns.js';
 import { InvalidAgentResponse } from '../../agent/src/index.js';
 import { createHash } from 'node:crypto';
@@ -6,6 +7,7 @@ import {
   activityActor,
   requestedActivity,
   researchDirectory,
+  researchLifecycle,
   type ActivitySelection,
   type TaskContext,
 } from '../../architecture/src/index.js';
@@ -54,14 +56,13 @@ export class ResearchInbox {
   /** Dispatch research only for a recorded request and resume the original activation. */
   async run(selection: ActivitySelection, data: Assignment) {
     const { capture } = this.task;
-    if (requestedActivity(capture, selection.component, selection.activity))
-      return this.invoke(selection, data);
+    if (requestedActivity(capture, selection.component, selection.activity)) {
+      const result = await this.invoke(selection, data);
+      if (data.lifecycle?.length) decodeReport(result, data.lifecycle);
+      return result;
+    }
     const inbox = inboxIdentity(this.task, selection, data, callerRevision(this.task, selection));
-    const requests = this.task
-      .observations<Observation>()
-      .flatMap(({ researchRequest }) =>
-        researchRequest?.inbox === inbox ? [researchRequest] : [],
-      );
+    const requests = this.requests(inbox);
     while (true) {
       this.signal.throwIfAborted();
       const results = await this.results(requests, data);
@@ -76,6 +77,23 @@ export class ResearchInbox {
       });
       requests.push(request);
     }
+  }
+
+  /** Retire only a prior occurrence. A new explicit request may reuse its original question. */
+  private requests(inbox: string) {
+    const requests: Request[] = [];
+    type Event = Observation & { milestoneTiming?: Parameters<typeof returnedResearch>[1] };
+    for (const {
+      researchRequest: request,
+      milestoneTiming: clock,
+    } of this.task.observations<Event>()) {
+      if (request?.inbox === inbox) requests.push(request);
+      if (!requests.length || !clock?.probe?.deferredReplay) continue;
+      const id = returnedResearch(this.task, clock);
+      const at = requests.findLastIndex((r) => r.id === id);
+      if (at >= 0) requests.splice(at, 1);
+    }
+    return requests;
   }
 
   /** Load a completed result or finish the last pending request after interruption. */
@@ -114,7 +132,7 @@ export class ResearchInbox {
       try {
         const response = await this.invoke(selection, researchInput(request, data, diagnostic));
         this.signal.throwIfAborted();
-        const report = decodeReport(response);
+        const report = decodeReport(response, data.lifecycle);
         await requireActivityVerification(this.task, selection, this.signal, 'repair');
         return report;
       } catch (error) {
@@ -177,6 +195,7 @@ function researchInput(request: Request, data: Assignment, diagnostic?: string):
       decision: request.decision,
       requestedBy: request.requestedBy,
       candidate: object(data.assignment)?.candidate,
+      replayStatus: object(data.assignment)?.replayStatus,
       diagnostic,
       instructions:
         'Return exactly one JSON object matching the research report schema. Start with { and end with }. Use no Markdown headings, code fences, or explanation outside the object. Provide the detail needed to answer the complete research direction and cite sources you actually consulted. Preserve complete findings, applicability, sources and unresolved questions. Repair malformed responses while retaining the original question and decision.',
@@ -200,12 +219,9 @@ export function verificationContext(
   selection: ActivitySelection,
   data: Assignment,
 ) {
-  const verifier = task.capture.project.verifier;
   const assignment = object(data.assignment);
   if (
-    !verifier ||
-    selection.component !== verifier.component ||
-    selection.activity !== verifier.activity ||
+    activityActor(task.capture.project, selection) !== 'reviewer' ||
     !assignment ||
     !Array.isArray(assignment.checks)
   )
@@ -222,9 +238,7 @@ export function verificationContext(
 
 /** Keep ordinary caller continuity on its original base while independent review uses the current capture. */
 export function callerRevision(task: InboxTask, selection: ActivitySelection) {
-  const verifier = task.capture.project.verifier;
-  if (selection.component === verifier?.component && selection.activity === verifier.activity)
-    return;
+  if (activityActor(task.capture.project, selection) === 'reviewer') return;
   return task.observations<{ baseRevision?: string }>().find(({ baseRevision }) => baseRevision)
     ?.baseRevision;
 }
@@ -248,6 +262,7 @@ export function inboxIdentity(
     selection.activity,
     data.milestone,
     data.acceptance,
+    ...(data.lifecycle?.length ? [data.lifecycle] : []),
     object(data.assignment)?.candidate,
     object(data.assignment)?.ownerEvidenceDigest,
   ]);
@@ -323,7 +338,7 @@ function withResults(data: Assignment, results: readonly ResearchResult[]): Assi
 }
 
 /** Validate the researcher's structured synthesis before writing a report. */
-function decodeReport(value: unknown) {
+function decodeReport(value: unknown, stages?: TaskContext['lifecycle']) {
   try {
     const reply = object(value);
     if (reply?.kind !== 'research-report') throw new Error('Expected a research-report response');
@@ -332,6 +347,7 @@ function decodeReport(value: unknown) {
       throw new Error('Research unresolved points must be an array');
     if (typeof reply.reusable !== 'boolean') throw new Error('Research reusable must be boolean');
     return {
+      lifecycle: stages?.length ? researchLifecycle(stages).parse(reply.lifecycle) : undefined,
       summary: required(reply.summary, 'summary'),
       findings: required(reply.findings, 'findings'),
       sources: reply.sources.map(source),
@@ -365,6 +381,7 @@ function renderReport(report: ReturnType<typeof decodeReport>, request: Request,
   const sections = {
     Decision: request.decision,
     Findings: report.findings,
+    ...(report.lifecycle && { Lifecycle: stringify(report.lifecycle).trimEnd() }),
     Applicability: report.applicability,
     Sources: report.sources.map(({ url, note }) => `- <${url}> — ${note}`).join('\n'),
     Unresolved: report.unresolved.map((item) => `- ${item}`).join('\n') || 'None recorded.',

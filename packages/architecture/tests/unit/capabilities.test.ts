@@ -187,3 +187,65 @@ test('ARC-18 basic groups apply once to enabled shells and SQL requires relation
   assert.deepEqual(resolve([], ['activities']), []);
   assert.throws(() => resolve(['arc-sql'], []), /resources/);
 });
+
+test('EX-40 supervised checks can bind a provisioned scoped service', () => {
+  const check = {
+    command: activity.verification[0],
+    supervised: true,
+    service: 'tests',
+  };
+  const shell = resolveCapabilities(
+    {
+      ...catalog,
+      environments: {
+        development: { ...catalog.environments.development, services: ['tests'] },
+      },
+    },
+    { ...activity, verification: [check] },
+    'example',
+  ).shell;
+  assert.deepEqual(shell.supervisedChecks, ['npm test -- example']);
+  assert.deepEqual(shell.checkServices, { 'npm test -- example': 'tests' });
+});
+
+test('ARC-30 binds only adjacent local and provider activity commands', () => {
+  const input = {
+    ...catalog,
+    environments: { development: { ...catalog.environments.development, services: ['tests'] } },
+  };
+  const local = 'npm test -- {owner}';
+  const remote = { command: 'npm test -- managed', service: 'tests', parallelWith: local };
+  const bind = (verification: unknown[]) =>
+    resolveCapabilities(input, { ...activity, verification }, 'example').shell;
+  assert.deepEqual(bind([local, remote]).parallelWith, {
+    'npm test -- managed': 'npm test -- example',
+  });
+  assert.throws(() => bind([remote, local]), /parallelWith/);
+  assert.throws(() => bind([{ command: local, service: 'tests' }, remote]), /parallelWith/);
+});
+
+test('owner diagnostics follow explicit grants and stay separate from acceptance', () => {
+  const command = 'npm run probe';
+  const augmented = {
+    ...catalog,
+    environments: {
+      development: {
+        ...catalog.environments.development,
+        commands: [...catalog.environments.development.commands, command],
+      },
+    },
+    ownerProbes: { [command]: 'npm run probe -- {owner}' },
+  };
+  const mapping = { ...activity, shell: { commands: ['npm test', command] } };
+  const { shell } = resolveCapabilities(augmented, mapping, 'example');
+  assert.deepEqual(shell.diagnostics, ['npm run probe -- example']);
+  assert.deepEqual(shell.verification, ['npm test -- example']);
+  assert.equal(resolveCapabilities(augmented, activity, 'example').shell.diagnostics, undefined);
+  assert.throws(() =>
+    resolveCapabilities(
+      { ...augmented, ownerProbes: { [command]: 'npm test -- foreign' } },
+      mapping,
+      'example',
+    ),
+  );
+});

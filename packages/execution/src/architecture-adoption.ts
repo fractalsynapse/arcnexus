@@ -1,3 +1,4 @@
+import { prospectiveChecks } from './verification-prerequisite.js';
 import { validateContributorOwnership } from './contributor-import.js';
 import { ActivationTools } from './activation-tools.js';
 import { validateProposalCatalog } from '../../architecture/src/proposal-catalog.js';
@@ -6,25 +7,26 @@ import {
   Architecture,
   validateCapture,
   type ArchitectureProposal,
+  type ActivityAuthority,
   type Capture,
 } from '../../architecture/src/index.js';
 import { team } from '../../team/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
-import { adoptedActivityPlan } from '../../workflow/src/index.js';
+import { adoptedActivityPlan } from '../../workflow/src/adopted-activity-plan.js';
 import {
   appliedArchitecture,
   approvedArchitecture,
   applyArchitecture,
 } from './architecture-edits.js';
 import { validateAssignmentImplementation } from './guided-work.js';
-import { probeCommands } from './project-tools.js';
+import { withCommandProbes, type CommandProbe } from './project-tools.js';
 import { candidateContext } from './run-check.js';
 import { taskCommands } from './task-commands.js';
-import { probeTestStack } from './test-stack.js';
+import { probeDevelopmentCompose } from './development-stack.js';
 import { git, gitChangedPaths, gitSource } from './git.js';
 import { requiresArchitectureApproval } from './edits.js';
 import type { HostTask } from './index.js';
-import type { ArchitectureAdoption } from './landed-authority.js';
+import { requireUnchangedAuthority, type ArchitectureAdoption } from './landed-authority.js';
 
 interface Adoption {
   architectureAdoption?: ArchitectureAdoption;
@@ -49,33 +51,83 @@ export async function refreshArchitecture(
   const head = git(task.worktree, 'rev-parse', 'HEAD');
   try {
     if (required) validateStewardApprovals(task, proposal);
-    const capture = new Architecture().capture(task.config.capture.source.root, head);
+    const capture = adoptionCapture(task, proposal, head);
     validateAuthority(task, proposal, capture);
     validateRetainedWork(task, capture);
     validateAssignmentImplementation(task, proposal.assignments ?? []);
-    if (task.capture.source.revision === head) return true;
+    if (task.capture.source.revision === capture.source.revision) return true;
     validateCapture(capture);
     await validateAvailability(task, capture, signal);
 
-    const prior = task
-      .observations<Adoption>()
-      .findLast((event) => event.architectureAdoption?.revision === head)?.architectureAdoption;
-    return adoptCapture(task, capture, id, receipt, prior);
+    return adoptCapture(task, capture, id, receipt);
   } catch (error) {
     return pending(task, id, head, error, required);
   }
 }
 
+/** Ordinary work after a contract approval does not advance the authority for producer checks. */
+function adoptionCapture(task: HostTask, proposal: ArchitectureProposal, head: string) {
+  const architecture = new Architecture();
+  const root = task.config.capture.source.root;
+  const candidate = architecture.capture(root, head);
+  if (!proposal.contribution || task.guide) return candidate;
+  const applied = appliedArchitecture(task, proposal.id);
+  if (!applied) throw new Error('Missing committed contract approval');
+  if (applied === head) return candidate;
+  const authority =
+    retainedSuccessor(task, proposal, applied) ?? architecture.capture(root, applied);
+  requireUnchangedAuthority(authority, candidate);
+  return authority;
+}
+
+const approved = new WeakMap<HostTask, Capture>();
+
+/** Resume an earlier assignment without rolling back a later, independently adopted checkpoint. */
+function retainedSuccessor(task: HostTask, proposal: ArchitectureProposal, applied: string) {
+  const current = approved.get(task);
+  if (!current || current !== task.capture) return;
+  const { revision, root } = current.source;
+  if (revision === applied || git(root, 'merge-base', applied, revision) !== applied) return;
+  const events = task.observations<Adoption>();
+  const latest = events.findLast((e) => e.architectureAdoption)?.architectureAdoption;
+  if (!latest || latest.revision !== revision || appliedArchitecture(task, latest.id) !== revision)
+    return;
+  const earlier = events.some(
+    ({ architectureAdoption: entry }) => entry?.id === proposal.id && entry.revision === applied,
+  );
+  if (!earlier) return;
+  const changed = new Set(gitChangedPaths(root, applied, revision));
+  if (
+    proposal.files.some(
+      (file) => changed.has(file.path) && file.path !== current.project.contractRegistry,
+    )
+  )
+    throw new Error('Retained steward scope changed after approval');
+  return current;
+}
+
+/** Resolve only a validated transition for this task and its original launch assignment. */
+export function approvedActivityAuthority(task: HostTask, launch: ActivityAuthority) {
+  const authority = approved.get(task);
+  if (!authority || task.capture !== authority) throw new Error('Missing active Host adoption');
+  const { source } = task.config.capture;
+  if (
+    source.root !== launch.source.root ||
+    source.remote !== launch.source.remote ||
+    source.revision !== launch.source.revision ||
+    authority.source.remote !== source.remote
+  )
+    throw new Error('Architecture adoption differs from assignment');
+  return authority;
+}
+
 /** Persist the approved transition before switching the next request, while making recorded replay idempotent. */
-function adoptCapture(
-  task: HostTask,
-  capture: Capture,
-  id: string,
-  receipt: string,
-  prior: Adoption['architectureAdoption'],
-) {
+function adoptCapture(task: HostTask, capture: Capture, id: string, receipt: string) {
   if (task.capture.source.revision === capture.source.revision) return true;
-  if (!prior)
+  const prior = task
+    .observations<Adoption>()
+    .findLast((e) => e.architectureAdoption)?.architectureAdoption;
+  if (prior?.revision !== capture.source.revision || prior.id !== id || prior.receipt !== receipt)
     task.note({
       architectureAdoption: {
         id,
@@ -89,6 +141,7 @@ function adoptCapture(
         },
       },
     });
+  approved.set(task, capture);
   task.capture = capture;
   return true;
 }
@@ -108,40 +161,122 @@ function pending(task: HostTask, id: string, head: string, error: unknown, requi
 }
 
 /** Check executable availability in the actual confined environment; full behavioral acceptance remains mandatory. */
-async function validateAvailability(task: HostTask, capture: Capture, signal: AbortSignal) {
-  const probe = availabilityProbe(task, capture, signal);
-  await probeActivities(task, capture, signal, probe);
-  for (const stage of ['acceptance', 'guide', 'staging', 'production'] as const)
-    if (capture.project.checks[stage]) await probe(capture.inspectChecks(stage));
+export async function validateAvailability(task: HostTask, capture: Capture, signal: AbortSignal) {
+  if (!task.worktree) throw Error('Missing admission workspace');
+  const source = await withCommandProbes(capture, task.worktree, signal, async (admit) => {
+    const probe = availabilityProbe(task, capture, signal, admit);
+    await probeActivities(task, capture, signal, probe);
+    for (const stage of ['acceptance', 'guide', 'amendment', 'staging', 'production'] as const)
+      if (capture.project.checks[stage]) await probe(capture.inspectChecks(stage));
+  });
   task.note({
-    commandAvailability: { revision: capture.source.revision, runtime: task.config.runtime },
+    commandAvailability: {
+      source,
+      revision: capture.source.revision,
+      runtime: task.config.runtime,
+      execution: task.taskID,
+      receipt: task.journal.stagingReceipt,
+      image: task.config.runtime?.image,
+    },
   });
 }
 
-function availabilityProbe(task: HostTask, capture: Capture, signal: AbortSignal) {
+function availabilityProbe(
+  task: HostTask,
+  capture: Capture,
+  signal: AbortSignal,
+  admit: CommandProbe,
+) {
   const seen = new Set<string>();
-  const context = candidateContext(task, capture);
+  const probes = availabilityCache(task, capture),
+    context = candidateContext(task, capture);
   return async function probe(
     grants: ReturnType<Capture['inspectChecks']>,
     services?: ReturnType<ActivationTools['commands']>,
+    position?: { owner: string; activity: string },
   ) {
-    const key = JSON.stringify(grants);
+    const key = JSON.stringify([grants, grants.shell.supervisedChecks && position]);
     if (seen.has(key)) return;
-    if (
-      grants.shell.checkServices ||
-      grants.shell.commands.some((name) => name.startsWith('arc-stack '))
-    )
-      await probeTestStack(task.config.testStackSocket, signal);
-    const runtime = await taskCommands(task, context, grants, signal);
-    await probeCommands(capture, grants, {
-      ...runtime,
-      checks: runtime.checks && { ...runtime.checks, availability: retainProbe(task, capture) },
-      worktree: context.worktree!,
-      signal,
-      services,
-    });
     seen.add(key);
+    await verifyProviders(task, grants.shell, signal);
+    await runAvailabilityProbe(task, context, grants, probes, signal, admit, services, position);
   };
+}
+
+/** Admit only the verification and diagnostic rows that the probe actually checks. */
+async function runAvailabilityProbe(
+  task: HostTask,
+  context: ReturnType<typeof candidateContext>,
+  grants: ReturnType<Capture['inspectChecks']>,
+  probes: ReturnType<typeof availabilityCache>,
+  signal: AbortSignal,
+  admit: CommandProbe,
+  services?: ReturnType<ActivationTools['commands']>,
+  position?: { owner: string; activity: string },
+) {
+  const probe = probeGrants(grants);
+  const runtime = await taskCommands(
+    task,
+    context,
+    probe,
+    signal,
+    position && { component: position.owner, activity: position.activity },
+    position,
+  );
+  await admit(
+    { ...probe, shell: probeShell(probe.shell) },
+    {
+      ...runtime,
+      checks: runtime.checks && { ...runtime.checks, ...probes },
+      worktree: context.worktree!,
+      services,
+    },
+  );
+}
+
+/** Supervised rows are bound by the deployment, not admitted as availability probes. */
+function probeGrants(grants: ReturnType<Capture['inspectChecks']>) {
+  const shell = grants.shell;
+  const supervised = new Set(shell.supervisedChecks ?? []);
+  return {
+    ...grants,
+    shell: {
+      ...shell,
+      verification: shell.verification.filter((command) => !supervised.has(command)),
+      ...(shell.optionalChecks && {
+        optionalChecks: shell.optionalChecks.filter((command) => !supervised.has(command)),
+      }),
+      supervisedChecks: undefined,
+    },
+  };
+}
+
+/** Keep the probe to the exact rows that describe availability. */
+function probeShell(shell: ReturnType<Capture['inspectChecks']>['shell']) {
+  const rows = [
+    ...shell.verification,
+    ...(shell.optionalChecks ?? []),
+    ...(shell.diagnostics ?? []),
+  ];
+  const commands = [
+    ...shell.commands.filter((command) => !command.includes(' ')),
+    ...rows.map((row) => row.split(/\s+/)[0]!),
+  ];
+  return { ...shell, commands: [...new Set(commands)] };
+}
+
+/** Provider admission is independent of local executable discovery. */
+async function verifyProviders(
+  task: HostTask,
+  shell: ReturnType<Capture['inspectChecks']>['shell'],
+  signal: AbortSignal,
+) {
+  if (
+    shell.checkServices ||
+    shell.supervisedChecks ||
+    shell.commands.some((name) => name.startsWith('arc-stack '))
+  )
+    await probeDevelopmentCompose(task, signal);
 }
 function retainProbe(task: HostTask, capture: Capture) {
   return (result: Awaited<ReturnType<typeof import('./check.js').validateCheckExecutable>>) => {
@@ -171,7 +306,7 @@ async function probeActivities(
         { readOnly: true },
         signal,
       );
-      await probe({ ...grants, scripts }, actions.commands());
+      await probe({ ...grants, scripts }, actions.commands(), { owner: component, activity });
     }
   }
 }
@@ -179,7 +314,8 @@ async function probeActivities(
 /** Reject any authority mutation outside reviewed bytes, including candidate-added native instructions. */
 function validateAuthority(task: HostTask, proposal: ArchitectureProposal, next?: Capture) {
   const before = task.config.capture;
-  const changed = gitChangedPaths(task.worktree!, proposal.baseline, 'HEAD');
+  const base = proposal.contribution ? before.source.revision : proposal.baseline;
+  const changed = gitChangedPaths(task.worktree!, base, 'HEAD');
   const files = new Map(
     [proposal, ...appliedStewardProposals(task)].flatMap((batch) =>
       batch.files.map((file) => [file.path, file] as const),
@@ -233,27 +369,67 @@ export function validateRetainedWork(task: HostTask, capture: Capture) {
   }
 }
 
+/**
+ * A restarted Host begins at launch even when completed work used an adopted
+ * catalog. Recover that baseline only for replay of the exact approved commit.
+ */
+function retainedVerificationAuthority(task: HostTask, capture: Capture) {
+  const launch = task.config.capture;
+  if (
+    task.capture !== launch ||
+    !task.worktree ||
+    capture.source.revision === launch.source.revision
+  )
+    return task.capture;
+  const prior = task
+    .observations<Adoption>()
+    .findLast((e) => e.architectureAdoption)?.architectureAdoption;
+  if (!prior || prior.revision !== capture.source.revision) return launch;
+  if (
+    appliedArchitecture(task, prior.id) !== prior.revision ||
+    approvedArchitecture(task, prior.id).receipt !== prior.receipt
+  )
+    throw new Error('Retained verification authority differs from the approved checkpoint');
+  return new Architecture().capture(launch.source.root, prior.revision);
+}
+
 /** Keep prior activity evidence bound to unchanged required checks and a compatible sequence. */
 export function validateRetainedActivities(task: HostTask, capture: Capture) {
   const events = task.history();
   const saved = events.findLast((event) => 'plan' in event)?.plan as Plan | undefined;
   if (!saved) return;
   const { completed, cursor } = adoptionPosition(events);
+  const authority = retainedVerificationAuthority(task, capture);
   const plan = retainedActivityPlan(task, capture, saved, completed, cursor);
+  const pending = plan.milestones.slice(completed).filter((m) => !cursor(m.id));
   for (const [index, milestone] of saved.milestones.entries()) {
     if (milestone.intent === undefined) continue;
     const finished = milestone.steps.slice(0, index < completed ? undefined : cursor(milestone.id));
     for (const { activity } of finished)
       if (
-        requiredVerification(task.capture, milestone.owner, activity) !==
-        requiredVerification(capture, milestone.owner, activity)
+        requiredVerification(authority, milestone.owner, activity) !==
+          requiredVerification(capture, milestone.owner, activity) &&
+        !(
+          milestone.contract &&
+          index < completed &&
+          prospectiveChecks(authority, capture, milestone.owner, activity, pending)
+        )
       )
         throw new RetainedActivityAuthorityHold(
           `Approved verification changes retained evidence for ${milestone.owner}/${activity}`,
           task.evidence.slice(),
         );
   }
-  for (const milestone of plan.milestones.slice(completed)) {
+  validatePendingActivities(capture, plan.milestones.slice(completed), cursor);
+}
+
+/** Pending work must still resolve to an agent or a trusted Host executor. */
+function validatePendingActivities(
+  capture: Capture,
+  pending: Plan['milestones'],
+  cursor: (id: string) => number,
+) {
+  for (const milestone of pending) {
     for (const step of milestone.steps.slice(cursor(milestone.id))) {
       if (step.inapplicable || (step.activity === 'release' && !milestone.intent)) continue;
       const mapping = capture.components[milestone.owner]?.activities[step.activity];
@@ -303,4 +479,8 @@ function adoptionPosition(events: ReturnType<HostTask['history']>) {
         ? Math.max(checkpoint.index + 1, position?.activities[id] ?? 0)
         : (position?.activities[id] ?? 0),
   };
+}
+
+function availabilityCache(task: HostTask, capture: Capture) {
+  return { availableExecutables: new Set<string>(), availability: retainProbe(task, capture) };
 }

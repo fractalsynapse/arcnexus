@@ -4,9 +4,15 @@ Stage: **locked**. See the [registry](../../docs/interface/registry.yaml) for au
 
 ## Obligations
 
-Turn a goal and captured catalog into a Focus and ordered owner assignments using
+Turn a goal and captured catalog into a Focus and a dependency graph of owner assignments using
 the [plan template](../../.arc/architecture/plan-template.md). State purpose,
-acceptance and dependencies. The host attaches each owner's complete sequence
+acceptance and dependencies. Select one declared contribution per node. The
+Host resolves required capabilities through Team. A provided capability needs
+no extra work. A missing delivery needs a named predecessor owned by its
+provider. Service, build, validation and exclusive resource declarations never
+create engineering assignments. Reject cycles and unknown edges. Preserve
+proposal order among equally ready nodes and record the dependency order.
+The host attaches each owner's complete sequence
 from the approved component specification. The Director cannot select, omit,
 reorder or independently dispatch activities in that sequence. Use [Team](../team/contract.md)
 to query eligible stewards and resolve supplier ownership from the captured
@@ -92,7 +98,7 @@ separate from intent and planned verification.
 | DI-3 | A goal naming work for an owner that does not exist emits a `component` proposal milestone and a gate awaiting the architect, not a milestone assigned to a guessed owner. |
 | DI-4 | A milestone whose work spans two owners is refused at validation with both owners named. |
 | DI-5 | A request linking to existing accepted work reuses that milestone's owner and acceptance; a second implementation of the same contract is never planned. |
-| DI-6 | A request from an owner whose supplier milestone is later in the order resequences the supplier ahead of it; no dependency graph, admission check or cycle detection is consulted. |
+| DI-6 | Resolve prerequisites by stable identity, including forward references. Refuse duplicate, missing, circular and unsatisfied dependencies. Retain accepted supplier evidence and order needed deliveries before consumers. Service readiness and validation impacts create no execution edge. |
 | DI-7 | A failed ordinary tool, check or self-review returns to the accountable activity or an earlier affected activity in the same milestone. No Director call or correction milestone is added. An explicit escalation or final independent rejection invokes Direction. |
 | DI-8 | A goal that conflicts with a locked contract yields a change-request gate naming the contract id and clause, and no milestone touching that path is admitted. |
 | DI-9 | Direction cannot write the registry or any locked contract file; the checked-edit refusal is observed, not merely asserted in the prompt. |

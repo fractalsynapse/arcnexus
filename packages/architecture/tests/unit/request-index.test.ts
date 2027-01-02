@@ -76,7 +76,7 @@ test('AGT-11 advertises exact mapped requests, escalation and delegation early',
   );
   assert.match(
     request.input,
-    /tool: arc-research request[\s\S]*?activity: compare[\s\S]*?arguments:\n\s+activity: compare/,
+    /tool: arc-research request[\s\S]*?pass another component as component[\s\S]*?activity: compare/,
   );
   assert.match(request.input, /escalation:\n\s+tool: arc-escalate/);
   assert.match(request.input, /delegation:\n\s+tool: arc-supplier/);
@@ -100,7 +100,7 @@ test('a custom requested activity gets the existing typed report and a sequence 
   assert.match(JSON.stringify(options.outputSchema), /local.*findings.*empty array/i);
   assert.deepEqual(
     options.tools.map(({ name }) => name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
 });
 
@@ -129,7 +129,7 @@ function requestCapture(actions = true, reflection = false): Capture {
   return requestAuthority(acting, other, { live: reflection, plain: activity });
 }
 
-test('component index exposes authored summaries and sources without foreign definitions', () => {
+test('component index exposes sources and assignment owners without foreign definitions', () => {
   const result = new Architecture().request(capture, { component: 'acting', activity: 'work' });
   const index = decodedSection(result.request.input, 'Component index');
   assert.equal(index.source, 'Source: .arc/architecture/components/');
@@ -137,7 +137,6 @@ test('component index exposes authored summaries and sources without foreign def
     source: '.arc/architecture/components/<id>.yaml',
     acceptsAssignments: [],
     otherComponents: ['other', 'plain'],
-    summaries: { other: 'A deliberately authored summary.' },
   });
   const decoded = JSON.stringify(index.value);
   assert.ok(!decoded.includes(foreignPurpose));
@@ -177,7 +176,7 @@ test('continued requests retain only applicable sources and carry exact task cha
   assert.ok(!JSON.stringify(next).includes('taskChanges'));
   const current = JSON.parse(delta.split('\n')[1]!);
   assert.equal(current.activity, 'work');
-  assert.deepEqual(current.currentCapabilities, ['shell', 'data']);
+  assert.deepEqual(current.currentCapabilities, ['shell', 'data', 'service']);
   assert.deepEqual(current.newOrChangedCapabilities, {});
   assert.deepEqual(current.taskChanges, [
     { path: ['assignment', 'removed'], remove: true },
@@ -343,11 +342,11 @@ test('Director sees one shared report invocation with exact local and foreign ma
   }).request;
   const routing = decodedSection(input, 'Request, escalate, or delegate').value;
   const text = JSON.stringify(routing);
-  assert.equal(text.split('End this activation after requesting').length, 2);
-  assert.equal(text.split('arc-research request').length, 2);
   assert.match(text, /Check upstream\./);
   assert.match(text, /Incorrect foreign report/);
-  assert.ok(text.includes('.arc/research/acting'));
+  assert.match(text, /"component":"acting"/);
+  assert.match(text, /"activity":"research"/);
+  assert.doesNotMatch(text, /\.arc\/research\/acting|"archive"/);
   assert.doesNotMatch(text, /plain/);
 });
 
@@ -405,7 +404,7 @@ test('the final section states the exact captured grants', () => {
   const { value } = decodedSection(input, 'Activity grants');
   const { shell, bash, resources } = source.inspect('acting', 'work').grants;
   assert(input.endsWith(JSON.stringify(value)));
-  assert.deepEqual(value, { shell: { ...shell, bash }, data: { resources } });
+  assert.deepEqual(value, { shell: { ...shell, bash }, data: { resources }, service: {} });
 });
 
 test('command hints precede Task only when all captured commands and resources apply', () => {
@@ -444,4 +443,52 @@ test('catalog rejects unavailable command hints even when no activity would disp
   ] as const) {
     assert.throws(() => requestAuthority(acting, {}, { hints: [hint] }), reason);
   }
+});
+
+test('investigation and instruction sources stay distinct across a continuation', () => {
+  const request = (workspaceRevision: string) =>
+    new Architecture().request(
+      capture,
+      { component: 'acting', activity: 'work' },
+      { investigation: { workspaceRevision } },
+    );
+  const initial = request('first');
+  const { input } = initial.request;
+  assert.partialDeepStrictEqual(decodedSection(input, 'Actor and project').value, {
+    instructionAuthority: { revision: capture.source.revision },
+  });
+  assert.ok(input.includes('\n\nassignment:'));
+  assert.match(input, /workspaceRevision: first/);
+  assert.match(
+    request('next').continuation!.after(initial.continuation!),
+    /workspaceRevision.*next/,
+  );
+});
+
+test('requested reports pin each stage and its evidence to the captured task', () => {
+  const stage = { id: 'restart', question: 'Does the cursor survive?', evidence: ['journal/9'] };
+  const render = (lifecycle: (typeof stage)[]) =>
+    new Architecture().request(
+      requestCapture(),
+      { component: 'acting', activity: 'compare' },
+      { lifecycle },
+    ).request;
+  const request = render([stage]);
+  assert.ok(request.input.includes(stage.question));
+  assert.partialDeepStrictEqual(request.options.outputSchema, {
+    properties: {
+      lifecycle: {
+        additionalProperties: false,
+        required: ['restart'],
+        properties: {
+          restart: {
+            required: ['conclusion', 'evidence', 'basis'],
+            properties: { evidence: { enum: stage.evidence } },
+          },
+        },
+      },
+    },
+  });
+  assert.throws(() => render([stage, stage]), /duplicate research stage/);
+  assert.throws(() => render([{ ...stage, evidence: [] }]), /Invalid/);
 });

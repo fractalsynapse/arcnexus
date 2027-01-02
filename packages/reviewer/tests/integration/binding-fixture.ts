@@ -92,7 +92,7 @@ export class BindingScenario {
         revision: identity.capture,
         remote: 'https://example.com/binding.git',
       },
-      project: { verifier: { component: 'reviewer', activity: 'assessment' } },
+      project: { council: [{ component: 'reviewer', activity: 'security' }] },
     } as unknown as Capture;
     const journal = new Coordination(this.root).admit(
       capture.source.remote,
@@ -135,7 +135,7 @@ export class BindingScenario {
   }
 
   /** Run only the public Reviewer boundary with supplied candidate and actual-shaped observations. */
-  run(script: Script) {
+  run(script: Script, pending = false) {
     this.script = script;
     return assess(
       {} as Agent,
@@ -144,6 +144,8 @@ export class BindingScenario {
       this.candidate,
       this.checks,
       new AbortController().signal,
+      this.task.capture.project.council[0]!,
+      pending,
     );
   }
 
@@ -152,7 +154,11 @@ export class BindingScenario {
     kind: 'accepted' | 'rejected',
     verification: VerificationIdentity | undefined = identity,
   ): Verdict {
-    const common = { candidate: identity.tree, ...(verification ? { verification } : {}) };
+    const common = {
+      feedback: 'Keep this check tied to its input digest.',
+      candidate: identity.tree,
+      ...(verification ? { verification } : {}),
+    };
     return kind === 'accepted'
       ? { ...common, kind, criteria: ['binding'], evidence: [this.evidence] }
       : {

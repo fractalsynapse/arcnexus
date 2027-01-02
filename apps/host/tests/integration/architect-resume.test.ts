@@ -1,12 +1,16 @@
 import type { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { randomUUID } from 'node:crypto';
+import { PassThrough } from 'node:stream';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { workflowReceipt } from '../../../../packages/commands/src/index.js';
 import {
   hostedProjectCoordination,
+  readImportedTimeline,
   WorkflowRequests,
 } from '../../../../packages/coordination/src/index.js';
+import { AppServerConnection } from '../../../../packages/execution/src/app-server.js';
+import { HostedWorkerInterrupted } from '../../../../packages/workflow/src/index.js';
 import {
   commandClient,
   commands,
@@ -15,6 +19,7 @@ import {
   gateway,
 } from '../fixtures/hosted-workflow.js';
 import { runHostedRequest } from '../../src/index.js';
+import { hostLifetime } from '../../src/host-lifetime.js';
 
 export const suite = {
   owner: 'host-app',
@@ -47,6 +52,138 @@ test(
     await verifyArchitectureRetry(call, path, mcp, source, requests, owner);
   },
 );
+
+test(
+  'an Architect disconnected by the App Server can resume the same approved delivery',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const owner = { remote, revision, worker: 'interrupted-host' };
+    const source = await failedArchitecture(requests, owner, true, {
+      kind: 'cancelled',
+      reason: 'Codex App Server disconnected',
+    });
+    const { api, mcp } = await gateway(t, requests, remote, revision);
+    const call = commandClient(api);
+    assert.deepEqual(
+      (
+        await mcp.callTool({
+          name: 'architect_resume_status',
+          arguments: { execution: source.execution },
+        })
+      ).structuredContent,
+      { available: true },
+    );
+    const retry = await call('/' + source.id + '/retry', 'POST');
+    assert.equal(retry.status, 202);
+    const receipt = workflowReceipt.parse(await retry.json());
+    assert.equal(receipt.id, source.id);
+    assert.equal(receipt.execution, source.execution);
+    const claim = await requests.claim({ ...owner, request: source.id, worker: 'replacement' });
+    assert.equal(claim?.continuation?.proposal, source.proposal);
+    assert.equal(claim?.continuation?.baseline, revision);
+  },
+);
+
+test(
+  'an interrupted Host leaves its Architect writer for the replacement to reconcile',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, project, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const caller = { remote, principal: 'isolated-operator' };
+    const owner = {
+      remote,
+      revision,
+      worker: 'isolated-host',
+      directory: project.root,
+      request: randomUUID(),
+    };
+    await requests.submit(caller, owner.request, { command: 'architecture_update' }, revision);
+    const host = disconnectingHost(await commands(project, remote, owner.request));
+    t.after(host.close);
+    await assert.rejects(
+      runHostedRequest(requests, host.commands, owner, host.signal),
+      host.interrupted,
+    );
+    const receipt = await requests.read(caller, owner.request);
+    assert.equal(receipt.state, 'running');
+    assert.ok(receipt.execution);
+    const before = await readImportedTimeline(database, remote, receipt.execution);
+    assert(!before.events.some(({ observation }) => hasObservation(observation, 'outcome')));
+    assert.equal(await requests.recover(owner, () => true), true);
+    const next = await requests.claim({ ...owner, worker: 'replacement-host' });
+    assert.equal(next?.id, receipt.id);
+    assert.equal(next?.execution, receipt.execution);
+  },
+);
+
+test(
+  'the old disconnect diagnostic cannot reopen an operator-cancelled Architect',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const caller = { remote, principal: 'isolated-operator' };
+    const owner = { remote, revision, worker: 'interrupted-host', request: randomUUID() };
+    const feedback = 'Preserve the exact instruction.';
+    await requests.submit(
+      caller,
+      owner.request,
+      { command: 'architecture_update', feedback },
+      revision,
+    );
+    assert.ok(await requests.claim(owner));
+    const { journal } = recordFailedProposal(owner, owner.request, feedback, true);
+    await requests.bind(owner, owner.request, journal.taskID);
+    await requests.cancel(caller, owner.request);
+    const outcome = { kind: 'cancelled', reason: 'Codex App Server disconnected' } as const;
+    journal.finish(outcome);
+    journal.close();
+    await requests.settle(owner, owner.request, outcome);
+    const { api } = await gateway(t, requests, remote, revision);
+    const call = commandClient(api);
+    assert.equal((await call('/' + owner.request + '/retry', 'POST')).status, 422);
+  },
+);
+
+function disconnectingHost(service: Awaited<ReturnType<typeof commands>>) {
+  const connection = new AppServerConnection(new PassThrough(), new PassThrough());
+  return {
+    ...hostLifetime(connection.signal),
+    commands: atArchitectureAdmission(service, () => connection.close()),
+    interrupted: (error: unknown) =>
+      error instanceof HostedWorkerInterrupted && error.cause === connection.signal.reason,
+  };
+}
+
+function atArchitectureAdmission(
+  service: Awaited<ReturnType<typeof commands>>,
+  interrupt: () => void,
+): Awaited<ReturnType<typeof commands>> {
+  return {
+    ...service,
+    updateArchitecture: (directory, feedback, observer, signal, continuation) =>
+      service.updateArchitecture(
+        directory,
+        feedback,
+        {
+          ...observer,
+          event(frame) {
+            observer.event?.(frame);
+            if (hasObservation(frame.observation, 'architectureExecution')) interrupt();
+          },
+        },
+        signal,
+        continuation,
+      ),
+  };
+}
+
+function hasObservation(value: unknown, key: string) {
+  return Boolean(value && typeof value === 'object' && key in value);
+}
 
 test(
   'Retry resumes the authoritative Architect receipt and ignores a duplicate admission',
@@ -199,6 +336,10 @@ async function failedArchitecture(
   requests: WorkflowRequests,
   owner: { remote: string; revision: string; worker: string },
   pinned = false,
+  outcome: { kind: 'failed' | 'cancelled'; reason: string } = {
+    kind: 'failed',
+    reason: 'Host failed after approval',
+  },
 ) {
   const id = randomUUID();
   const request = { command: 'architecture_update', feedback: 'Preserve the exact instruction.' };
@@ -207,10 +348,10 @@ async function failedArchitecture(
   const receiver = pinned ? { ...owner, request: id } : owner;
   assert.ok(await requests.claim(receiver));
   const { journal, proposal } = recordFailedProposal(owner, id, request.feedback, pinned);
-  journal.finish({ kind: 'failed', reason: 'Host failed after approval' });
+  journal.finish(outcome);
   journal.close();
   await requests.bind(receiver, id, journal.taskID);
-  await requests.settle(receiver, id, { kind: 'failed' });
+  await requests.settle(receiver, id, outcome);
   return { id, execution: journal.taskID, request, proposal };
 }
 

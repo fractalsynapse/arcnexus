@@ -70,8 +70,7 @@ async function activate({ owner, requests, host, selection }: Fixture, signal: A
   const directory = selection.authority.source.root;
   await context.use(app.hostedToolsPlugin(host, { ...owner, directory }));
   const { events, checks, drift } = observations(directory);
-  const storage = join(directory, '.git');
-  const config = { storage, testStackSocket: join(storage, 'absent.sock') };
+  const config = {};
   const phases: string[] = [];
   const task = activityTask(owner.request, 'Check access');
   const bind = (worktree: string) => {
@@ -209,19 +208,19 @@ async function inspect(model: Client, { selection }: Fixture) {
   const worktree = selection.authority.source.root;
   assert.deepEqual(
     (await model.listTools()).tools.map((tool) => tool.name),
-    ['shell', 'data'],
+    ['shell', 'data', 'service'],
   );
   const sql = await model.callTool({
     name: 'data',
     arguments: { action: 'sql', exec: 'SELECT * FROM execution_history' },
   });
-  assert.deepEqual(sql.content, [{ type: 'text', text: '[]' }]);
+  assert.deepEqual((sql.content as unknown[]).slice(1), [{ type: 'text', text: '[]' }]);
   writeFileSync(join(worktree, '.gitignore'), 'private\n');
   writeFileSync(join(worktree, 'private'), 'hidden');
   for (const value of ['first', 'second']) {
     writeFileSync(join(worktree, 'plan.md'), value);
     const result = await bash(model, 'cat plan.md');
-    assert.deepEqual(result.content, [
+    assert.deepEqual((result.content as unknown[]).slice(1), [
       { type: 'text', text: JSON.stringify({ status: 0, stdout: value, stderr: '' }) },
     ]);
   }
@@ -309,7 +308,7 @@ async function verifyScript(f: Fixture, command: string, signal: AbortSignal) {
     await model.connect(new StreamableHTTPClientTransport(new URL(await endpoint.start())));
     const response = await bash(model, command + ' || true');
     assert.ok(!response.isError, JSON.stringify(response.content));
-    assert.deepEqual(JSON.parse((response.content as { text: string }[])[0]!.text), {
+    assert.deepEqual(JSON.parse((response.content as { text: string }[])[1]!.text), {
       stdout: 'beta\n',
       stderr: '',
       status: 0,
@@ -400,7 +399,7 @@ async function analyticalOutcomes(client: Client, phases: string[]) {
   assert.ok((await bash(client, "arc-sql 'SELECT * FROM activities'")).isError);
   assert.equal(phases.at(-1), 'refused');
   const empty = await bash(client, "arc-sql 'SELECT * FROM execution_history'");
-  assert.deepEqual(empty.content, [
+  assert.deepEqual((empty.content as unknown[]).slice(1), [
     { type: 'text', text: JSON.stringify({ status: 0, stdout: '[]\n', stderr: '' }) },
   ]);
   const recovered = await query('SELECT 1 AS status');

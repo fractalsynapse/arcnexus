@@ -3,45 +3,52 @@ kind: plugin
 purpose: |
   # Database component purpose
 
-  Database is the sole author of ArcNexus PostgreSQL migrations. It owns the
-  canonical SQL for every model, the ordered series and registration, the
-  migration engine, the ledger and its bootstrap, and migration verification.
-  The DB app applies migrations and verifies readiness through the public
-  Database Cordis service. Preserve the exact deployed IDs, evaluated SQL
-  bytes, SHA-256 digests and order, along with transaction, lock, refusal,
-  rollback and replay behavior.
+  Database owns PostgreSQL migration infrastructure, ledger bootstrap and
+  integrity, transaction handling, connectivity and the shared isolated test
+  fixture. Validate domain registrations and deterministic prerequisites before
+  applying SQL. Preserve all deployed IDs, evaluated SQL bytes, SHA-256 digests,
+  order, advisory locking, refusal, rollback and replay behavior.
 
-  Model stewards own domain records, ordinary runtime operations and feature
-  verification. They request migration changes from Database through Direction's
-  supplier and dependency path. A request names the public contract, required
-  behavior, predecessor and upgrade compatibility, consumer-level acceptance
-  check, criterion and evidence. Database authors, registers and verifies the
-  migration. Direction links qualifying accepted Database work or schedules its
-  assignment before the dependent. The consumer proves its feature against the
-  upgraded database through its public entry. SQLite, Redis and external project
-  services retain their current ownership.
+  Each domain contributes its own schema and verifies its public behavior and
+  continuity. The DB app composes contributions and runs setup and readiness.
+  Supply shared facilities only when a domain cannot use an existing interface.
+  SQLite, Redis and external project services retain their current ownership.
 objectives:
   - measure: On real PostgreSQL, fresh setup reaches readiness with the exact ordered deployed migration identities and digests, a supported predecessor upgrades with exact retained records and an unfinished workflow position, and repeated apply preserves the ledger and retained state.
 constraints:
-  - failure: PostgreSQL model migration SQL or registration has another owner, an applied ID, SQL byte or order changes, or migration compatibility is asserted without an executed PostgreSQL observation.
+  - failure: A domain must delegate ordinary schema evolution to Database, an applied ID, SQL byte or order changes, or migration compatibility is asserted without an executed PostgreSQL observation.
 owns:
   - packages/database
+dependencies:
+  provides: [migration-engine]
+  validation: [db-app, coordination, data, catalog, ui, capacity]
+  services: [postgres]
 activityFlow:
+  include: [documentation, refactoring, correction, migration, infrastructure, amendment]
+  verification:
+    after: review
+    regression: required
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+      - command: npm test -- {owner}
+        service: tests
+        parallelWith: npm run build
   sequence: [documentation, testing, implementation, review]
   sequences:
-    integrated:
-      purpose: A settled additive supplier change with a known predecessor and verified setup. Combine intent, regression and implementation with separate self-review. Keep engine changes and uncertain compatibility on the default path.
+    supplier-integrated:
+      purpose: Only for settled supplier work with a known predecessor, verified setup and no engine or compatibility uncertainty and unchanged public behavior. Record intent and characterize the public boundary before editing. Keep separate self-review.
       sequence: [implementation, review]
-    migration:
-      purpose: A bounded additive migration with settled acceptance and existing setup. Testing records intent first. Use the default for engine, fixture, cutover or unresolved contract changes.
-      sequence: [testing, implementation, review]
   requested: [research]
   reflection: reflection
 activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -80,22 +87,23 @@ activities:
       and workflow obligations, readiness, and the consumer check before
       behavioral changes. Document the supplier request and dependency path.
       Link operator procedures and domain rules to their respective owners.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, editing, escalation]
+      include: [source, changes, editing, escalation, testing]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   testing:
     role: designer
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      When Testing opens the migration contribution, first record intent,
-      compatibility and acceptance in Database documentation before editing
-      tests. Correct that intent here if it needs revision. Preserve the
+      When Testing opens the migration contribution, verify the recorded intent,
+      compatibility and acceptance before editing tests. If documentation needs
+      revision, escalate for the default sequence. Preserve the
       pre-change public failure and the separate final owner gate.
       Use the approved Compose test service and verify that native migration
       cases execute against PostgreSQL. Exercise fresh setup, a real predecessor
@@ -109,53 +117,42 @@ activities:
       Use the shared operating protocol for predecessor setup. Cite setup,
       build provenance, ledger and retained-state assertions in the supplier
       response. Consumers own public behavior assertions. Database owns
-      migration compatibility and the isolated fixture.
+      migration compatibility and the isolated fixture. When available, use supplierBaseline to
+      locate owned inputs and producerRegression to cite the confirmed public
+      failure. Test the migration's distinct failure and compatibility obligations.
+      Compare the supplier change against both admitted and refused cases in
+      the consumer contract before returning it.
+    service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, testing, stack, escalation]
+      include: [source, changes, editing, testing, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - command: npm test -- {owner}
-          service: tests
-      restartService: postgres
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run build
-    standards: [investigation, readable-typescript, agent-operating-protocol]
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Implement migration and verification through the Database public Cordis
+      Implement shared migration infrastructure and verification through the Database public Cordis
       entry, using the existing engine and ledger. Preserve exact deployed IDs,
       evaluated SQL bytes, digests, order and readiness behavior. Keep runtime
       queries and model records with their owners. Coordinate consumer edits
       through Direction. Use the native PostgreSQL check when you need to diagnose
       migration behavior during implementation. Retain the exact final-input
       observations from Host completion for review.
+    service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, testing, stack, escalation]
-      restartService: postgres
+      include: [source, changes, editing, testing, escalation]
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run build
-      - command: npm test -- {owner}
-        service: tests
-    standards: [investigation, readable-typescript, agent-operating-protocol]
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -166,11 +163,12 @@ activities:
       fresh setup, retained upgrade state, readiness and repeat application.
       Verify consumer-level evidence and return precise corrections for skipped
       or failed checks, incompatible history or a duplicate schema path.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, coordination, escalation]
+      include: [source, coordination, escalation, testing]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, readable-typescript, agent-operating-protocol]
+    standards: [investigation, readable-typescript, agent-operating-protocol, agent-verification-protocol, agent-routing-protocol]

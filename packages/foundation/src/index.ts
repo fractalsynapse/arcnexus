@@ -1,16 +1,25 @@
+import { matchesGlob, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { globSync, readFileSync } from 'node:fs';
+import { globSync, readFileSync, existsSync, realpathSync } from 'node:fs';
 import { parse } from 'yaml';
 import { matchesTestFilter, SuiteMetadataReader, type TestFilter } from './test-selection.js';
 import { team } from '../../team/src/index.js';
 
-export { readGit, readGitBytes, readGitLog, readGitDiff, workingTreePaths } from './git-tree.js';
+export {
+  capturedBlobs,
+  readGit,
+  readGitBytes,
+  readGitLog,
+  readGitDiff,
+  workingTreePaths,
+} from './git-tree.js';
 export { checkMatches } from './check-result.js';
 export { unifiedDiff, type ContentPatch } from './diff.js';
 export { platformEndpoint } from './platform-endpoint.js';
 export { TestSelection, type TestFilter } from './test-selection.js';
 export { Quality, qualityScopePrefix, type QualityScope } from './quality.js';
+export { retiredGuidanceFindings } from './retired-guidance.js';
 
 /** Identify exact UTF-8 content used in reviewed proposals and recorded source observations. */
 export function textDigest(content: string) {
@@ -130,3 +139,22 @@ export function replaceOnce(
   return parts.join('') + input.slice(cursor);
 }
 export { parserEndpoint, parserSchema, type ParserAdapter } from './parser.js';
+
+/** Bind one unambiguous literal test path to the same owner and level as full selection. */
+export function ownedSuite(
+  root: string,
+  path: string,
+  owner: string,
+  members: readonly Component[],
+) {
+  if (
+    !/^[\w./-]+$/.test(path) ||
+    path.split('/').some((p) => !p || p === '..' || p === '.') ||
+    !matchesGlob(path, suitePattern + '.ts')
+  )
+    return false;
+  const file = resolve(root, path);
+  return (
+    existsSync(file) && realpathSync(file) === file && registerSuite(path, members).owner === owner
+  );
+}

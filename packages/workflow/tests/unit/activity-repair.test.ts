@@ -29,6 +29,8 @@ class LocalRepairScenario {
     ],
   };
   private readonly capture = {
+    project: {},
+    source: { revision: 'fixture' },
     components: {
       owner: {
         id: 'owner',

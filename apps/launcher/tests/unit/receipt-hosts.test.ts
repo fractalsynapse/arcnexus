@@ -70,3 +70,96 @@ function untilClosed(signal: AbortSignal) {
     else signal.addEventListener('abort', () => resolve(true), { once: true });
   });
 }
+
+function yieldFixture(t: TestContext) {
+  const capture = hostAssignmentSchema.parse(assignment);
+  let occupied: Array<{ id: string; name: string; running: boolean }> = [];
+  const yields: unknown[][] = [];
+  const hosts = new ReceiptHosts(
+    {
+      occupied: async () => occupied,
+      available: async () => ({ available: true, existing: undefined }),
+      start: async (input) => {
+        const target = hostAssignmentSchema.parse(input);
+        occupied = [{ id: target.request, name: 'fixture', running: true }];
+        return { id: target.request, name: 'fixture', alreadyRunning: false };
+      },
+      wait: () => new Promise<boolean>(() => undefined),
+      requestYield: (...args) => yields.push(args),
+    },
+    () => 1,
+  );
+  t.after(() => hosts.close());
+  return { capture, hosts, yields };
+}
+
+function queuedReceipt(
+  capture: ReturnType<typeof hostAssignmentSchema.parse>,
+  id: string,
+  extra: Record<string, unknown>,
+) {
+  return {
+    id,
+    state: 'queued' as const,
+    project: capture.project,
+    revision: capture.revision,
+    ...extra,
+  };
+}
+
+test('focused queued work asks a running background Refine to yield at its boundary', async (t) => {
+  const { capture, hosts, yields } = yieldFixture(t);
+  const background = '891c6289-dbe8-4b85-87c0-0193fa2dc0d2';
+  const focused = '891c6289-dbe8-4b85-87c0-0193fa2dc0d3';
+  await hosts.offer(
+    capture,
+    queuedReceipt(capture, background, { priority: 'background', yieldable: true, ordinal: '1' }),
+  );
+  await hosts.offer(
+    capture,
+    queuedReceipt(capture, focused, { priority: 'focused', ordinal: '2' }),
+  );
+  assert.equal(yields.length, 1);
+  assert.equal((yields[0]?.[1] as { id: string }).id, background);
+  assert.equal((yields[0]?.[2] as { id: string }).id, focused);
+});
+
+function livePool(t: TestContext) {
+  const capture = hostAssignmentSchema.parse(assignment);
+  let limit = 1;
+  const launched: string[] = [];
+  const hosts = new ReceiptHosts(
+    {
+      occupied: async () => launched.map((id) => ({ id, name: 'fixture', running: true })),
+      available: async () => ({ available: true, existing: undefined }),
+      start: async () => {
+        const id = 'host-' + (launched.length + 1);
+        launched.push(id);
+        return { id, name: 'fixture', alreadyRunning: false };
+      },
+      wait: (id, signal) =>
+        id === 'host-1'
+          ? new Promise<boolean>((resolve) =>
+              signal.addEventListener('abort', () => resolve(true), { once: true }),
+            )
+          : Promise.resolve(false),
+    },
+    () => limit,
+  );
+  t.after(() => hosts.close());
+  const target = (id: string) =>
+    ({ id, state: 'queued', project: capture.project, revision: capture.revision }) as const;
+  return { capture, hosts, launched, target, setLimit: (next: number) => (limit = next) };
+}
+
+test('runtime project concurrency reconfigures the pooled scheduler without restart', async (t) => {
+  const pool = livePool(t);
+  const first = pool.target('11111111-1111-4111-8111-111111111111');
+  const second = pool.target('22222222-2222-4222-8222-222222222222');
+  await pool.hosts.offer(pool.capture, first);
+  await pool.hosts.offer(pool.capture, second);
+  assert.deepEqual(pool.launched, ['host-1']);
+  pool.setLimit(4);
+  await pool.hosts.offer(pool.capture, second);
+  assert.deepEqual(pool.launched, ['host-1', 'host-2']);
+});

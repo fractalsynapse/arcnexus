@@ -59,8 +59,7 @@ function acceptance({
     },
   };
 }
-test('approved guides reach independent review without a generated assignment', async () => {
-  const fixture = guideFixture();
+function runGuide(fixture: ReturnType<typeof guideFixture>, reviewTree?: string) {
   const { session, sequence, candidate, plan } = fixture;
   const execution = {
     admit: async () => session,
@@ -79,13 +78,46 @@ test('approved guides reach independent review without a generated assignment', 
     agent: { execute: async () => assert.fail('Guide verification scheduled a steward') },
     ...acceptance(fixture),
   };
-  const result = await new TaskRun(
-    services,
-    session,
-    { progress() {} },
-    new AbortController().signal,
-    { directory: '.', goal: session.goal, guide: 'approved-proposal' },
-  ).execute();
+  return new TaskRun(services, session, { progress() {} }, new AbortController().signal, {
+    directory: '.',
+    goal: session.goal,
+    guide: 'approved-proposal',
+    reviewTree,
+  }).execute();
+}
+test('approved guides reach independent review without a generated assignment', async () => {
+  const fixture = guideFixture();
+  const { sequence } = fixture;
+  const result = await runGuide(fixture);
   assert.equal(result.kind, 'merged');
   assert.deepEqual(sequence, ['prepare', 'check-guide', 'review', 'publish']);
+});
+
+test('re-review preserves the original rejection and requires a fresh verdict on the unchanged tree', async () => {
+  const fixture = guideFixture();
+  const { candidate, session, sequence } = fixture;
+  session.record({ plan: fixture.plan, position: { completed: 1, activities: {} } });
+  const verdict = {
+    kind: 'rejected',
+    candidate: candidate.digest,
+    findings: [
+      {
+        criterion: 'exact-guide',
+        owner: 'architecture',
+        reason: 'missing evidence',
+        evidence: ['approval'],
+      },
+    ],
+  } as const;
+  session.record({ candidate, verdict });
+  assert.equal((await runGuide(fixture)).kind, 'blocked');
+  sequence.length = 0;
+  assert.equal((await runGuide(fixture, candidate.digest)).kind, 'merged');
+  assert.deepEqual(sequence, ['prepare', 'check-guide', 'review', 'publish']);
+  assert.deepEqual(
+    session.history!()
+      .filter((e) => 'verdict' in e)
+      .map((e) => e.verdict.kind),
+    ['rejected', 'accepted'],
+  );
 });

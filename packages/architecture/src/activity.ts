@@ -54,28 +54,26 @@ export function resolveActivity(capture: Capture, selection: ActivitySelection) 
 
 /** Determine authority from the captured project binding and exact activity. */
 export function activityActor(
-  { director, verifier }: Pick<Capture['project'], 'director' | 'verifier'>,
+  { director, council }: Pick<Capture['project'], 'director' | 'council'>,
   { component, activity }: ActivitySelection,
 ) {
   if (matches(director, component, activity)) return 'director';
-  if (matches(verifier, component, activity)) return 'reviewer';
+  if (council?.some((member) => matches(member, component, activity))) return 'reviewer';
   return 'steward';
 }
 
 /** Translate reserved actor selectors while preserving direct component selection. */
 export function componentID(
-  capture: { project: Pick<Capture['project'], 'director' | 'verifier'>; components: object },
+  capture: { project: Pick<Capture['project'], 'director' | 'council'>; components: object },
   selection: ActivitySelection,
 ) {
-  const { director, verifier } = capture.project;
-  const alias =
-    selection.component === 'director'
-      ? director
-      : selection.component === 'reviewer' &&
-          (selection.activity === verifier.activity ||
-            !Object.hasOwn(capture.components, 'reviewer'))
-        ? verifier
-        : undefined;
+  const { director, council } = capture.project;
+  const matches = council?.filter((member) => member.activity === selection.activity) ?? [];
+  const external =
+    selection.component === 'reviewer' && !Object.hasOwn(capture.components, 'reviewer');
+  if (external && matches.length !== 1)
+    throw Error('Unknown activity for reviewer: ' + selection.activity);
+  const alias = selection.component === 'director' ? director : external ? matches[0] : undefined;
   if (alias && selection.activity !== alias.activity) {
     throw new Error(
       `Unknown activity for ${selection.component}; valid activity: ${alias.activity}`,

@@ -18,6 +18,7 @@ const functions = new Set([
   'lower',
   'upper',
   'length',
+  'convert_from',
   ...'array_agg string_agg bool_and bool_or stddev variance percentile_cont percentile_disc'.split(
     ' ',
   ),
@@ -173,6 +174,10 @@ function discovery(relations: readonly Relation[]) {
     constructs: Object.values(constructs),
     casts: [...casts],
     functions: [...functions],
+    ...(relations.some((r) => r.fields.some((f) => f.type === 'bytea')) && {
+      bytes:
+        "For known UTF-8 bytes use convert_from(column, 'UTF8') in SQL. Filter out binary rows before decoding.",
+    }),
     exclusions: Object.values(exclusions),
   };
 

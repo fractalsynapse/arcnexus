@@ -7,6 +7,7 @@ import { gitStagingPublisherPlugin } from './git-staging-publisher.js';
 import { launcherBuilds } from './launcher-builds.js';
 import { apiPlugin, capacityApiPlugin, serveApi } from './index.js';
 
+const platform = await reviewPlatform({ live: true });
 const {
   context,
   database,
@@ -16,7 +17,7 @@ const {
   followTimeline,
   followCommands,
   hostAssignments,
-} = await reviewPlatform({ live: true });
+} = platform;
 for (const connection of connections) {
   connection.on('error', (error) => {
     console.error(
@@ -39,7 +40,7 @@ await context.use(
   ),
 );
 const publisher = process.env.ARC_STAGING_PUBLISHER_CONFIG_FILE;
-if (publisher) await context.use(gitStagingPublisherPlugin(publisher, database));
+if (publisher) await context.use(gitStagingPublisherPlugin(publisher, platform));
 const builds = launcherBuilds(process.env.ARC_LAUNCHER_ARTIFACTS);
 const { url } = await serveApi(
   async (request) => {

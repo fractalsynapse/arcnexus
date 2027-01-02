@@ -84,7 +84,7 @@ the same Agent interface used by stewards:
    request to Direction.
 3. After the assembled checks, [Verification](../verification/contract.md)
    invokes the final read-only [Reviewer](../reviewer/contract.md) under
-   `reviewer/assessment`. The Reviewer can return evidence-linked lessons in the
+   the project's captured council activities. The Reviewer can return evidence-linked lessons in the
    same activation. An accepting verdict allows staging delivery for that candidate. A rejected
    verdict returns criteria and evidence to Direction for a correction milestone.
    Review the corrected candidate through the same gate.

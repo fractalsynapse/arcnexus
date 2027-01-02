@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { acceptedPosition } from './milestone-graph.js';
 import type { Capture } from '../../architecture/src/index.js';
 import { reviewKey } from './assembly.js';
 import {
@@ -138,12 +140,91 @@ export function recordPosition(
   session: TaskSession,
   completed: number,
   activities: ReadonlyMap<string, number>,
-  repair?: ActivityRepair,
+  {
+    done,
+    ...changes
+  }: Omit<Extract<TaskEvent, { position: unknown }>, 'position'> & {
+    done?: ReadonlySet<string>;
+  } = {},
 ) {
+  const plan = session.history?.().findLast((event) => 'plan' in event)?.plan;
+  const accepted = plan?.milestones
+    .filter((node, index) => (done ? done.has(node.id) : index < completed))
+    .map((node) => node.id);
   session.record({
-    position: { completed, activities: Object.fromEntries(activities) },
-    ...(repair && { repair }),
+    position: {
+      completed,
+      ...(accepted && { accepted }),
+      activities: Object.fromEntries(activities),
+    },
+    ...changes,
   });
+}
+
+/** A Host acknowledgement consumes one occurrence, even if the next turn stops at the same cursor. */
+function resolvedRequests(events: readonly TaskEvent[]) {
+  const resolved = new Set<TaskEvent>();
+  let ordinal = 0;
+  let request: Extract<TaskEvent, { activation: ActivityCheckpoint }> | undefined;
+  for (const event of events) {
+    if ('activation' in event) {
+      ordinal++;
+      request = event;
+    }
+    if (!request) continue;
+    const proof = acknowledgement(event, request.activation);
+    if (
+      proof &&
+      ordinal === proof.ordinal &&
+      isDeepStrictEqual(proof.activation, request.activation)
+    )
+      resolved.add(request);
+  }
+  return resolved;
+}
+
+function acknowledgement(event: TaskEvent, activation: ActivityCheckpoint) {
+  if (activation.outcome.kind === 'supplier' && 'capabilityResolution' in event)
+    return event.capabilityResolution;
+  if (activation.outcome.kind !== 'escalation') return;
+  if ('recoveredAnswer' in event) return event.recoveredAnswer;
+  if (!('milestoneTiming' in event)) return;
+  const clock = event.milestoneTiming;
+  if (clock.phase === 'trial' && clock.evidence && clock.node === activation.milestone)
+    return clock.probe?.log ? clock.probe : clock.answer;
+}
+
+/** A position acknowledges the activities it actually advanced, never an unrelated sibling. */
+function pendingEvents(events: readonly TaskEvent[], committed: number) {
+  const plan = events.findLastIndex((entry) => 'plan' in entry);
+  const retained = new Map<string, TaskEvent>();
+  for (const event of events.slice(plan + 1, committed + 1)) {
+    if ('activation' in event) retained.set(event.activation.milestone, event);
+    if (!('position' in event)) continue;
+    for (const [id, record] of retained) {
+      if (!('activation' in record)) continue;
+      if (
+        (event.verificationReview && record.activation.outcome.kind === 'supplier') ||
+        event.position.accepted?.includes(id) ||
+        event.repair?.milestone === id ||
+        (event.position.activities[id] ?? 0) > record.activation.index
+      )
+        retained.delete(id);
+    }
+  }
+  const tail = events
+    .slice(Math.max(plan, committed) + 1)
+    .filter((entry) => !handledCandidateFailure(events, entry));
+  const resolved = resolvedRequests(events);
+  return [...retained.values(), ...tail].filter((entry) => !resolved.has(entry));
+}
+
+function reopenReview(pending: TaskEvent[], rejected: Set<string>, reviewTree: string) {
+  const last = pending.findLast((e) => 'verdict' in e);
+  if (last?.verdict.kind !== 'rejected' || last.candidate.digest !== reviewTree)
+    throw Error('Matching rejected guide is unavailable for re-review');
+  rejected.delete(reviewKey(last.candidate));
+  pending.splice(pending.indexOf(last), 1);
 }
 
 /** Recover the committed cursor and only the outcomes that can still change it. */
@@ -151,6 +232,7 @@ export function restorePosition(
   events: readonly TaskEvent[],
   activities: Map<string, number>,
   rejected: Set<string>,
+  reviewTree?: string,
 ) {
   for (const event of events)
     if ('verdict' in event && event.verdict.kind === 'rejected')
@@ -159,11 +241,17 @@ export function restorePosition(
   const event = events[committed];
   const position = event && 'position' in event ? event.position : undefined;
   for (const [id, index] of Object.entries(position?.activities ?? {})) activities.set(id, index);
-  const plan = events.findLastIndex((entry) => 'plan' in entry);
-  const pending = events
-    .slice(Math.max(plan, committed) + 1)
-    .filter((entry) => !handledCandidateFailure(events, entry));
-  return { completed: position?.completed ?? 0, pending };
+  const pending = pendingEvents(events, committed);
+  if (reviewTree) reopenReview(pending, rejected, reviewTree);
+  return {
+    completed: position?.completed ?? 0,
+    accepted: acceptedPosition(
+      events.slice(0, committed + 1),
+      position?.completed ?? 0,
+      position?.accepted,
+    ),
+    pending,
+  };
 }
 
 /** Resume with a fresh check when the retained failure already led to a durable correction. */

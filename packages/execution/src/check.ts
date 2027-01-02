@@ -1,3 +1,4 @@
+import { lstatSync } from 'node:fs';
 import type { CommandObservation } from './command-checks.js';
 import { join } from 'node:path';
 import { type Capture, type ActivityAuthority } from '../../architecture/src/index.js';
@@ -8,6 +9,8 @@ import type { ProjectScript } from './project-scripts.js';
 import { checkMounts } from './check-sandbox.js';
 import { capturedMembers } from './quality-observation.js';
 import type { QualityScope } from '../../foundation/src/index.js';
+export const unconfirmedPrediction =
+  'Expected assertion was not confirmed by the original prediction and complete test report';
 export { checkEnvironment } from './check-sandbox.js';
 export { checkMatches };
 
@@ -23,16 +26,29 @@ export function verifiedCheck(check: CheckResult, expected: 'pass' | 'fail') {
 
 export const confinedExitPolicy = '--json-status-fd';
 
+export interface AssertionPrediction {
+  intent: string;
+  assertion: string;
+  status: number;
+}
+
+export type ExpectedAssertion = AssertionPrediction & { additional?: AssertionPrediction[] };
+
 export interface CheckScope<Activity extends string = string> {
   owner: string;
   activity: Activity;
   expected?: 'pass' | 'fail';
-  activityVerification?: { mode: 'completion' | 'revalidation'; milestone?: string };
+  activityVerification?: {
+    mode: 'completion' | 'revalidation';
+    milestone?: string;
+    policy?: 'amendment';
+  };
   checkOrigin?: 'tool';
   regression?: CommandObservation['expected'];
 }
 
 export interface CheckResult {
+  predictionReview?: import('../../verification/src/index.js').PredictionReview;
   regression?: CommandObservation['expected'];
   inputs?: import('./command-checks.js').CommandObservation['inputs'];
   id: string;
@@ -42,7 +58,6 @@ export interface CheckResult {
   selection?: QualityScope;
   prerequisite?: 'dependencies';
   serviceCwd?: string;
-  providerFailure?: 'test-stack';
   source?: string;
   images?: Record<string, string>;
   command: string;
@@ -53,6 +68,7 @@ export interface CheckResult {
 }
 
 type ConfinedCheck = {
+  output?: { path: string; directory: string; readOnly: boolean };
   script?: ProjectScript;
   inventory?: string;
   worktree: string;
@@ -75,6 +91,20 @@ async function checkInvocation(input: ConfinedCheck) {
   const { worktree, common, dependencies, executable, args, cwd, script, signal } = input;
   if (script) return scriptInvocation(worktree, signal, script, args);
   const mounts = checkMounts(worktree, common, dependencies);
+  if (input.output) {
+    const { directory, path, readOnly } = input.output;
+    const destination = join(cwd, directory);
+    if (lstatSync(join(worktree, directory), { throwIfNoEntry: false }))
+      throw Error('Build output shadows source');
+    mounts.push(
+      readOnly ? '--ro-bind' : '--bind',
+      path,
+      destination,
+      '--setenv',
+      readOnly ? 'ARC_BUILD_INPUT' : 'ARC_BUILD_OUTPUT',
+      destination,
+    );
+  }
   if (input.inventory) mounts.push('--ro-bind', input.inventory, join(cwd, '.git'));
   return { invocation: [...mounts, '--chdir', cwd, '--', executable, ...args], inputs: [] };
 }
@@ -192,7 +222,6 @@ export function checkResult(event: CommandObservation): CheckResult {
   return {
     id,
     inputs: event.inputs,
-    ...(event.providerFailure && { providerFailure: event.providerFailure }),
     command: command!,
     args,
     cwd,

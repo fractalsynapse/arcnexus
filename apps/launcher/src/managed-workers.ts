@@ -8,9 +8,8 @@ import {
   type AppServerConnection,
 } from '../../../packages/execution/src/app-server.js';
 import { docker } from './docker-host-image.js';
+import type { ThreadLineage } from './milestone-thread.js';
 import { ManagedWorkerSession } from './managed-worker-session.js';
-import { TestStackBroker } from './test-stack-broker.js';
-import type { TestStackRuntime } from './test-stack-runtime.js';
 
 /** Distribute one authenticated App Server to isolated receipt-bound workers. */
 export class ManagedWorkers {
@@ -21,7 +20,10 @@ export class ManagedWorkers {
   private readonly containers = new Map<string, { name: string; worker: ManagedWorker }>();
 
   /** Close worker transports when the trusted account process dies. */
-  constructor(private readonly account: AppServerConnection) {
+  constructor(
+    private readonly account: AppServerConnection,
+    private readonly home?: string,
+  ) {
     account.signal.addEventListener('abort', this.stop, { once: true });
   }
 
@@ -31,13 +33,24 @@ export class ManagedWorkers {
   }
 
   /** Start a private socket and a fresh executor capability for one container. */
-  async allocate(name: string, root: string, storage: string, stack?: TestStackRuntime) {
+  async allocate(
+    name: string,
+    root: string,
+    storage: string,
+    receipt?: Omit<ThreadLineage, 'home'>,
+  ) {
     this.lifetime.signal.throwIfAborted();
     const previous = this.leases.get(name);
     if (previous) await this.release(name, previous);
     const environment = this.freeEnvironments.values().next().value ?? randomUUID();
     this.freeEnvironments.delete(environment);
-    const worker = new ManagedWorker(this.account, root, storage, environment, stack);
+    const worker = new ManagedWorker(
+      this.account,
+      root,
+      storage,
+      environment,
+      receipt && this.home ? { ...receipt, home: this.home } : undefined,
+    );
     await worker.listen();
     if (this.lifetime.signal.aborted) {
       await worker.close();
@@ -58,6 +71,11 @@ export class ManagedWorkers {
     if (!retained) return;
     this.containers.delete(container);
     await this.release(retained.name, retained.worker);
+  }
+
+  /** Release the account only after every worker finishes cleanup. */
+  get active() {
+    return this.leases.size > 0;
   }
 
   /** Let assignment consumption terminate if the trusted process is gone. */
@@ -105,8 +123,13 @@ class ManagedWorker {
   private listener?: Server;
   private admit!: () => void;
   private reject!: (error: unknown) => void;
+  private connected!: () => void;
+  private disconnected!: (error: unknown) => void;
+  private readonly connection = new Promise<void>((resolve, reject) => {
+    this.connected = resolve;
+    this.disconnected = reject;
+  });
   private closed?: Promise<void>;
-  readonly testStack?: TestStackBroker;
   private readonly ready = new Promise<void>((resolve, reject) => {
     this.admit = resolve;
     this.reject = reject;
@@ -118,9 +141,9 @@ class ManagedWorker {
     private readonly checkout: string,
     private readonly storage: string,
     readonly environment: string,
-    stack?: TestStackRuntime,
+    private readonly lineage?: ThreadLineage,
   ) {
-    this.testStack = stack && new TestStackBroker(stack);
+    void this.connection.catch(() => {});
     void this.ready.catch(() => {});
   }
 
@@ -129,7 +152,6 @@ class ManagedWorker {
     try {
       mkdirSync(this.control, { mode: 0o700 });
       mkdirSync(this.tools, { mode: 0o700 });
-      await this.testStack?.listen(this.control);
       const listener = createServer((socket) => this.connect(socket));
       this.listener = listener;
       await new Promise<void>((resolve, reject) => {
@@ -148,11 +170,13 @@ class ManagedWorker {
       socket.destroy();
       return;
     }
+    this.connected();
     this.session = new ManagedWorkerSession(
       socket,
       this.account,
       {
         environment: this.environment,
+        lineage: this.lineage,
         root: this.checkout,
         storage: this.storage,
         tools: this.tools,
@@ -166,6 +190,12 @@ class ManagedWorker {
     const address = (await docker('port', container, endpoint.executorPort + '/tcp')).trim();
     if (!/^127\.0\.0\.1:\d+$/.test(address))
       throw new Error('Managed executor is not published on the launcher loopback');
+    await this.attachPublished(address);
+  }
+
+  /** Register the executor only after the Host has connected its control socket. */
+  private async attachPublished(address: string) {
+    await this.connection;
     await this.account.request('environment/add', {
       environmentId: this.environment,
       execServerUrl: 'ws://' + address,
@@ -182,11 +212,11 @@ class ManagedWorker {
   /** Reject readiness and clean up only resources created for this worker lease. */
   private async dispose() {
     this.reject(new Error('The managed launcher released this worker'));
+    this.disconnected(new Error('The managed launcher released this worker'));
     this.listener?.close();
     try {
       await this.session?.close();
     } finally {
-      await this.testStack?.close();
       rmSync(this.root, { recursive: true, force: true });
     }
   }

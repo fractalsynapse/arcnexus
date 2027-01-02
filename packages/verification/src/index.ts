@@ -21,6 +21,7 @@ export interface Candidate {
 export type Verdict =
   | {
       kind: 'accepted';
+      feedback?: string;
       commitMessage?: { subject: string; body: string };
       candidate: string;
       verification?: VerificationIdentity;
@@ -30,6 +31,7 @@ export type Verdict =
     }
   | {
       kind: 'rejected';
+      feedback?: string;
       candidate: string;
       verification?: VerificationIdentity;
       findings: readonly Rejection[];
@@ -39,10 +41,10 @@ export type Verdict =
       kind: 'blocked';
       reason: string;
       evidence: readonly string[];
-      providerFailure?: 'test-stack';
     };
 
 export interface CandidateCheckFailure {
+  findings?: readonly Rejection[];
   kind: 'check-failed';
   reason: string;
   evidence: readonly string[];
@@ -51,6 +53,17 @@ export interface CandidateCheckFailure {
 }
 
 export type VerificationResult = Verdict | CandidateCheckFailure;
+
+/** Check independently established obligations exactly once, regardless of reporting order. */
+export function validateCoverage(required: readonly string[], observed: readonly string[]) {
+  const remaining = new Set(required);
+  if (
+    remaining.size !== required.length ||
+    observed.some((id) => !id.trim() || !remaining.delete(id)) ||
+    remaining.size
+  )
+    throw new Error('Reviewer verdict does not cover the complete acceptance');
+}
 
 /** Reject a verdict that does not bind to the assembled candidate and its acceptance. */
 export function validateVerdict(plan: Plan, candidate: Candidate, verdict: Verdict) {
@@ -62,9 +75,7 @@ export function validateVerdict(plan: Plan, candidate: Candidate, verdict: Verdi
     ),
   );
   if (verdict.kind === 'accepted') {
-    const accepted = new Set(verdict.criteria);
-    if (accepted.size !== criteria.size || [...accepted].some((id) => !criteria.has(id)))
-      throw new Error('Reviewer verdict does not cover the complete acceptance');
+    validateCoverage([...criteria.keys()], verdict.criteria);
     return;
   }
   if (
@@ -79,14 +90,23 @@ export function validateVerdict(plan: Plan, candidate: Candidate, verdict: Verdi
     throw new Error('Reviewer rejection must name known criteria, owners and evidence');
 }
 
-export { confirmedRegression } from './assertion-review.js';
+export {
+  confirmedRegression,
+  reconciledRegression,
+  reviewPredictions,
+  reviewRegression,
+  type PredictionReview,
+} from './assertion-review.js';
 export { verify, verificationChecks } from './native.js';
+
+export { verdictResponseSchema } from './verdict-schema.js';
 
 export {
   verifyActivityCommands,
   verifyStage,
   verificationIdentity,
   applicableCommand,
+  confirmedContribution,
   latestCommand,
 } from './identity.js';
 

@@ -1,3 +1,4 @@
+import { CheckCacheFixture, fixtureCommand } from '../fixtures/check-cache.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync, watch } from 'node:fs';
@@ -209,3 +210,82 @@ test('VI-1 the retained check digest distinguishes invalid UTF-8 bytes', native,
   writeFileSync(event.log, bytes);
   assert.equal(applicableCommand(event, events), undefined);
 });
+
+test('A supervised check cannot fall back to an ordinary local check', (t) => {
+  const { workspace } = checkDirectories(t, 'exit 0');
+  const grants = checkGrants();
+  assert.throws(
+    () =>
+      commandChecks(
+        { ...grants, shell: { ...grants.shell, supervisedChecks: ['npm test'] } },
+        {
+          workspace,
+          signal: t.signal,
+          inputs: () => identities,
+          log: () => assert.fail(),
+          retain: () => assert.fail(),
+        },
+      ),
+    /supervised/i,
+  );
+});
+
+test('a direct supervised regression refusal identifies the prediction client', async (t) => {
+  const { workspace } = checkDirectories(t, 'exit 0');
+  const grants = checkGrants();
+  const command = 'npm test';
+  const services = commandChecks(
+    {
+      ...grants,
+      shell: {
+        ...grants.shell,
+        commands: [command, 'arc-expect'],
+        verification: [],
+        optionalChecks: [command],
+        supervisedChecks: [command],
+        checkServices: { [command]: 'tests' },
+      },
+    },
+    {
+      workspace,
+      signal: t.signal,
+      inputs: () => identities,
+      log: () => assert.fail(),
+      retain: () => assert.fail(),
+      stack: supervisedStack(workspace),
+      supervision: new Map([
+        [command, { owner: 'example', activity: 'testing', mode: 'regression' }],
+      ]),
+    },
+  );
+  await assert.rejects(services.get(command)!([]), /arc-expect --stdin/);
+});
+
+function supervisedStack(workspace: string) {
+  return {
+    config: {},
+    worktree: workspace,
+    capture: { project: { developmentCompose: '.arc/architecture/compose.yaml' } },
+  };
+}
+
+test(
+  'VI-18 an unrelated Compose grant does not invalidate a local observation',
+  native,
+  async (t) => {
+    const fixture = new CheckCacheFixture(t, '');
+    const run = () => fixture.task.check(fixtureCommand, t.signal, fixture.scope);
+    const initial = await run();
+    assert.equal(initial.status, 0);
+    const { capture } = fixture.task;
+    const inspect = capture.inspectVerification.bind(capture);
+    t.mock.method(capture, 'inspectVerification', (owner: string, activity: string) => {
+      const selected = inspect(owner, activity);
+      const { grants } = selected;
+      const shell = { ...grants.shell, checkServices: { 'node test-worker.cjs': 'worker' } };
+      return { ...selected, grants: { ...grants, shell } };
+    });
+    const next = await run();
+    assert.equal(next.log, initial.log);
+  },
+);

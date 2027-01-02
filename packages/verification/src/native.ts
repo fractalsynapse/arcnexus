@@ -11,14 +11,14 @@ import {
   type HostTask,
 } from '../../execution/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
-import { assess } from '../../reviewer/src/index.js';
+import { conveneCouncil } from './council.js';
 import type { TaskSession } from '../../workflow/src/index.js';
 import type { Candidate, VerificationIdentity, VerificationResult } from './index.js';
 import { verificationIdentity } from './identity.js';
 
 type VerifiedCheck = Awaited<ReturnType<HostTask['check']>>;
 
-/** Run the captured acceptance checklist before an independent review. */
+/** Join the captured acceptance checklist and the independent council for one immutable tree. */
 export async function verify(
   agent: Agent,
   session: TaskSession,
@@ -27,25 +27,36 @@ export async function verify(
   signal: AbortSignal,
 ): Promise<VerificationResult> {
   const task = hostTask(session);
-  const checks = await runChecks(task, signal, candidate.digest);
-  const verification = verificationIdentity(session, plan, candidate, checks);
-  task.note({ verification: { identity: verification, checks } });
-  signal.throwIfAborted();
-  const failure = requiredCheckFailure(task, verification, checks);
-  return failure ?? assess(agent, session, plan, { ...candidate, verification }, checks, signal);
+  const members = task.capture.project.council;
+  task.note({ councilStarted: { members, candidate: candidate.digest } });
+  const checks = runChecks(task, signal, candidate.digest).then((results) => {
+    signal.throwIfAborted();
+    const verification = verificationIdentity(session, plan, candidate, results);
+    task.note({ verification: { identity: verification, checks: results } });
+    return {
+      checks: results,
+      verification,
+      failure: requiredCheckFailure(task, verification, results),
+    };
+  });
+  const verdict = await conveneCouncil(
+    { agent, task, plan, candidate, signal },
+    verificationChecks(task, candidate.digest),
+    checks,
+  );
+  task.note({ councilDecision: { members, verdict } });
+  return verdict;
 }
 
 /** Combine captured project acceptance and the independent activity in one checklist. */
 export function verificationChecks(task: HostTask, tree: string) {
   const { project } = task.capture;
-  const scope = {
-    owner: project.verifier.component,
-    activity: project.verifier.activity,
-    expected: 'pass' as const,
-  };
   return [
     ...candidateChecks(task, tree).map((id) => ({ id, scope: undefined })),
-    ...activityVerificationIDs(task.capture, scope).map((id) => ({ id, scope })),
+    ...project.council.flatMap(({ component: owner, activity }) => {
+      const scope = { owner, activity, expected: 'pass' as const };
+      return activityVerificationIDs(task.capture, scope).map((id) => ({ id, scope }));
+    }),
   ];
 }
 
@@ -80,7 +91,6 @@ function requiredCheckFailure(
       kind: 'blocked',
       reason: `Required check ${missing.id} is unavailable: ${detail}`,
       evidence,
-      ...(missing.providerFailure && { providerFailure: missing.providerFailure }),
     };
   }
   return {

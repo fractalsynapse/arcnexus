@@ -5,6 +5,7 @@ purpose: |
   cycles. It preserves exact gates, accepted plans and durable positions. Director chooses
   assignments. Host executes the selected complete sequence, including terminal Reflection.
   Independent acceptance precedes guarded delivery.
+  Own PostgreSQL migrations and continuity for task lifecycle and graph state.
 objectives:
   - measure: Each task executes the recorded plan and closes with observed delivery
       or a recorded terminal outcome.
@@ -14,7 +15,29 @@ constraints:
 owns:
   - packages/workflow
   - .arc/research/workflow
+dependencies:
+  provides: [task-lifecycle]
+  requires:
+    - capability: execution-strategy
+    - capability: execution-journal
+    - capability: execution-admission
+    - capability: candidate-acceptance
+  build: [direction, coordination, verification]
+  validation: [commands, host-app]
+  services: [postgres]
 activityFlow:
+  include: [documentation, refactoring, correction, migration, amendment]
+  verification:
+    after: review
+    regression: required
+    commands:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - { command: "npm test -- {owner}", supervised: true, service: tests }
   sequence: [documentation, testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -22,7 +45,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-sol
-    conversation: reflection
+    conversation: engineering
     instructions: ''
     environment: host
     shell:
@@ -56,14 +79,15 @@ activities:
     instructions: |-
       Trace ordinary correction, supplier return, explicit escalation, approved adoption and
       independent rejection. Distinguish staging recovery from a Release-admitted incident.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
-      include: [source, changes, archiving, escalation]
+      include: [source, changes, archiving, escalation, quality]
     data:
       resources:
         - execution_evidence
     verification: []
-    standards: [investigation, agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol, agent-write-protocol, agent-verification-protocol, agent-routing-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -72,26 +96,22 @@ activities:
       Exercise late supplier insertion, historical plan replay, retry after checkpoint,
       unanswered gates, interrupted Reflection, stale staging and failed required landing
       checks. Keep the original receipt and verify completed work survives.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
-      optionalChecks:
-        - npm test -- {owner}
     data:
       resources:
         - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
+    verification: []
     standards:
       - investigation
       - readable-typescript
       - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -102,35 +122,10 @@ activities:
       changes. Route local repair within the milestone and confirmed staging failures
       through Direction on the originating task. Keep production incidents open until
       Release confirms recovery.
+    service: [tests, postgres]
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
-    data:
-      resources:
-        - execution_evidence
-    verification:
-      - command: npm run format:check -- {owner}
-        git: inventory
-      - command: npm run lint -- {owner}
-        git: inventory
-      - npm run check
-      - npm run build
-      - npm test -- {owner}
-    standards:
-      - investigation
-      - readable-typescript
-      - agent-operating-protocol
-  review:
-    role: self-reviewer
-    profile: gpt-sol
-    conversation: engineering
-    instructions: |-
-      Trace interruptions on both sides of every changed effect. Verify the selected
-      sequence, supplier lineage, retained answers, independent evidence and actual final
-      state. Check that guide-only paths cannot dispatch ordinary engineering.
-    environment: host
-    shell:
-      include: [source, coordination, escalation]
     data:
       resources:
         - execution_evidence
@@ -139,3 +134,28 @@ activities:
       - investigation
       - readable-typescript
       - agent-operating-protocol
+      - agent-write-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol
+  review:
+    role: self-reviewer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Trace interruptions on both sides of every changed effect. Verify the selected
+      sequence, supplier lineage, retained answers, independent evidence and actual final
+      state. Check that guide-only paths cannot dispatch ordinary engineering.
+    service: { observe: [tests, postgres] }
+    environment: host
+    shell:
+      include: [source, coordination, escalation, quality]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
+      - agent-verification-protocol
+      - agent-routing-protocol

@@ -8,7 +8,7 @@ const finish = `
       AND state='running' AND request->>'command'='task_run' AND NOT request ? 'goal'
       AND outcome->>'kind'='round' AND outcome->'completed'='true'::jsonb
   ), closed AS (
-    UPDATE ${store}.rounds SET finished=1 WHERE project=$1 AND namespace='task'
+    UPDATE ${store}.rounds SET finished=1 WHERE project=$1 AND namespace IN ('hosted:' || $3 || ':task','task')
       AND id=(SELECT round FROM retained) RETURNING id
   )
   UPDATE ${store}.workflow_requests SET state='finished', worker=NULL, reply=NULL, gate=NULL

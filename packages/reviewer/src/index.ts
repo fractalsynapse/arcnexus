@@ -3,8 +3,18 @@ import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { Plan } from '../../direction/src/index.js';
 import { withResponseCorrections, hostTask, retainedEvidence } from '../../execution/src/index.js';
-import { validateVerdict, type Candidate, type Verdict } from '../../verification/src/index.js';
+import {
+  validateVerdict,
+  verdictResponseSchema,
+  type Candidate,
+  type Verdict,
+} from '../../verification/src/index.js';
 import type { TaskSession } from '../../workflow/src/index.js';
+
+import type { ActivitySelection } from '../../architecture/src/index.js';
+
+/** Ask the Host for completed results before deciding a check-dependent finding. */
+export class ResultsRequested extends Error {}
 
 type CitedVerdict = Exclude<Verdict, { kind: 'blocked' }>;
 
@@ -22,12 +32,13 @@ export async function assess(
   candidate: Candidate,
   checks: unknown,
   signal: AbortSignal,
+  selection: ActivitySelection,
+  pending = false,
 ): Promise<Verdict> {
   const task = hostTask(session);
-  const selection = task.capture.project.verifier;
-  const data = assessmentInput(task, plan, candidate, checks);
+  const data = assessmentInput(task, plan, candidate, checks, pending);
   const verdict = await withResponseCorrections(() =>
-    reviewWithCitationRepair(task, agent, data, plan, candidate, signal),
+    reviewWithCitationRepair(task, agent, data, plan, candidate, signal, selection),
   );
   const research = task.researchEvidence(selection, data);
   return research.length ? { ...verdict, research } : verdict;
@@ -39,11 +50,17 @@ function assessmentInput(
   plan: Plan,
   candidate: Candidate,
   checks: unknown,
+  pending: boolean,
 ) {
   const evidence = retainedEvidence(task, candidate.evidence);
   return {
+    outputSchema: verdictResponseSchema(pending),
     assignment: {
       ...responseShape(candidate, checks),
+      ...(pending && {
+        inProgress:
+          'Project checks are running. Use the existing evidence to assess the candidate independently. Do not claim an unfinished result. If any finding requires pending evidence, return {"kind":"await-checks"} before deciding.',
+      }),
       citableEvidence: evidence.filter((path) => task.evidence.includes(path)),
       ownerChecks: task.ownerReviewChecks(),
       publicationFailure: task
@@ -66,12 +83,15 @@ async function reviewWithCitationRepair(
   plan: Plan,
   candidate: Candidate,
   signal: AbortSignal,
+  selection: ActivitySelection,
 ) {
   const repair = new ReviewRepair(task, data, plan, candidate);
   while (true) {
     signal.throwIfAborted();
     try {
-      const reply = await task.activate(agent, task.capture.project.verifier, repair.input, signal);
+      const reply = await task.activate(agent, selection, repair.input, signal);
+      if (data.assignment.inProgress && (reply as { kind?: string })?.kind === 'await-checks')
+        throw new ResultsRequested();
       return repair.validate(reply as Verdict);
     } catch (error) {
       signal.throwIfAborted();
@@ -121,7 +141,16 @@ class ReviewRepair {
       if (!reply || !['accepted', 'rejected'].includes(reply.kind))
         throw new Error('The Reviewer returned an unsupported verdict');
       validateVerdict(this.plan, this.candidate, reply);
-      return reply as CitedVerdict;
+      const verdict = reply as CitedVerdict;
+      if (
+        typeof verdict.feedback !== 'string' ||
+        !verdict.feedback.trim() ||
+        verdict.feedback === feedback
+      )
+        throw new Error(
+          'Supply an evidence-linked recommendation or justification for no change for Architect',
+        );
+      return verdict;
     } catch (error) {
       throw new ReviewerResponseError((error as Error).message, { cause: error });
     }
@@ -195,12 +224,14 @@ function responseShape(candidate: Candidate, checks: unknown) {
   };
 }
 
+const feedback = 'Give Architect an evidence-linked improvement or justify no change';
 /** Build accepted and rejected templates from the same host-supplied binding. */
 function responseVerdicts(binding: Pick<CitedVerdict, 'candidate' | 'verification'>) {
   return {
     accepted: {
       kind: 'accepted',
       ...binding,
+      feedback,
       criteria: ['all accepted criterion IDs'],
       commitMessage: {
         subject: 'Standalone imperative naming what the reviewed diff changes',
@@ -211,6 +242,7 @@ function responseVerdicts(binding: Pick<CitedVerdict, 'candidate' | 'verificatio
     rejected: {
       kind: 'rejected',
       ...binding,
+      feedback,
       findings: [
         {
           criterion: 'criterion ID',

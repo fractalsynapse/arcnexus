@@ -1,5 +1,6 @@
 import type { Context } from 'cordis';
 import type { WorkflowRequests } from '../../../packages/coordination/src/index.js';
+import { HostedWorkerInterrupted } from '../../../packages/workflow/src/index.js';
 import { runHostedRequest } from './request-worker.js';
 
 type Assignment = Parameters<typeof runHostedRequest>[2];
@@ -22,7 +23,7 @@ export async function serveHostedRequests(
       if ((await notifications.next()).done) break;
     }
   } catch (error) {
-    if (!signal.aborted) throw error;
+    if (!signal.aborted || error instanceof HostedWorkerInterrupted) throw error;
   } finally {
     await notifications.return?.();
   }

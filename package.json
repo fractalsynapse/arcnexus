@@ -1,6 +1,6 @@
 {
   "name": "arcnexus",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -47,13 +47,15 @@
   },
   "scripts": {
     "build": "JITI_FS_CACHE=0 jiti packages/foundation/scripts/clean-build.ts && tsc && node dist/packages/collaboration/scripts/stage-record-templates.js && node dist/apps/web/build.js",
+    "probe": "JITI_FS_CACHE=0 jiti packages/foundation/scripts/probe.ts",
     "check": "tsc --noEmit",
     "check:specification": "JITI_FS_CACHE=0 jiti packages/foundation/scripts/check-specification.ts",
     "lint": "JITI_FS_CACHE=0 jiti packages/foundation/scripts/owner-quality.ts lint",
     "lint:fix": "eslint --fix --pass-on-no-patterns",
     "format:check": "JITI_FS_CACHE=0 jiti packages/foundation/scripts/owner-quality.ts format:check",
     "format": "prettier --write",
-    "test": "npm run build && node dist/packages/foundation/scripts/test.js",
+    "test": "JITI_FS_CACHE=0 jiti packages/foundation/scripts/prepare-tests.ts && npm run test:built --",
+    "test:built": "node dist/packages/foundation/scripts/test.js",
     "test:hosted-delivery": "npm test -- --tag hosted-delivery --require-complete true",
     "web": "node dist/apps/web/src/serve-local.js"
   },

@@ -3,8 +3,9 @@ import {
   directBareRepository,
 } from '../../../packages/collaboration/src/index.js';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { textDigest } from '../../../packages/foundation/src/index.js';
 import { hostAssignmentSchema, type HostAssignment } from './host-assignment.js';
 import { docker, dockerWithDiagnostics, verifyHostImage } from './docker-host-image.js';
@@ -13,11 +14,9 @@ import { provisionHostCheckout, regularPath } from './host-workspace.js';
 import { retainManagedFailure, waitForHost } from './host-readiness.js';
 import { managedCodexWorker as endpoint } from '../../../packages/execution/src/app-server.js';
 import type { ManagedWorkers } from './managed-workers.js';
-import { TestStackRuntime } from './test-stack-runtime.js';
-import { testStackSocketName } from '../../../packages/execution/src/test-stack-protocol.js';
 
-const checkout = '/var/lib/arcnexus/repository';
-const storage = '/var/lib/arcnexus/state';
+export const checkout = '/var/lib/arcnexus/repository';
+export const storage = '/var/lib/arcnexus/state';
 const assignment = '/run/arcnexus/assignment.json';
 const database = '/run/arcnexus/database';
 const githubKey = '/run/arcnexus/github-app.pem';
@@ -70,6 +69,8 @@ function writeAssignment(config: HostAssignment) {
 
 function assignmentBody(config: HostAssignment, runtime: { image: string; base: string }) {
   return {
+    localExploration: config.localExploration,
+    isolatedAttempt: config.isolatedAttempt,
     remote: config.remote,
     revision: config.revision,
     directory: checkout,
@@ -114,12 +115,32 @@ function containerArguments(
     '--label',
     'io.arcnexus.provider=' + provider,
     ...containerEnvironment(config, name),
+    ...hostMounts(config, file),
+  ];
+}
+
+function hostMounts(config: HostAssignment, file: string) {
+  return [
     ...mount(config.checkout, checkout),
     ...mount(config.storage, mountedStorage(config)),
     ...mount(config.database, database, true),
     ...mount(file, assignment, true),
     ...(config.github ? mount(config.github.privateKeyFile, githubKey, true) : []),
+    ...dockerAccess(),
     ...bareRepositoryMount(config),
+  ];
+}
+
+function dockerAccess() {
+  const socket = '/var/run/docker.sock';
+  if (!existsSync(socket)) return [];
+  const plugins = '/usr/libexec/docker/cli-plugins';
+  return [
+    '--group-add',
+    String(statSync(socket).gid),
+    ...mount(socket, socket, true),
+    ...mount('/usr/bin/docker', '/usr/bin/docker', true),
+    ...(existsSync(plugins) ? mount(plugins, plugins, true) : []),
   ];
 }
 
@@ -136,7 +157,7 @@ function bareRepositoryMount(config: HostAssignment) {
     )
   )
     throw new Error('The bare repository mount overlaps Host runtime paths');
-  return mount(directory, directory, true);
+  return mount(config.localExploration ? config.source! : directory, directory, true);
 }
 
 function containerEnvironment(config: HostAssignment, name: string) {
@@ -149,8 +170,17 @@ function containerEnvironment(config: HostAssignment, name: string) {
     'ARC_HOST_ASSIGNMENT_FILE=' + assignment,
     '--env',
     'ARC_HOST_DATABASE_URL_FILE=' + database,
+    '--env',
+    'DOCKER_HOST=unix:///var/run/docker.sock',
+    ...supervisionEnvironment(),
     ...publisherEnvironment(config.stagingPublisher),
   ];
+}
+
+/** Carry the trusted deployment's approved supervision bindings without exposing them to tasks. */
+function supervisionEnvironment() {
+  const value = process.env.ARC_HOST_SUPERVISED_CHECKS;
+  return value ? ['--env', 'ARC_HOST_SUPERVISED_CHECKS=' + value] : [];
 }
 
 function publisherEnvironment(publisher: HostAssignment['stagingPublisher']) {
@@ -258,6 +288,14 @@ function releasedHost(host: NonNullable<Awaited<ReturnType<typeof existingHost>>
 
 /** Use request-specific mounts while retaining the evidence path inside the shared root. */
 function scopedHost(config: HostAssignment): HostAssignment {
+  if (
+    config.localExploration &&
+    (!config.source ||
+      !directBareRepository(pathToFileURL(config.source).href, config.source) ||
+      dirname(config.source) !== dirname(config.storage) ||
+      dirname(config.checkout) !== dirname(config.storage))
+  )
+    throw new Error('Local exploration requires a disposable bare source and private publisher');
   mkdirSync(config.storage, { recursive: true, mode: 0o700 });
   regularPath(config.storage, true);
   return {
@@ -360,8 +398,7 @@ async function bootManagedHost(
   provider: string,
   workers: ManagedWorkers,
 ) {
-  const stack = testStackFor(config, name);
-  const lease = await workers.allocate(name, checkout, mountedStorage(config), stack);
+  const lease = await allocateWorker(config, name, workers);
   const args = containerArguments(config, file, name, binding, provider);
   args.push(...managedContainerArguments(lease));
   let id: string | undefined;
@@ -369,8 +406,7 @@ async function bootManagedHost(
     id = await withHostPolicy(async (policy) =>
       (await docker('run', '-d', ...policy, ...args, image)).trim(),
     );
-    await lease.attach(id);
-    await waitForHost(id);
+    await Promise.all([lease.attach(id), waitForHost(id)]);
     workers.track(name, id, lease);
     return { id, name, alreadyRunning: false };
   } catch (error) {
@@ -378,18 +414,6 @@ async function bootManagedHost(
       workers.release(name, lease),
     );
   }
-}
-
-/** Build the configured receipt stack from the pinned Host checkout. */
-function testStackFor(config: HostAssignment, name: string) {
-  if (config.testStack)
-    return new TestStackRuntime(
-      config.storage,
-      name + '-test',
-      config.testStack,
-      config.checkout,
-      config.revision,
-    );
 }
 
 function managedContainerArguments(lease: Awaited<ReturnType<ManagedWorkers['allocate']>>) {
@@ -401,11 +425,6 @@ function managedContainerArguments(lease: Awaited<ReturnType<ManagedWorkers['all
       JSON.stringify({ environment: lease.environment, digest: lease.digest }),
     ...mount(lease.control, endpoint.control, true),
     ...mount(lease.tools, endpoint.tools),
-    ...((lease.testStack && [
-      '--env',
-      'ARC_HOST_TEST_STACK_SOCKET=' + join(endpoint.control, testStackSocketName),
-    ]) ||
-      []),
   ];
 }
 
@@ -423,4 +442,11 @@ async function verifyEgress(network: string) {
   }>;
   if (!bridge || bridge.Internal || bridge.Driver !== 'bridge')
     throw new Error('Host outbound access requires a dedicated Docker bridge');
+}
+
+function allocateWorker(config: HostAssignment, name: string, workers: ManagedWorkers) {
+  return workers.allocate(name, checkout, mountedStorage(config), {
+    request: config.request,
+    remote: config.remote,
+  });
 }

@@ -110,3 +110,46 @@ test('flat pricing must identify the selected model and its source', () => {
   assert.match(validate({ basis: ' ' }).join(), /pricing.basis/);
   assert.match(validate({ input: -1 }).join(), /pricing.input/);
 });
+
+test('an amendment cannot discard a unique required check or substitute a different supervised binding', () => {
+  const amendment = { purpose: 'Verify approved patch', contractOnly: true, sequence: ['change'] };
+  const activityFlow = { ...component.activityFlow, sequences: { amendment } };
+  const inspect = { ...activity, verification: [{ command: 'probe', supervised: true }] };
+  const activities = {
+    ...component.activities,
+    inspect,
+    change: { ...activity, verification: ['probe'] },
+  };
+  const validate = (source: object) =>
+    definitionIssues(
+      'components',
+      'sample',
+      stringify({ ...component, activityFlow, activities: source }),
+    );
+  assert.match(validate(activities).join('\n'), /retain.*verification/);
+  assert.deepEqual(validate({ ...activities, change: inspect }), []);
+});
+
+test('ARC-31 distinguishes development inputs and rejects malformed dependency profiles', () => {
+  const profile = {
+    provides: ['invoice-reports'],
+    delivers: ['yearly-statement'],
+    services: ['store'],
+    build: ['index'],
+    validation: ['export'],
+    exclusive: ['annual-close'],
+    requires: [{ capability: 'payments', when: ['default'] }],
+  };
+  const inspect = (data: object) =>
+    definitionIssues('components', component.id, stringify({ ...component, dependencies: data }));
+  assert.deepEqual(inspect(profile), []);
+  for (const change of [
+    { provides: ['x', 'x'] },
+    { requires: [{ capability: 'x', when: ['missing'] }] },
+    { services: ['--project-name'] },
+    { validation: 'export' },
+    { unknown: ['x'] },
+  ]) {
+    assert.match(inspect({ ...profile, ...change }).join(' '), /dependencies/);
+  }
+});

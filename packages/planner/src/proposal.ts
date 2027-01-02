@@ -51,20 +51,18 @@ export function decodeProposal(
   ids: readonly string[],
   objective: boolean,
   run?: VerifiedGoalRun,
+  focused = false,
 ): Proposal {
   const value = mapping(reply);
   const ratings = list(value.ratings, 'ratings').map((entry) => rating(entry, capture, run));
-  checkRatings(ratings, ids, objective);
   const changes = goalChanges(value.changes, ids);
+  checkRatings(ratings, ids, objective || focused, focused ? changes : []);
   const comparison = list(value.comparison, 'comparison').map((entry) => word(entry, 'comparison'));
   if (!comparison.length) throw new Error('Compare goal gaps, overlap and conflicts explicitly');
   const sources = citations(value.sources, capture, 'sources');
   if (objective && !sources.length)
     throw new Error('An objective needs at least one source citation for its proposed mapping');
-  const objectiveFile =
-    objective && value.objectiveFile !== undefined
-      ? decodeObjectiveFile(value.objectiveFile)
-      : undefined;
+  const objectiveFile = objective ? decodeObjectiveFile(value.objectiveFile) : undefined;
   return {
     summary: word(value.summary, 'summary'),
     ratings,
@@ -85,7 +83,8 @@ function goalLinks(input: unknown, ids: readonly string[], changes: readonly Goa
   return links;
 }
 
-function decodeObjectiveFile(input: unknown): ObjectiveFile {
+function decodeObjectiveFile(input: unknown): ObjectiveFile | undefined {
+  if (input === undefined) return;
   const { name, category } = mapping(input);
   if (typeof name !== 'string' || !recordID.test(name) || !guideCategory(category))
     throw new Error('An objective file needs a plain filename and a valid category');
@@ -93,9 +92,16 @@ function decodeObjectiveFile(input: unknown): ObjectiveFile {
 }
 
 /** Require exploration to cover the full inventory and forbid foreign or duplicate IDs. */
-function checkRatings(ratings: readonly Rating[], ids: readonly string[], objective: boolean) {
+function checkRatings(
+  ratings: readonly Rating[],
+  ids: readonly string[],
+  partial: boolean,
+  changes: readonly GoalChange[],
+) {
   const rated = ratings.map(({ id }) => id);
-  if (!objective && (rated.length !== ids.length || ids.some((id) => !rated.includes(id))))
+  if (changes.some(({ id }) => ids.includes(id) && !rated.includes(id)))
+    throw new Error('Rate each affected existing goal before proposing a focused change');
+  if (!partial && (rated.length !== ids.length || ids.some((id) => !rated.includes(id))))
     throw new Error('Exploration must rate each captured goal exactly once');
   if (new Set(rated).size !== rated.length || rated.some((id) => !ids.includes(id)))
     throw new Error('Ratings must use unique captured goal IDs');

@@ -1,13 +1,18 @@
+import { readFileSync } from 'node:fs';
+import type { NativeTotals } from './app-server-events.js';
+import { textDigest } from '../../foundation/src/index.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AgentInspection, TaskContext } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
 import type { CodexObservation } from './codex-events.js';
 import { codexExecHarness } from './codex.js';
-import type { CodexHarness } from './codex-harness.js';
+import type { CodexHarness, CodexActivation } from './codex-harness.js';
 import { git } from './git.js';
 
 /** Correlate one real provider invocation with its complete request, events and measured duration. */
 export class NativeObservation {
   readonly activation: string;
+  private readonly continuity?: CodexActivation['continuity'];
   readonly stderr: string;
   private readonly start = performance.now();
 
@@ -19,6 +24,13 @@ export class NativeObservation {
   ) {
     const request = task.store('native-request.json', JSON.stringify(view.request, null, 2));
     const milestone = input.milestone as { id?: string; step?: { activity?: string } } | undefined;
+    const orderedActivity = Boolean(
+      milestone?.id && !input.readOnly && milestone.step?.activity === view.activity,
+    );
+    const steward =
+      view.actor === 'steward' && (orderedActivity || reflectsOwner(task, view, input));
+    if (milestone?.id && steward)
+      this.continuity = milestoneBinding(task, view.component, milestone.id);
     this.activation = task.artifact('codex.jsonl');
     this.stderr = task.artifact('codex.stderr.log');
     task.note({
@@ -31,9 +43,7 @@ export class NativeObservation {
           task.branch && task.worktree ? git(task.worktree, 'rev-parse', 'HEAD') : undefined,
         milestone: milestone?.id,
         assignment: input.readOnly ? milestone?.id : undefined,
-        orderedActivity: Boolean(
-          milestone?.id && !input.readOnly && milestone.step?.activity === view.activity,
-        ),
+        orderedActivity,
       },
     });
   }
@@ -70,10 +80,16 @@ export class NativeObservation {
     try {
       return await harness.activate({
         executable: this.task.config.executable,
+        continuity: this.continuity,
         view: this.view,
         log: this.activation,
         signal,
-        tools: { schema, url, stderr: this.stderr, observe: (event) => this.record(event) },
+        tools: {
+          schema,
+          url,
+          stderr: this.stderr,
+          observe: AsyncLocalStorage.bind((event: CodexObservation) => this.record(event)),
+        },
       });
     } catch (error) {
       failure = error;
@@ -100,23 +116,31 @@ export class NativeObservation {
   }
 }
 
+interface Metadata {
+  type?: unknown;
+  usage?: unknown;
+  firstInference?: unknown;
+  threadId?: string;
+  total?: NativeTotals;
+  ordinal?: number;
+  previousModel?: string;
+  model?: string;
+  requested?: string;
+  item?: NativeItem;
+}
+
 /** Retain complete exposed messages and compact tool references on the ordered journal. */
 function eventMetadata(event: unknown) {
-  if (!event || typeof event !== 'object') return undefined;
-  const value = event as {
-    type?: unknown;
-    usage?: unknown;
-    firstInference?: unknown;
-    threadId?: string;
-    ordinal?: number;
-    previousModel?: string;
-    model?: string;
-    requested?: string;
-    item?: NativeItem;
-  };
+  if (!event || typeof event !== 'object') return;
+  const value = event as Metadata;
   return {
     type: value.type,
     usage: value.usage,
+    ...(value.type === 'turn.completed' && { usageBasis: 'turn' }),
+    ...(value.type === 'thread/tokenUsage/updated' && {
+      threadId: value.threadId,
+      total: value.total,
+    }),
     firstInference: value.firstInference,
     ...(value.type === 'thread.model' && {
       threadId: value.threadId,
@@ -170,4 +194,60 @@ function actorAttribution(task: HostTask, view: AgentInspection) {
     revision: task.capture.source.revision,
     nodeVersion: process.version,
   };
+}
+
+/** Only a trusted Host activation can bind an engineering milestone to its native thread. */
+function milestoneBinding(task: HostTask, component: string, milestone: string) {
+  const key = textDigest(JSON.stringify([task.taskID, component, milestone]));
+  const expected = task
+    .observations<{ milestoneThread?: { key: string; threadId: string } }>()
+    .find((event) => event.milestoneThread?.key === key)?.milestoneThread?.threadId;
+  return {
+    key,
+    expected,
+    previous: expected ? previousTotals(task, expected) : undefined,
+    bind(threadId: string) {
+      task.note({
+        milestoneThread: { key, component, milestone, threadId, recovered: !!expected },
+      });
+    },
+  };
+}
+
+function reflectsOwner(task: HostTask, view: AgentInspection, input: TaskContext) {
+  const origin = (input.assignment as { origin?: { orderedActivity?: boolean } } | undefined)
+    ?.origin;
+  return (
+    input.readOnly &&
+    origin?.orderedActivity &&
+    task.capture.components[view.component]?.activityFlow?.reflection === view.activity
+  );
+}
+
+/** Use only the last acknowledged counters of this thread, including interrupted activations. */
+function previousTotals(task: HostTask, threadId: string) {
+  type Native = {
+    activation: string;
+    event?: { threadId?: string; type: string; total?: NativeTotals };
+  };
+  const history = task.observations<{ nativeEvent?: Native }>();
+  const frame = history.findLast(
+    ({ nativeEvent: n }) =>
+      n?.event?.threadId === threadId &&
+      (n.event.type === 'thread/tokenUsage/updated' || n.event.type === 'thread.model'),
+  )?.nativeEvent;
+  if (!frame) return;
+  if (frame.event?.total) return frame.event.total;
+  // Earlier Hosts retained the cumulative counters only in the original activation artifact.
+  if (!task.evidence.includes(frame.activation)) return;
+  try {
+    const rows = readFileSync(frame.activation, 'utf8').trim().split('\n');
+    for (const line of rows.reverse()) {
+      const { type, native } = JSON.parse(line);
+      if (type === 'thread/tokenUsage/updated' && native.params.threadId === threadId)
+        return native.params.tokenUsage.total as NativeTotals;
+    }
+  } catch {
+    return;
+  }
 }

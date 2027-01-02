@@ -18,13 +18,13 @@ the verification checkout.
 
 Keep these identities distinct in the assessment record:
 
-| Identity | Meaning |
-| --- | --- |
-| Candidate tree | Exact assembled source being checked and independently assessed. |
-| Recovered staging base | Observed staging parent against which this contribution is evaluated and delivered. |
-| Approved capture | Current authority, including ownership, instructions, operation bindings and completion obligations. |
-| Captured acceptance | Full accepted criteria and their meaning, preserving the original goal and requirements. |
-| Evidence and environment | Actual observations, resolved inputs and runtime conditions supporting this assessment. |
+| Identity                 | Meaning                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------- |
+| Candidate tree           | Exact assembled source being checked and independently assessed.                                  |
+| Recovered staging base   | Observed staging parent against which this contribution is evaluated and delivered.               |
+| Approved capture         | Current authority, including ownership, instructions, activity grants and completion obligations. |
+| Captured acceptance      | Full accepted criteria and their meaning, preserving the original goal and requirements.          |
+| Evidence and environment | Actual observations, resolved inputs and runtime conditions supporting this assessment.           |
 
 Matching tree bytes alone cannot recover an accepting verdict. A change to the
 staging base, approved capture or captured acceptance also makes earlier acceptance
@@ -52,9 +52,9 @@ enforces newly captured ownership and retains conflicting work before overwrite.
 
 ## Resolve the applicable checklist
 
-Select declared operations using the current capture and their category,
-applicability, prerequisites and effective typed parameters. Activity completion
-checks provide engineering feedback before progression. Required assembled checks
+Select declared verification commands using the current capture and their
+applicability, prerequisites and resolved inputs. Activity completion checks
+provide engineering feedback before progression. Required assembled checks
 evaluate the combined candidate and remain separate obligations.
 
 A component without a suite is valid. That suite's absence does not suppress
@@ -65,13 +65,13 @@ cases, a disabled required native case and an optional absent suite have differe
 meanings.
 
 After recovery, execute newly required checks and refresh affected observations
-using current resolved inputs. Matching operation IDs do not establish equivalence:
-owner, tag, level, path, working directory, native selection, parameter overrides,
-dependencies, authority and environment can change what ran. Unknown input coverage
-requires conservative verification.
+using current resolved inputs. Matching check identities do not establish
+equivalence: owner, tag, level, path, working directory, native selection,
+resolved arguments, dependencies, authority and environment can change what ran.
+Unknown input coverage requires conservative verification.
 
 Reuse an unchanged scoped observation only when its recorded relevant inputs,
-resolved binding and environment still match and its complete evidence remains
+resolved command and environment still match and its complete evidence remains
 retrievable. Explain that match in the retained record. An unrelated source edit
 need not invalidate a demonstrably unaffected scoped check. Such reuse does not
 make the earlier full-candidate verdict applicable to a changed recovery identity.
@@ -79,7 +79,7 @@ Use the existing check and journal path rather than another evidence cache.
 
 Missing, skipped, unavailable or failed required evidence prevents acceptance.
 Retain the exact diagnostic and prerequisite instead of silently dropping the
-operation or interpreting a zero exit with no relevant cases as proof. Preserve
+check or interpreting a zero exit with no relevant cases as proof. Preserve
 expected-red and deliberate refusal observations with their original interpretation;
 historical red does not replace required current passing evidence.
 
@@ -118,11 +118,11 @@ refuse acceptance over failed or invalid-scope evidence and retain unavailable h
 
 ## Give the independent Reviewer complete inputs
 
-Retain each operation's binding and override provenance, command and arguments,
+Retain each check's declared command and resolved arguments,
 working directory, relevant source references and input identity, execution status,
 complete diagnostics and readable log, timestamps and duration, environment,
 versions and attribution. Keep its candidate and authority relationship explicit.
-A passing operation supports assessment; it is not an independent verdict.
+A passing check supports assessment; it is not an independent verdict.
 
 Supply the [Reviewer](../reviewer/contract.md) with the original goal, preserved
 requirements, current captured acceptance, recovered candidate relationship and
@@ -139,7 +139,7 @@ findings through Workflow and Direction for accountable correction. A corrected
 candidate needs affected evidence and an applicable independent verdict.
 
 Native/provider observations use declared
-[Execution operations](../execution/contract.md). Controlled provider responses,
+[Execution checks and grants](../execution/contract.md). Controlled provider responses,
 real Git/Coordination integration, native confinement, live inference and hosted CI
 are distinct evidence categories. Fixture execution cannot establish live acceptance.
 Complete artifacts remain readable without sampling, truncation or an invented
@@ -169,8 +169,8 @@ cases and unchanged criterion IDs with changed requirements. Assert earlier
 acceptance cannot authorize the recovered candidate and historical verdict identities
 remain intact.
 
-For `recovered-check-applicability`, change a resolved operation or add a required
-check in the recovered capture. Observe its execution against current inputs before
+For `recovered-check-applicability`, change a resolved check command or add a
+required check in the recovered capture. Observe its execution against current inputs before
 an accepting verdict. Exercise missing, skipped, unavailable and failed required
 evidence, alongside valid reuse of an unaffected scoped observation. Inspect the
 independent request for preserved original requirements, distinguishable complete
@@ -190,8 +190,8 @@ candidate digest, `base` from the retained engineering configuration capture,
 and plan, and `inputs` from owner evidence and current checklist observations.
 [Verdict validation](src/index.ts) compares the supplied verification identity
 structurally as well as checking the tree and complete criterion coverage.
-[Verification](src/native.ts) runs the active captured acceptance operation IDs,
-records identity and checks, and supplies that binding to
+[Verification](src/native.ts) runs the active captured acceptance checks,
+records identity and checks, and supplies those resolved checks to
 [Reviewer's assessment builder](../reviewer/src/index.ts). Numeric failures reach
 assessment; an accepting response still cannot bypass failed or invalid-scope
 required evidence. Null or not-applicable required results retain an unavailable
@@ -224,15 +224,15 @@ artifacts. The log SHA-256 is
 All 18 cases pass, with no failures or skips, across recovered acceptance,
 failed-check rejection and quality-scope suites.
 
-| Accepted criterion | Observed characterization and scope |
-| --- | --- |
-| `recovered-identity-refusal` | Varies tree, base, capture and acceptance separately; equal-tree cases and changed requirement text under the same criterion ID reject replay of the earlier verdict. Historical observations are compared unchanged. A further case supplies distinct recovered base and active capture to the new assessment. Cases 4–8 pass through the public gate with controlled assessment responses. |
-| `recovered-required-evidence` | Changed operation mapping and added required check reach the assessment with current argv and logs. An incomplete pending checklist cannot bypass the added check. Failed, unavailable, skipped and invalid-scope results cannot accept; unchanged interrupted inputs reuse exact observations, while changed dependency installation on the same tree/capture refreshes evidence. Cases 10–18 pass; case 1 returns the valid numeric-failure rejection, while cases 2–3 distinguish invalid and valid check scope. |
-| `recovered-review-inputs` | Assessment references retain the original goal/plan, exact multiline answer, distinguishable original and resumed findings and current acceptance. Complete artifacts are read and compared through the task boundary. The recovered assessment cases pass these complete-artifact comparisons; seeded history is not a live human conversation. |
+| Accepted criterion            | Observed characterization and scope                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recovered-identity-refusal`  | Varies tree, base, capture and acceptance separately; equal-tree cases and changed requirement text under the same criterion ID reject replay of the earlier verdict. Historical observations are compared unchanged. A further case supplies distinct recovered base and active capture to the new assessment. Cases 4–8 pass through the public gate with controlled assessment responses.                                                                                                                    |
+| `recovered-required-evidence` | Changed check command and added required check reach the assessment with current argv and logs. An incomplete pending checklist cannot bypass the added check. Failed, unavailable, skipped and invalid-scope results cannot accept; unchanged interrupted inputs reuse exact observations, while changed dependency installation on the same tree/capture refreshes evidence. Cases 10–18 pass; case 1 returns the valid numeric-failure rejection, while cases 2–3 distinguish invalid and valid check scope. |
+| `recovered-review-inputs`     | Assessment references retain the original goal/plan, exact multiline answer, distinguishable original and resumed findings and current acceptance. Complete artifacts are read and compared through the task boundary. The recovered assessment cases pass these complete-artifact comparisons; seeded history is not a live human conversation.                                                                                                                                                                |
 
 The [assessment fixture](tests/fixtures/recovered-assessment.ts), SHA-256
 `fefd52f0c59ab695a20f8e16b05862f927cf04a2dfb95fb1e09448cdc556a98d`,
-uses the real public Verification/Reviewer path, operation resolver, check-input
+uses the real public Verification/Reviewer path, check resolution, check-input
 identity and journal. Its [project fixture](tests/fixtures/recovered-project.ts),
 SHA-256
 `c233c1d1598e9e1df6dfe5bdf544d3cf473f40798ee16018a7b3ff29e6e10b78`,
@@ -276,7 +276,7 @@ repository-build observations: `145-683`, `145-686`, `145-689` and `145-692`
 here; this reconciliation changes prose only. No demonstrated runtime defect
 requires a product correction or a manufactured red. The existing gate and
 journal remain the sole implementation; no recovery abstraction, cache or limit
-was added. Applicable mapped checks remain subject to host input matching.
+was added. Applicable checks remain subject to host input matching.
 
 Preserve matching historical evidence without treating these controlled results
 as live independent assessment. Delivery's accepted

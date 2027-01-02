@@ -5,7 +5,7 @@ import {
   executionResource,
   type ExecutionReference,
 } from '../../../../packages/coordination/src/execution-resources.js';
-import { terminalOutcomeStatus } from './command-stream.js';
+import { terminalOutcomeStatus } from './command-status.js';
 import { useExecutionChanges } from './execution-changes.js';
 import type { Guide } from './guide.js';
 import { useResource } from './resource.js';

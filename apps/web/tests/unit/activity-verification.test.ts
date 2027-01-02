@@ -157,3 +157,25 @@ test('a reused proof after an intervening failure remains visible', () => {
   );
   assert.equal(view.entries.length, 3);
 });
+
+test('an active receipt waiting for private verification has no human approval gate', async () => {
+  const { commandStatus, waitingGate } = await import('../../src/platform/command-status.js');
+  const receipt = {
+    id: crypto.randomUUID(),
+    request: { command: 'task_run' as const },
+    state: 'running' as const,
+    execution: 'test',
+    gate: null,
+    outcome: null,
+    revision: 'test',
+    pendingCheck: {
+      owner: 'platform',
+      activity: 'implementation',
+      command: 'npm test',
+      provider: 'linux',
+    },
+  };
+  assert.equal(commandStatus(receipt, false), 'Waiting');
+  assert.equal(waitingGate(receipt), undefined);
+  assert.equal(commandStatus({ ...receipt, pendingCheck: null }, false), 'Active');
+});

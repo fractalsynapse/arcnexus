@@ -1,3 +1,4 @@
+import { verifyAdmissionHold, verifyAdmissionCancellation } from '../fixtures/admission-hold.js';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -25,7 +26,11 @@ import {
 } from '../fixtures/hosted-workflow.js';
 import type { ObjectiveReview } from '../../../../packages/planner/src/objective-review.js';
 
-export const suite = { owner: 'host-app', level: 'integration', tags: ['postgresql'] } as const;
+export const suite = {
+  owner: 'host-app',
+  level: 'integration',
+  tags: ['postgresql', 'supervised'],
+} as const;
 
 const command = { command: 'refine', rounds: '1' } as const;
 
@@ -50,7 +55,7 @@ test(
     const signal = new AbortController().signal;
     const first = await commands(project, remote);
     const held = await dispatchWorkflow(first, project.root, command, { progress() {} }, signal);
-    assert.equal(held.kind, 'blocked');
+    assert.equal(held.kind, 'blocked', JSON.stringify(held));
     const second = await commands(project, remote);
     const questions: string[] = [];
     const complete = await dispatchWorkflow(
@@ -102,7 +107,7 @@ test(
     const owner = { remote, revision, directory: project.root, worker: 'isolated-host' };
     await runHostedRequest(requests, worker, owner, signal);
     const held = await (await call('/' + id)).json();
-    assert.equal(held.state, 'waiting');
+    assert.equal(held.state, 'waiting', JSON.stringify(held));
     assert.equal(
       (await call('/' + id + '/answer', 'POST', { gate: 'different', answer: 'approve' })).status,
       409,
@@ -269,6 +274,46 @@ test(
     );
   },
 );
+
+test(
+  'MCP accepts the documented approve shortcut for an architecture review',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const { api, mcp } = await gateway(t, requests, remote, revision);
+    const call = commandClient(api);
+    const owner = { remote, revision, worker: 'isolated-host' };
+    const id = randomUUID();
+    const execution = randomUUID();
+    const review = { kind: 'architecture', id: 'batch', baseline: 'b'.repeat(40) } as const;
+    const gate = { id: 'held-gate', question: 'Review architecture proposal', review };
+    const request = { command: 'architecture_update' };
+    assert.equal((await call('', 'POST', { id, request })).status, 202);
+    assert.equal((await requests.claim(owner))?.id, id);
+    await requests.bind(owner, id, execution);
+    await requests.settle(owner, id, { kind: 'blocked' }, gate);
+    const accepted = await answerArchitectureShortcut(mcp, id, gate.id);
+    assert.equal(accepted.state, 'queued');
+    assert.equal(accepted.execution, execution);
+    assert.equal((await requests.claim(owner))?.reply, 'approve');
+    await requests.settle(owner, id, { kind: 'no-change' });
+    assert.equal((await answerArchitectureShortcut(mcp, id, gate.id)).state, 'finished');
+  },
+);
+
+async function answerArchitectureShortcut(
+  mcp: Awaited<ReturnType<typeof gateway>>['mcp'],
+  id: string,
+  gate: string,
+) {
+  const response = await mcp.callTool({
+    name: 'answer_workflow',
+    arguments: { id, gate, answer: 'approve' },
+  });
+  assert.equal(response.isError, undefined, JSON.stringify(response));
+  return workflowReceipt.parse(response.structuredContent);
+}
 
 function architectureFeedback(id: string, baseline: string) {
   return JSON.stringify({ action: 'revise', id, baseline, feedback: 'Cover all operations.' });
@@ -440,4 +485,15 @@ test(
     await assert.rejects(requests.claim(changed), /pinned Host image/);
     assert.equal((await requests.claim(owner))?.id, id);
   },
+);
+
+test(
+  'A deferred admission preserves the answered gate across worker replacement',
+  { skip: !connectionString },
+  verifyAdmissionHold,
+);
+test(
+  'A cancellation releases the assigned worker without reviving a deferred receipt',
+  { skip: !connectionString },
+  verifyAdmissionCancellation,
 );

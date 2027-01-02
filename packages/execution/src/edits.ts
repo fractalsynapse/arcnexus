@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { team } from '../../team/src/index.js';
 import { requiresArchitectureApproval, type Capture } from '../../architecture/src/index.js';
 
-export { requiresArchitectureApproval } from '../../architecture/src/index.js';
+export { canEdit, requiresArchitectureApproval } from '../../architecture/src/index.js';
 
 export interface CheckedEdit {
   path: string;
@@ -12,7 +12,13 @@ export interface CheckedEdit {
   content: string | null;
 }
 
+/** Translate CRLF without changing any other byte. */
+export function normalizedText(raw: Buffer) {
+  return Buffer.from(raw.toString('latin1').replaceAll('\r\n', '\n'), 'latin1');
+}
+
 export interface ObservedEdit {
+  normalized?: string;
   path: string;
   before: string | null;
   after: string | null;
@@ -57,6 +63,9 @@ export function applyEdits(
     path: edit.path,
     before,
     after: edit.content === null ? null : digest(edit.content),
+    ...(edit.content?.includes('\r\n') && {
+      normalized: digest(normalizedText(Buffer.from(edit.content))),
+    }),
   }));
   beforeWrite?.(observed);
   for (const { path, edit } of validated) replace(path, edit.content);

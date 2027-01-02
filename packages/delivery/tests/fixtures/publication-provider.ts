@@ -21,6 +21,7 @@ export class PublicationProvider {
   lose?: 'push' | 'open' | 'merge';
   unavailable = false;
   branchUnavailable = false;
+  readonly deletedBranches: string[] = [];
   moveDuringVerify = false;
   onVerify?: () => void;
 
@@ -75,6 +76,15 @@ export class PublicationProvider {
     };
   }
 
+  /** Observe task-branch deletion as an external effect, keeping the provider harness small. */
+  private observeDeletion() {
+    this.t.mock.method(this.fixture.provider, 'deleteBranch', async (branch: string) => {
+      this.calls.push('delete ' + branch);
+      this.deletedBranches.push(branch);
+      this.head = undefined;
+    });
+  }
+
   /** Observe complete upstream identities before any missing effect can be retried. */
   private observe() {
     const mock = this.t.mock;
@@ -90,6 +100,7 @@ export class PublicationProvider {
     mock.method(this.fixture.provider, 'remoteHead', async (branch: string) =>
       this.observeBranch(branch),
     );
+    this.observeDeletion();
     mock.method(this.fixture.provider, 'verify', async (url: string, head: string) => {
       this.calls.push('verify ' + head);
       assert.equal(url, this.pull?.url);
@@ -202,4 +213,25 @@ export class PublicationProvider {
     this.lose = undefined;
     throw new Error('Lost ' + effect + ' acknowledgment after upstream effect');
   }
+}
+
+import { HostTask } from '../../../execution/src/index.js';
+export function beforeCouncil(t: TestContext, provider: PublicationProvider, offset: number) {
+  const note = HostTask.prototype.note;
+  let decisions = 0;
+  t.mock.method(
+    HostTask.prototype,
+    'note',
+    function (this: HostTask, ...args: Parameters<typeof note>) {
+      if ('councilDecision' in args[0]) {
+        assert(
+          provider.calls.slice(offset).every((call) => call.startsWith('observe ')),
+          JSON.stringify(provider.calls.slice(offset)),
+        );
+        decisions++;
+      }
+      return note.apply(this, args);
+    },
+  );
+  return () => assert.equal(decisions, 1);
 }

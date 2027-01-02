@@ -1,7 +1,20 @@
+import { concurrencySettings } from './concurrency.js';
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import type { z } from 'zod';
 import { importSchema, type projectSchema, revisionSchema } from './schema.js';
+
+export const agentCapacityChannel = 'arc_agent_capacity';
+
+/** Read only the project limit from a trusted worker connection. */
+export async function projectAgentLimit(client: Client, remote: string) {
+  const { rows } = await client.query<{ agent_concurrency: string }>(
+    'SELECT agent_concurrency FROM arcnexus_catalog.project_limits WHERE remote=$1',
+    [remote],
+  );
+  return concurrencySettings.parse({ agentConcurrency: Number(rows[0]?.agent_concurrency ?? 1) })
+    .agentConcurrency;
+}
 
 type Project = z.output<typeof projectSchema>;
 export type ImportProject = z.output<typeof importSchema>;
@@ -36,6 +49,27 @@ export class Catalog {
       [operator, id],
     );
     return rows[0];
+  }
+
+  /** Resolve the repository from the operator's live selection inside the same statement. */
+  async agentConcurrency(operator: string, id: string, value?: number) {
+    const requested =
+      value === undefined ? undefined : concurrencySettings.parse({ agentConcurrency: value });
+    const project =
+      'SELECT remote FROM arcnexus_catalog.projects WHERE operator=$1 AND id=$2 AND NOT retired';
+    const operation = requested
+      ? `
+      INSERT INTO arcnexus_catalog.project_limits(remote,agent_concurrency)
+        SELECT remote,$3::bigint FROM selected
+      ON CONFLICT(remote) DO UPDATE SET agent_concurrency=excluded.agent_concurrency
+      RETURNING remote,agent_concurrency,pg_notify('${agentCapacityChannel}',encode(sha256(convert_to(remote,'UTF8')),'hex'))`
+      : 'SELECT remote,COALESCE(agent_concurrency,1) AS agent_concurrency FROM selected LEFT JOIN arcnexus_catalog.project_limits USING(remote)';
+    const { rows } = await this.database.query<{ agent_concurrency: string }>(
+      'WITH selected AS (' + project + ') ' + operation,
+      requested ? [operator, id, requested.agentConcurrency] : [operator, id],
+    );
+    if (!rows[0]) throw Error('Project unavailable');
+    return concurrencySettings.parse({ agentConcurrency: Number(rows[0].agent_concurrency) });
   }
 
   /** Read the saved source selection. A missing preference allows the repository default. */

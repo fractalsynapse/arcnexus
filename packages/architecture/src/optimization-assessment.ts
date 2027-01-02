@@ -32,6 +32,7 @@ export async function checkedOptimization(
   const implementationInputs = await validateFindings(task, parsed.data.findings, paths);
   return {
     ...parsed.data,
+    dispositions: dispositions(task, parsed.data),
     mode: architectInvocation(task, feedback).mode,
     revision: task.capture.source.revision,
     componentCount: Object.keys(task.capture.components).length,
@@ -151,4 +152,32 @@ export async function hasObservation(task: HostTask, { execution, sequence }: Fi
       return false;
     throw error;
   }
+}
+
+/** Derive scope from validated decisions. Reading a file or listing a component earns no credit. */
+function dispositions(
+  task: HostTask,
+  { coverage, findings }: ImprovementAssessment,
+): NonNullable<ImprovementRecord['dispositions']> {
+  const meaning = {
+    address: 'improve',
+    open: 'investigate',
+    implementation: 'escalate',
+    observe: 'observe',
+  } as const;
+  const rows = new Map(coverage.map((row) => [row.component, row]));
+  return Object.fromEntries(
+    Object.keys(task.capture.components).map((component) => {
+      const actions = findings
+        .filter((f) => f.components.includes(component))
+        .map((f) => meaning[f.decision]);
+      const row = rows.get(component);
+      if (actions.length) return [component, [...new Set(actions)]];
+      if (!row) return [component, ['unassessed']];
+      return [
+        component,
+        [row.source?.length || row.observations?.length ? 'retain' : 'investigate'],
+      ];
+    }),
+  );
 }

@@ -60,7 +60,10 @@ interrupted pending Reflection remains recoverable on the same contribution.
 Form and host validation share
 the same model. Keep older captured definitions readable by revision; new live
 definitions and edits require string-valued instructions.
-The project selects director and verifier by their component and explicit activity.
+The project selects the Director and a nonempty council of independent review
+activities by explicit component and activity. Resolve each member through its
+own read-only authority. Reject duplicate, missing or Director-overlapping
+bindings. Members may require completed check results before assessment.
 Architecture updates select the project's explicit architect component and activity;
 a missing binding makes that capability unavailable without affecting inspection.
 A role supplies standing instructions and owns no files or commands.
@@ -201,6 +204,17 @@ and deployment evidence use trusted Release provider bindings and the
 captured declared checks. A candidate cannot amend its own delivery policy,
 select provider credentials or grant itself network or release authority.
 
+## Component dependencies
+
+Declare available capabilities in `dependencies.provides`. Use `delivers`
+for capabilities requiring an engineering contribution. A requirement names
+one capability and may restrict applicability to named sequences in `when`,
+including `default`. Build and validation lists name affected components.
+Services reference captured environment services. Exclusive resource names
+express shared mutation hazards. None of these declarations grant write access.
+Reject ambiguous providers, missing references and invalid sequence conditions
+before adoption. Include the resolved declarations in Director discovery.
+
 ## Acceptance scenarios
 
 | ID | Observation |
@@ -223,16 +237,16 @@ select provider credentials or grant itself network or release authority.
 | ARC-16 | Validation on an unchanged tree produces byte-identical finding output. |
 | ARC-17 | The resolved model identifies each composed plugin. A candidate cannot replace trusted composition. A recorded approved model transition and validated runtime adoption can update subsequent activations without changing an in-flight invocation or historical evidence. |
 | ARC-18 | Empty capability and standard lists remain empty. Activity instructions round-trip as one Markdown string in Form, Raw, inspection and activation. Live definitions with instruction arrays, missing required fields or unknown references are refused. Older captured bytes remain readable. |
-| ARC-19 | The director and independent verifier resolve their role and profile from their own explicitly selected component activity. |
+| ARC-19 | Each council member resolves a distinct independent activity with its own read-only grants, role and profile. No binding can double as the Director. |
 | ARC-20 | The Architecture Agent uses its explicitly mapped activity, can request optional research, and returns a source-linked no-change assessment or one purpose, consequences and exact diff batch. |
 | ARC-21 | Host application refuses missing, declined, forged or stale approval, changed expected content, and bytes outside the approved batch. The journal retains the approval and original failed observations. |
 | ARC-22 | Workflow delivers a required missing capability and approved architecture together through independent verification and staging. Once exact approved application and implementation validation permit adoption, its next prerequisite activity can use the new model in the same run. Unavailable adapters block adoption; Run uses the accepted delivery. |
 | ARC-23 | The same resolver applies permitted defaults and overrides deterministically, preserves explicit empty arrays and provenance, and refuses an implicit activity or ambiguous ownership. |
 | ARC-24 | Activities share a command group without duplicating definitions. Missing, cyclic or incompatible references fail with the field name. Trusted contextual values cannot introduce shell syntax or be overridden by the caller. |
-| ARC-25 | The Host resolves exact verification commands and applicable inputs before progression. An unavailable executable, parser, script or environment prevents activation. Only an approved adoption changes subsequent requirements. |
+| ARC-25 | Resolve exact commands and applicable inputs at capture. A component sequence with a verification declaration must end in its designated self-review for every selected contribution. Only the Host runs its formal checklist after that review succeeds. The checklist grants no agent authority. Reject competing inter-activity checks, unavailable commands, scripts, parsers and environments. Changing requirements needs approved adoption. |
 | ARC-26 | One exact batch can create a profile using a supported harness and model pair and bind activities to it, or edit an existing profile and dependent activities. The form and host agree on reasoning choices. An unsupported pair, incompatible reasoning or web search setting, incompatible capability binding or unavailable provider prevents adoption. Historical activations retain their captured profile. |
 | ARC-27 | Requesting a revision retains the original proposal and feedback. The same execution presents a successor. The earlier approval identity grants no authority to the successor, and a stale file draft cannot be applied. |
 | ARC-28 | The initial Architect gate covers its exact guide changes and any missing-capability outcome, never assignments. Each steward receives a separate exact protected-batch gate during its assignment. Foreign or forged owner evidence, registry disagreement, an unowned path or a collision blocks the affected gate. |
 | ARC-29 | Host application validates the owning steward evidence, that batch’s human approval and its preimages against the current checkpoint. A different owner’s approval or stale draft grants no write. Matching records permit only the exact approved files and derived registry delta for that stage. |
 | ARC-30 | Guide, acceptance, staging and production commands resolve offline through a common validator. An invalid reference names its catalog field, and a candidate-side edit cannot change the policy used for its own verification. |
-| ARC-31 | The catalog and Architect File agree on ordered assignment, requested activity membership, and the terminal Reflection binding. Unknown IDs, duplicate membership within a sequence, conflicting activity categories and missing bindings are rejected. Components declare different activity IDs, orders and requested activities using the same schema. |
+| ARC-31 | Reject malformed dependency profiles and unresolved capabilities. The catalog and Architect File agree on ordered assignment, requested activity membership, and the terminal Reflection binding. Unknown IDs, duplicate membership within a sequence, conflicting activity categories and missing bindings are rejected. Components declare different activity IDs, orders and requested activities using the same schema. |

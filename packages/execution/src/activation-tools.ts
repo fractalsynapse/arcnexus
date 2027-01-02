@@ -1,3 +1,5 @@
+import { recordPrediction } from './sequence-replay.js';
+import { reconcileTesting } from './prediction-repair.js';
 import { historicalEdit } from './deleted-source.js';
 import { workflowCommands } from './workflow-commands.js';
 import { humanQuestionInput } from '../../architecture/src/browser.js';
@@ -138,10 +140,28 @@ export class ActivationTools {
       !shell.optionalChecks?.includes(command)
     )
       throw new Error('Expected an authorized optional Testing command');
+    const regression = this.prediction(args);
+    const scope = { owner, activity, expected: 'fail', regression } as const;
+    if (this.task.capture.components[owner]?.activityFlow?.verification) {
+      const recorded = recordPrediction(this.task, this.milestone, owner, command, regression);
+      if (args.run !== true) return recorded;
+    } else {
+      await reconcileTesting(this.task, scope, this.task.pendingCheck(scope, command));
+      const repair = expectationRepair(this.task, command, scope);
+      if (repair) this.task.note(repair);
+    }
+    const result = await this.task.check(command, this.signal, { ...scope, checkOrigin: 'tool' });
+    if (!result.regression) throw new Error(JSON.stringify(result));
+    return result;
+  }
+
+  /** Only a recorded criterion may anchor an assertion prediction. */
+  private prediction(args: Record<string, unknown>) {
+    const { intent, assertion, status } = args;
     const regression = {
-      intent: String(args.intent),
-      assertion: String(args.assertion),
-      status: Number(args.status),
+      intent: String(intent),
+      assertion: String(assertion),
+      status: Number(status),
     };
     if (
       !acceptanceIds(this.acceptance).has(regression.intent) ||
@@ -150,12 +170,7 @@ export class ActivationTools {
       regression.status <= 0
     )
       throw new Error('Expected a captured criterion, assertion and failing status');
-    const scope = { owner, activity, expected: 'fail', regression } as const;
-    const repair = expectationRepair(this.task, command, scope);
-    if (repair) this.task.note(repair);
-    const result = await this.task.check(command, this.signal, { ...scope, checkOrigin: 'tool' });
-    if (!result.regression) throw new Error(JSON.stringify(result));
-    return result;
+    return regression;
   }
 
   /** Stop effects on cancellation or after a sequential handoff has been acknowledged. */

@@ -1,3 +1,6 @@
+import { replayPredictions } from './sequence-replay.js';
+import { obligationHistory } from './obligation.js';
+import { schedule } from './check-order.js';
 import { StewardResponseError, type StewardResult } from './steward-response.js';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -7,7 +10,7 @@ import { AgentActivityHold, InvalidAgentResponse } from '../../agent/src/index.j
 import { canEdit, type ActivitySelection, type Capture } from '../../architecture/src/index.js';
 import { localRepairTargets } from '../../workflow/src/index.js';
 import type { HostTask } from './index.js';
-import { establishedTestingRed } from './testing-red.js';
+import { correctedRoute, establishedTestingRed } from './testing-red.js';
 import type { Clarification } from './clarifications.js';
 import type { ResearchResult } from './research.js';
 
@@ -19,9 +22,20 @@ type CheckRequirement = { id: string } | VerificationMode | undefined;
 
 type CheckFailure<Activity extends string> = Omit<StewardCheckFailure, 'activity'> & {
   activity: Activity;
+  prerequisiteReason?: string;
 };
 
+/** Preserve the setup failure separately when the requested command never ran. */
+function failureDetails(check: CheckResult) {
+  return {
+    ...(check.predictionReview?.reason ? { predictionReview: check.predictionReview } : {}),
+    ...(check.diagnostic ? { diagnostic: check.diagnostic } : {}),
+    ...(check.prerequisite && check.reason ? { prerequisiteReason: check.reason } : {}),
+  };
+}
+
 interface CheckEvent {
+  obligation?: { retired?: { id: string; log: string }[] };
   feedback?: Feedback;
   check?: CheckResult;
   scope?: StewardScope<string>;
@@ -46,13 +60,15 @@ export function pendingStewardCheck<Activity extends string>(
   events: readonly unknown[],
   scope: StewardScope<Activity>,
   id?: string,
+  capture?: Capture,
 ) {
+  const obligations = obligationHistory(events, scope, capture);
   const pending = new Map<string, CheckFailure<Activity>>();
-  for (const event of events as readonly CheckEvent[]) {
+  for (const event of obligations as readonly CheckEvent[]) {
     const feedback = event.feedback;
     if (
       feedback?.kind === 'supplier' &&
-      feedback.owner === scope.owner &&
+      (feedback.failedCheck?.owner ?? feedback.owner) === scope.owner &&
       feedback.failedCheck?.activity === scope.activity &&
       !pending.has(feedback.failedCheck.id)
     )
@@ -64,6 +80,10 @@ export function pendingStewardCheck<Activity extends string>(
       observeExpectationRepair(pending, event);
     observeCheck(pending, event, scope);
   }
+  if (capture && scope.activity === 'testing')
+    for (const failure of pending.values())
+      if (correctedRoute(capture, obligations as readonly CheckEvent[], scope.owner, failure))
+        pending.delete(failure.id);
   return id ? pending.get(id) : [...pending.values()].at(-1);
 }
 
@@ -100,6 +120,9 @@ function observeCheck<Activity extends string>(
     typeof check.status !== 'number'
   )
     return;
+  if (observed.expected === 'fail' && verifiedCheck(check, 'fail'))
+    for (const prior of event.obligation?.retired ?? [])
+      if (pending.get(prior.id)?.log === prior.log) pending.delete(prior.id);
   const expected = pending.get(check.id)?.expected ?? observed.expected;
   if (!expected) return;
   pending.delete(check.id);
@@ -110,7 +133,7 @@ function observeCheck<Activity extends string>(
       expected,
       status: check.status,
       log: check.log,
-      ...(check.diagnostic ? { diagnostic: check.diagnostic } : {}),
+      ...failureDetails(check),
     });
 }
 
@@ -213,7 +236,7 @@ export function expectationRepair(
   scope: StewardScope<string>,
   observed?: CheckResult,
 ) {
-  const pending = pendingStewardCheck(task.observations(), scope, id);
+  const pending = pendingStewardCheck(task.observations(), scope, id, task.capture);
   if (!pending || pending.expected === scope.expected) return;
   const redLog =
     scope.expected === 'fail' ? establishedTestingRed(task, scope, pending) : undefined;
@@ -244,25 +267,25 @@ export async function performChecks<Activity extends string>(
   correction: CheckRequirement,
   signal: AbortSignal,
 ): Promise<CheckFailure<Activity> | undefined> {
-  for (const { id, expected } of checks) {
-    signal.throwIfAborted();
-    const repair = expectationRepair(task, id, { ...scope, expected });
-    if (repair) task.note(repair);
-    const check = await task.check(id, signal, { ...scope, expected });
-    signal.throwIfAborted();
-    if (canSkipCheck(task.capture, scope, check, expected, correction)) continue;
-    requireExit(check, id, expected, correction);
-    if (correction === 'preflight' && !check.prerequisite) continue;
-    if (!verifiedCheck(check, expected))
-      return {
-        id,
-        expected,
-        status: check.status,
-        log: check.log,
-        activity: scope.activity,
-        ...(check.diagnostic ? { diagnostic: check.diagnostic } : {}),
-      };
-  }
+  const pairs =
+    scope.activityVerification && checks.length > 1
+      ? task.capture.inspectVerification(scope.owner, scope.activity).grants.shell.parallelWith
+      : undefined;
+  const failures = await schedule(
+    checks,
+    (left, right) =>
+      left.expected === 'pass' && right.expected === 'pass' && pairs?.[right.id] === left.id,
+    async ({ id, expected }) => {
+      signal.throwIfAborted();
+      const repair = expectationRepair(task, id, { ...scope, expected });
+      if (repair) task.note(repair);
+      const check = await task.check(id, signal, { ...scope, expected });
+      signal.throwIfAborted();
+      return checkFailure(task, scope, check, { id, expected }, correction);
+    },
+    Boolean,
+  );
+  return failures.find(Boolean);
 }
 
 function requireExit(
@@ -294,14 +317,21 @@ function canSkipCheck(
   )
     return false;
   if (requirement === 'captured-applicability')
-    return Boolean(capture.inspect(scope.owner, scope.activity).grants.shell.checkScopes?.[id]);
+    return Boolean(
+      capture.inspectVerification(scope.owner, scope.activity).grants.shell.checkScopes?.[id],
+    );
   return id !== requirement?.id;
 }
 
 /** Read the verification bindings for the active activity. */
 export function activityVerificationIDs(capture: Capture, { owner, activity }: CheckScope) {
-  const entry = capture.components[owner]?.activities[activity];
-  return entry ? capture.inspectVerification(owner, activity).grants.shell.verification : [];
+  return verificationShell(capture, { owner, activity })?.verification ?? [];
+}
+
+/** Resolve only the captured verification surface for this activity. */
+export function verificationShell(capture: Capture, { owner, activity }: CheckScope) {
+  if (capture.components[owner]?.activities[activity])
+    return capture.inspectVerification(owner, activity).grants.shell;
 }
 
 /** Require the architect-declared passing operations even when the model omits them. */
@@ -330,18 +360,21 @@ export async function verifyAssignmentActivity(
   scope: StewardScope,
   signal: AbortSignal,
   operations?: ReturnType<typeof activityVerificationIDs>,
+  amendment = false,
 ) {
   const host =
     task.capture.components[scope.owner]?.activities[scope.activity]?.executor === 'host';
   const mode = scope.activityVerification?.mode ?? 'completion';
-  const gate = { ...scope, activityVerification: { mode, milestone: milestone.id } };
-  const requirement = host
-    ? 'required'
-    : milestone.intent !== undefined
-      ? 'captured-applicability'
-      : mode === 'completion'
-        ? task.pendingCheck(scope)
-        : undefined;
+  const policy = amendment ? ('amendment' as const) : undefined;
+  const gate = { ...scope, activityVerification: { mode, milestone: milestone.id, policy } };
+  const requirement =
+    host || amendment
+      ? 'required'
+      : milestone.intent !== undefined
+        ? 'captured-applicability'
+        : mode === 'completion'
+          ? task.pendingCheck(scope)
+          : undefined;
   const failed = await verifyActivity(task, gate, signal, requirement, operations);
   return failed ?? (mode === 'revalidation' ? task.pendingCheck(scope) : undefined);
 }
@@ -373,8 +406,10 @@ export async function requireActivityVerification(
     onFailure === 'preflight' ? 'preflight' : 'required',
   );
   if (!failure) return;
-  const reason = failure.diagnostic ?? `exit ${failure.status}`;
-  const message = `Required operation ${failure.id} failed (${reason}). Read the check log for the complete findings: ${failure.log}`;
+  const reason = failure.prerequisiteReason ?? failure.diagnostic ?? `exit ${failure.status}`;
+  const message =
+    failure.prerequisiteReason ??
+    `Required command ${failure.id} failed (${reason}). Read the check log for the complete findings: ${failure.log}`;
   if (onFailure === 'repair')
     throw new InvalidAgentResponse(message, {
       identity: JSON.stringify([
@@ -415,10 +450,13 @@ export async function completionChecks(
   checks: Extract<StewardResult, { kind: 'completed' }>['checks'],
   correction: StewardCheckFailure | undefined,
   signal: AbortSignal,
+  amendment?: readonly string[],
 ) {
-  const required = activityVerificationIDs(task.capture, scope);
-  const remaining = new Set(required);
-  const gate = (ids: string[]) => verifyAssignmentActivity(task, milestone, scope, signal, ids);
+  const replay = await replayPredictions(task, milestone, scope.activity, signal);
+  if (replay) return replayFailure(task, scope.owner, replay);
+  const remaining = new Set(amendment ?? activityVerificationIDs(task.capture, scope));
+  const gate = (ids: string[]) =>
+    verifyAssignmentActivity(task, milestone, scope, signal, ids, !!amendment);
 
   for (const check of checks) {
     const failed =
@@ -433,4 +471,30 @@ export async function completionChecks(
     (await gate(pending)) ??
     task.pendingCheck(scope)
   );
+}
+
+function replayFailure(task: HostTask, owner: string, replay: CheckResult) {
+  const requirement = { id: replay.id, expected: 'fail' } as const;
+  return checkFailure(task, { owner, activity: 'testing' }, replay, requirement, 'required');
+}
+
+function checkFailure<Activity extends string>(
+  task: HostTask,
+  scope: StewardScope<Activity>,
+  check: CheckResult,
+  { id, expected }: Pick<StewardCheckFailure, 'id' | 'expected'>,
+  correction: CheckRequirement,
+) {
+  if (canSkipCheck(task.capture, scope, check, expected, correction)) return;
+  requireExit(check, id, expected, correction);
+  if (correction === 'preflight' && !check.prerequisite) return;
+  if (!verifiedCheck(check, expected))
+    return {
+      id,
+      expected,
+      status: check.status,
+      log: check.log,
+      activity: scope.activity,
+      ...failureDetails(check),
+    };
 }

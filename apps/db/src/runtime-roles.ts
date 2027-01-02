@@ -14,7 +14,7 @@ const roles = {
       GRANT SELECT ON arcnexus_platform.migrations TO arc_api;
       GRANT SELECT, INSERT, UPDATE ON arcnexus_platform.ui_preferences TO arc_api;
       GRANT USAGE ON SCHEMA arcnexus_capacity, arcnexus_catalog, arcnexus_coordination TO arc_api;
-      GRANT SELECT, INSERT, UPDATE ON arcnexus_catalog.projects TO arc_api;
+      GRANT SELECT, INSERT, UPDATE ON arcnexus_catalog.projects, arcnexus_catalog.project_limits TO arc_api;
       GRANT SELECT, INSERT, DELETE ON arcnexus_capacity.registration_codes TO arc_api;
       GRANT SELECT, INSERT, UPDATE ON arcnexus_capacity.providers TO arc_api;
       GRANT SELECT ON arcnexus_coordination.runs, arcnexus_coordination.events,
@@ -41,7 +41,8 @@ const roles = {
   arc_host: {
     secret: 'ARC_HOST_DB_PASSWORD_FILE',
     grants: `
-      GRANT USAGE ON SCHEMA arcnexus_platform, arcnexus_coordination TO arc_host;
+      GRANT USAGE ON SCHEMA arcnexus_platform, arcnexus_coordination, arcnexus_catalog TO arc_host;
+      GRANT SELECT ON arcnexus_catalog.project_limits TO arc_host;
       GRANT SELECT ON arcnexus_platform.migrations, arcnexus_coordination.hosted_projects TO arc_host;
       GRANT SELECT, INSERT, UPDATE
         ON arcnexus_coordination.runs, arcnexus_coordination.rounds, arcnexus_coordination.events,
@@ -64,6 +65,7 @@ async function setPassword(database: Client, role: Role, password: string) {
   );
   await database.query('ALTER ROLE ' + role + ' LOGIN PASSWORD ' + rows[0]!.password);
   await database.query(roles[role].grants);
+  await database.query('GRANT INSERT ON arcnexus_coordination.admission_refusals TO ' + role);
   if (role === 'arc_host') await grantAnalystHost(database, role);
 }
 

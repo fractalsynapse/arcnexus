@@ -21,6 +21,7 @@ export function stewardCapture(
   owns = ['fixture.txt', 'earlier.txt'],
   foreign = ['other.txt'],
   resources: string[] = [],
+  verification?: { after: string; commands: string[] },
 ): ReturnType<typeof requestAuthority> {
   const owner = {
     id: 'owner',
@@ -28,6 +29,7 @@ export function stewardCapture(
     activityFlow: {
       sequence: ['documentation', 'testing', 'implementation', 'review'],
       requested: ['research'],
+      verification,
     },
     activities: {
       documentation: requestActivity,
@@ -57,8 +59,13 @@ export class StewardFixture {
   readonly task: HostTask;
 
   /** Bind a private fixture worktree; each consumer closes its task before fixture removal. */
-  constructor(t: TestContext, root: string, resources: string[] = []) {
-    const capture = stewardCapture(root, undefined, undefined, resources);
+  constructor(
+    t: TestContext,
+    root: string,
+    resources: string[] = [],
+    verification?: Parameters<typeof stewardCapture>[4],
+  ) {
+    const capture = stewardCapture(root, undefined, undefined, resources, verification);
     const goal = 'Exercise failed steward check correction';
     const journal = new Coordination(root).admit(capture.source.remote, goal);
     assert('close' in journal);

@@ -18,26 +18,22 @@ export function executionPluginFor(
   binding?: 'app-server',
   workCheckpoint?: WorkCheckpointPublisher,
   bindCollaboration = false,
-  testStackSocket?: string,
 ) {
   return {
     inject: executionDependencies(binding, bindCollaboration),
     apply(context: Context) {
-      context.provide(
-        'execution',
-        new Execution(
-          context.architecture,
-          context.coordination,
-          storage ?? applicationStorage(),
-          runtime,
-          github,
-          binding ? context.codexHarness : undefined,
-          workCheckpoint,
-          bindCollaboration ? collaborationBinding(context) : undefined,
-          testStackSocket,
-          binding ? context.hostedTools.activate : undefined,
-        ),
+      const execution = new Execution(
+        context.architecture,
+        context.coordination,
+        storage ?? applicationStorage(),
+        runtime,
+        github,
+        binding ? context.codexHarness : undefined,
+        workCheckpoint,
+        bindCollaboration ? collaborationBinding(context) : undefined,
+        binding ? context.hostedTools.activate : undefined,
       );
+      context.provide('execution', execution);
     },
   };
 }

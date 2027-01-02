@@ -20,6 +20,8 @@ import {
   type ContributorPush,
 } from './contributor-pull.js';
 import { managedRepository } from './managed-checkout.js';
+import { deleteGitHubBranch } from './github-branch.js';
+import { findGitHubIssue, verifyGitHubIssue } from './github-issue.js';
 import {
   confirmationChanged,
   failedSuiteDiagnostic,
@@ -89,6 +91,16 @@ export class GitHub {
     this.repository = match[1];
   }
 
+  /** Retire a landed issue branch idempotently; an already absent branch is complete. */
+  deleteBranch(branch: string) {
+    return deleteGitHubBranch(
+      branch,
+      this.repository,
+      this.remoteHead.bind(this),
+      this.command.bind(this),
+    );
+  }
+
   /** Observe applicable CI policy and verify required checks at the exact merged identity. */
   get stagingChecks() {
     return stagingChecks(
@@ -106,28 +118,13 @@ export class GitHub {
   }
 
   /** Correlate an uncertain issue creation through the exact hosted task marker. */
-  async findIssue(taskID: string, goalID: string): Promise<string | undefined> {
-    if (![taskID, goalID].every((id) => /^[a-f0-9]{64}$/.test(id)))
-      throw new Error('Invalid goal or task identity');
-    const search = encodeURIComponent(`repo:${this.repository} ${goalID} in:body`);
-    const issues = await this.pages(
-      `search/issues?q=${search}`,
-      '.items[]|{number,body}',
-      (items) => items as { number: number; body: string }[],
-    );
-    const actual = issues.filter(({ body }) => body.endsWith(`<!-- arcnexus-task:${taskID} -->`));
-    if (actual.length > 1) throw new Error(`Ambiguous GitHub issues for task ${taskID}`);
-    return actual[0] && String(actual[0].number);
+  findIssue(taskID: string, goalID: string) {
+    return findGitHubIssue(taskID, goalID, this.repository, this.pages.bind(this));
   }
 
   /** Confirm the exact recorded issue is still present in the captured repository. */
-  async verifyIssue(issue: string) {
-    if (!/^\d+$/.test(issue)) throw new Error('Invalid recorded GitHub issue');
-    const observed = JSON.parse(
-      await this.query(['api', `repos/${this.repository}/issues/${issue}`]),
-    );
-    if (String(observed.number) !== issue || observed.pull_request)
-      throw new Error(`GitHub issue #${issue} could not be verified`);
+  verifyIssue(issue: string) {
+    return verifyGitHubIssue(issue, this.repository, this.query.bind(this));
   }
 
   /** Reconcile a progress comment through its exact durable identity. */

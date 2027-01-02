@@ -72,7 +72,7 @@ export class TestingRewindFixture {
     };
     const capture = requestAuthority({
       id: 'owner',
-      owns: ['fixture.txt'],
+      owns: ['fixture.txt', 'tests'],
       activityFlow: { sequence: ['testing', 'implementation', 'review'], requested: [] },
       activities: { testing: activity, implementation: activity, review: requestActivity },
     });

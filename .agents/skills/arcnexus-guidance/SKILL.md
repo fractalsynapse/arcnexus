@@ -35,7 +35,7 @@ caller for delivery.
 For refinement guidance, keep the recovery route canonical in the Workflow
 contract and activity roles. Walk an ordinary failure back to its caller, a
 self-review finding back within its milestone, and only an explicit escalation
-or final independent rejection through Direction. Human approvals govern guides;
+or final independent rejection through Direction. Apply the [project decision policy](../../../docs/interface/arcnexus-project.md#local-exploration-and-remote-staging) to guides;
 ordinary technical repair adds no gate. Exact approved host application can advance
 the resolved architecture between activities, updating instructions, Team, operation
 parameters and completion verification together. Keep goals free of component

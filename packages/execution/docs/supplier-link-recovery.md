@@ -43,7 +43,7 @@ existing host feedback with it without editing guidance.
 A required repository check can fail on an unfinished foreign consumer migration
 after the caller has secured its owned correction. Read the exact diagnostic,
 resolve ownership through the captured Team and inspect accepted pending work.
-Invoke mapped `request-supplier` before returning `completed`, linking the
+Invoke `arc-supplier` before returning `completed`, linking the
 matching accepted milestone with its actual owner and criteria. Accepted work
 later in the plan still requires explicit sequencing. Describe a distinct new
 contribution only when no accepted milestone covers the required work. Listing
@@ -56,8 +56,13 @@ In [the public steward path](../src/steward.ts), replace the ambiguous
 
 > Read failedCheck.log first. It is the latest observed failure. Preserve the earlier finding and acknowledged edits. Correct an owned defect through this activity. If a required check needs unfinished work from another owner, use request-supplier before returning completed. Link the existing accepted milestone with its actual owner and criteria when it covers that work; already accepted pending work still requires explicit sequencing. Describe distinct new work only when no accepted milestone covers it. Listing foreign failures in summary or answer does not request their contribution. After the supplier result, refresh affected checks; the host preserves the original expectation and required completion verification.
 
+The quote is the approved instruction from that delivery. Issue 842 (#854)
+replaced mapped `request-supplier` with the captured `arc-supplier` command; the
+current standard in `.arc/architecture/standards/agent-operating-protocol.md`
+governs new work.
+
 The same request's `responseShape` guidance must express this decision consistently
-and retain the mapped supplier capability. Reuse
+and retain the captured `arc-supplier` grant. Reuse
 [ActivationTools](../src/activation-tools.ts) for the checked receipt and explicit
 handoff, [supplier context](../src/supplier-context.ts) for complete replies, and
 [Workflow](../../workflow/contract.md) for Direction's existing sequential routing.
@@ -72,7 +77,7 @@ already secured contributions must not be repeated.
 
 - **handoff-feedback:** Inspect the actual public steward correction request,
   including the exact instruction above, consistent response guidance and the
-  available mapped `request-supplier` capability. A private constant assertion
+  available captured `arc-supplier` grant. A private constant assertion
   alone does not establish what the caller receives.
 - **handoff-retention:** Secure an owned checked correction, observe a failing
   required repository check, then explicitly request the existing matching

@@ -52,7 +52,13 @@ export class BareDispatch {
     writeFileSync(workerTokenFile, bare.key, { mode: 0o600 });
     const binding = { kind: 'bare' as const, directory: bare.upstream, remote: bare.remote };
     writeFileSync(config, JSON.stringify({ ...binding, workerTokenFile, target: 'staging' }));
-    await bare.context.use(gitStagingPublisherPlugin(config, database));
+    const platform = {
+      get database(): typeof database {
+        throw new Error('Panel connection unavailable during checkpoint delivery');
+      },
+      control: database,
+    };
+    await bare.context.use(gitStagingPublisherPlugin(config, platform));
     const gateway = await serveApi((request) => {
       const path = new URL(request.url).pathname;
       if (path === stagingPublisherPath) return bare.context.gitStagingPublisherApi!(request);

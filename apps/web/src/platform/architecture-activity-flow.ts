@@ -1,7 +1,8 @@
 import { isMap, isScalar, isSeq, YAMLMap, YAMLSeq, type Document, type Scalar } from 'yaml';
 import type { ComponentActivityFlow } from '../../../../packages/architecture/src/browser.js';
 
-export type ActivityParticipation = Exclude<keyof ComponentActivityFlow, 'sequences'> | 'project';
+export type ActivityParticipation =
+  Exclude<keyof ComponentActivityFlow, 'sequences' | 'verification' | 'include'> | 'project';
 
 /** Move the captured YAML scalar between memberships, preserving its comments. */
 export function changeActivityParticipation(
