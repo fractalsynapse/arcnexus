@@ -43,7 +43,8 @@ const roles = {
     grants: `
       GRANT USAGE ON SCHEMA arcnexus_platform, arcnexus_coordination, arcnexus_catalog TO arc_host;
       GRANT SELECT ON arcnexus_catalog.project_limits TO arc_host;
-      GRANT SELECT ON arcnexus_platform.migrations, arcnexus_coordination.hosted_projects TO arc_host;
+      GRANT SELECT ON arcnexus_platform.migrations, arcnexus_coordination.hosted_projects,
+        arcnexus_coordination.hosted_deployment TO arc_host;
       GRANT SELECT, INSERT, UPDATE
         ON arcnexus_coordination.runs, arcnexus_coordination.rounds, arcnexus_coordination.events,
            arcnexus_coordination.workflow_requests TO arc_host;
